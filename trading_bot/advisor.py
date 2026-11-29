@@ -322,6 +322,11 @@ class Advisor:
             if sig.action != "BUY":
                 overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark, sig.prob, sig.factors, **extra))
                 continue
+            if c.max_coins_per_purchase and len(suggestions) >= c.max_coins_per_purchase:
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
+                                         f"Weiterer Kandidat – pro Kauf {'nur 1 Coin' if c.max_coins_per_purchase == 1 else str(c.max_coins_per_purchase) + ' Coins'} (der beste steht oben)",
+                                         spark, sig.prob, sig.factors, **extra))
+                continue
             if len(held) + len(suggestions) >= c.max_open_positions:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors, **extra))
                 continue
@@ -340,6 +345,8 @@ class Advisor:
             if self.eur_rate and cap_eur:
                 eur_amount = float(int(size / self.eur_rate))                       # ganze Euro (Apple-Pay-Betrag)
                 floor_eur = max(c.min_position_eur, 5.0) if c.purchase_max_eur else c.min_position_eur
+                if c.max_coins_per_purchase == 1 and c.purchase_min_eur:
+                    floor_eur = max(floor_eur, c.purchase_min_eur)                   # ein Coin pro Kauf: er muss den Mindestbetrag erreichen
                 if c.purchase_max_eur:                                              # Gesamtbetrag der Einkaufsrunde begrenzen
                     if round_left < max(floor_eur, 1.0):
                         overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,

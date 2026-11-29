@@ -79,7 +79,7 @@ class OverviewView(tk.Frame):
         tot = sum(x.eur_amount or 0 for x in snap.suggestions)
         if tot:
             lim = f" (Rahmen pro Kauf: {cfg.purchase_min_eur:.0f}–{cfg.purchase_max_eur:.0f} €)" if cfg.purchase_max_eur else ""
-            tk.Label(root, text=f"Einkaufsrunde: insgesamt {tot:.0f} € auf {len(snap.suggestions)} Coin(s) verteilt{lim}", font=font(10, "bold"),
+            tk.Label(root, text=(f"Kauf: {tot:.0f} € in {snap.suggestions[0].symbol[:-4]}{lim}" if len(snap.suggestions) == 1 else f"Einkaufsrunde: insgesamt {tot:.0f} € auf {len(snap.suggestions)} Coins verteilt{lim}"), font=font(10, "bold"),
                      fg=C["acc"], bg=C["bg"]).pack(anchor="w", padx=16, pady=(2, 4))
         if snap.suggestions:
             g = CardGrid(root, 400)

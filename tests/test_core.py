@@ -751,7 +751,7 @@ def test_entry_price_override_for_convert_purchases(tmp_path):
 # ---------- Gesamtbetrag PRO KAUF (Einkaufsrunde) ----------
 def _round_cfg(tmp_path, **kw):
     base = dict(symbols=["AUSDT", "BUSDT", "CUSDT"], min_buy_score=-9, budget_eur=100, purchase_min_eur=15, purchase_max_eur=50,
-                min_position_eur=5, max_position_eur=50, max_exposure_pct=100, max_position_pct=100, max_open_positions=3, stop_loss_pct=3.0, take_profit_pct=6.0,
+                min_position_eur=5, max_position_eur=50, max_exposure_pct=100, max_position_pct=100, max_open_positions=3, max_coins_per_purchase=3, stop_loss_pct=3.0, take_profit_pct=6.0,
                 use_model=False, holdings_file=str(tmp_path / "h.json"))
     base.update(kw)
     return Config(**base)
@@ -782,3 +782,18 @@ def test_old_per_coin_settings_are_migrated(tmp_path, monkeypatch):
         json.dump({"min_position_eur": 15.0, "max_position_eur": 50.0, "budget_eur": 100.0}, f)    # gespeichert von v1.1.x
     s = settings.load()
     assert s["purchase_min_eur"] == 15.0 and s["purchase_max_eur"] == 50.0 and s["min_position_eur"] == 5.0
+
+
+def test_one_coin_per_purchase_with_15_to_50_eur(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = _round_cfg(tmp_path, max_coins_per_purchase=1)                     # Standard: EIN Coin pro Kauf
+    sug, _, ov = Advisor(cfg, EurClient({})).scan()
+    assert len(sug) == 1 and 15 <= sug[0].eur_amount <= 50                    # genau ein Coin, 15–50 €
+    assert sum(1 for o in ov if "pro Kauf nur 1 Coin" in o.note) == 2          # die anderen zwei sind „weitere Kandidaten“
+    low = _round_cfg(tmp_path, max_coins_per_purchase=1, budget_eur=40, symbols=["AUSDT"])   # Risiko-Limit nur ~12 € < 15 €
+    s2, _, ov2 = Advisor(low, EurClient({})).scan()
+    assert s2 == [] and any("Mindestbetrag 15" in o.note for o in ov2)        # unter dem Mindestbetrag: kein Vorschlag
+    from trading_bot import settings
+    d = settings.to_config(dict(settings.DEFAULTS))
+    assert d.max_coins_per_purchase == 1 and d.purchase_min_eur == 15 and d.purchase_max_eur == 50
+    assert settings.to_config(dict(settings.DEFAULTS, coins_per_purchase=3)).max_coins_per_purchase == 3

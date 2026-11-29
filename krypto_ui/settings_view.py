@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "purchase_min_eur", "purchase_max_eur", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct"):
+                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
         self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
@@ -67,13 +67,14 @@ class SettingsView(tk.Frame):
         b._r += 1
         cb.bind("<<ComboboxSelected>>", lambda e: self.prof.configure(text=PROFILE_TXT.get(self.v["risk_profile"].get(), "")))
 
-        b = self._sec(root, "Kaufbetrag & Gebühren", "Wie viel willst du PRO KAUF insgesamt investieren? Der Assistent schlägt Beträge in ganzen Euro vor und verteilt sie bei Bedarf auf mehrere Coins – zusammen immer innerhalb dieses Rahmens. Die Kaufgebühr fließt in alle Gewinnchancen ein.")
+        b = self._sec(root, "Kaufbetrag & Gebühren", "Standard: Du kaufst pro Kauf EINEN Coin für 15–50 €. Der Assistent schlägt den besten Coin vor, in ganzen Euro. Wählst du mehr als einen Coin pro Kauf, wird der Gesamtbetrag auf die besten Coins verteilt. Die Kaufgebühr fließt in alle Gewinnchancen ein.")
         r = tk.Frame(b, bg=C["card"])
         ttk.Entry(r, textvariable=self.v["purchase_min_eur"], width=7).pack(side="left")
         tk.Label(r, text="  bis  ", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
         ttk.Entry(r, textvariable=self.v["purchase_max_eur"], width=7).pack(side="left")
         tk.Label(r, text="  EUR", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
-        self._row(b, "Gesamtbetrag pro Kauf", r, "alle Vorschläge einer Einkaufsrunde zusammen; je Coin mind. ca. 5 EUR (Binance-Mindestorder)")
+        self._row(b, "Betrag pro Kauf", r, "bei einem Coin: so viel kaufst du von diesem Coin (mind. 5 EUR wegen Binance-Mindestorder)")
+        self._row(b, "Coins pro Kauf", ttk.Spinbox(b, from_=1, to=5, textvariable=self.v["coins_per_purchase"], width=6), "1 = ein Coin (Standard) · 2–5 = Betrag auf die besten Coins verteilen")
         rt = ttk.Combobox(b, textvariable=self.v["buy_route"], values=list(st.BUY_ROUTES), state="readonly", width=32)
         self._row(b, "Wie kaufst du?", rt)
         rt.bind("<<ComboboxSelected>>", lambda e: self.v["buy_fee_pct"].set(str(st.BUY_ROUTES[self.v["buy_route"].get()])) if st.BUY_ROUTES.get(self.v["buy_route"].get()) is not None else None)
@@ -143,7 +144,7 @@ class SettingsView(tk.Frame):
         for k, var in self.v.items():
             s[k] = var.get() if isinstance(var, tk.BooleanVar) else var.get().strip()
         try:
-            for k in ("budget_eur", "purchase_min_eur", "purchase_max_eur", "buy_fee_pct", "longterm_stop_pct", "longterm_risk_pct"):
+            for k in ("budget_eur", "purchase_min_eur", "purchase_max_eur", "buy_fee_pct", "longterm_stop_pct", "longterm_risk_pct", "coins_per_purchase"):
                 s[k] = float(str(s[k]).replace(",", "."))
             s["top_coins"], s["refresh_minutes"] = int(float(s["top_coins"])), int(float(s["refresh_minutes"]))
         except ValueError:

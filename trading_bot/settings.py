@@ -20,6 +20,7 @@ DEFAULTS = {
     "risk_profile": "vorsichtig",
     "purchase_min_eur": 15.0,       # Gesamtbetrag pro Kauf (Einkaufsrunde, alle Coins zusammen)
     "purchase_max_eur": 50.0,
+    "coins_per_purchase": 1,         # 1 = ein Coin pro Kauf (Standard)
     "min_position_eur": 5.0,        # Mindestbetrag je einzelnem Coin (Binance-Mindestorder ca. 5)
     "max_position_eur": 50.0,       # (wird aus purchase_max_eur abgeleitet)
     "buy_route": "apple pay / karte",
@@ -152,7 +153,8 @@ def to_config(s: dict) -> Config:
         budget_eur=float(s["budget_eur"]), risk_per_trade_pct=risk, max_position_pct=pos, max_exposure_pct=expo,
         max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["purchase_max_eur"])))),
         min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["purchase_max_eur"]),
-        purchase_min_eur=float(s["purchase_min_eur"]), purchase_max_eur=float(s["purchase_max_eur"]), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
+        purchase_min_eur=float(s["purchase_min_eur"]), purchase_max_eur=float(s["purchase_max_eur"]),
+        max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),

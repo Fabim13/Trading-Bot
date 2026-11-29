@@ -72,7 +72,7 @@ class Wizard(tk.Toplevel):
             self._text(b, "Risikoprofil – bestimmt, wie viel du pro Trade höchstens verlierst:", pady=(14, 0)) if False else None
             f2 = tk.Frame(b, bg=C["card"])
             f2.pack(anchor="w", padx=22, pady=(10, 0))
-            tk.Label(f2, text="Gesamtbetrag pro Kauf:", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
+            tk.Label(f2, text="Betrag pro Kauf (ein Coin):", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
             ttk.Entry(f2, textvariable=self._var("purchase_min_eur"), width=6).pack(side="left", padx=(10, 4))
             tk.Label(f2, text="bis", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
             ttk.Entry(f2, textvariable=self._var("purchase_max_eur"), width=6).pack(side="left", padx=4)

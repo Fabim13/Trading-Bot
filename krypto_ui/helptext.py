@@ -6,7 +6,7 @@ HELP = [
           "Du entscheidest und kaufst selbst (z. B. per Apple Pay). Der Assistent kann NICHT kaufen: Im Programm gibt es keine Kauf-Funktion."),
     ("h2", "Was du angeben musst"),
     ("li", "Budget (EUR): Wie viel Geld du insgesamt einsetzen willst. Daraus berechnet der Assistent alle Beträge. Beispiel: 100."),
-    ("li", "Gesamtbetrag pro Kauf und Kaufgebühr: z. B. 15–50 EUR und 2 % (Apple Pay bei dir: 0,30 € auf 15 €; die Karten-Einzahlung kostet 3,6–4,1 %). Der Assistent schlägt ganze Euro-Beträge vor und verteilt sie bei Bedarf auf mehrere Coins – zusammen immer innerhalb dieses Rahmens (je Coin mind. ca. 5 €)."),
+    ("li", "Betrag pro Kauf und Kaufgebühr: z. B. 15–50 EUR und 2 % (Apple Pay bei dir: 0,30 € auf 15 €; die Karten-Einzahlung kostet 3,6–4,1 %). Standard: ein Coin pro Kauf – der Assistent schlägt den besten Coin vor und einen ganzen Euro-Betrag in deinem Rahmen. Optional kannst du „Coins pro Kauf“ erhöhen, dann wird der Betrag verteilt."),
     ("li", "Risikoprofil: „sehr vorsichtig“, „vorsichtig“ (Standard) oder „ausgewogen“. Bestimmt, wie viel du pro Trade höchstens verlieren darfst (0,5 % / 1 % / 1,5 % deines Budgets) und wie viele Positionen gleichzeitig offen sind."),
     ("li", "Coins: „automatisch“ prüft die liquidesten USDT-Paare von Binance (Standard: Top 30 nach Handelsvolumen) – nicht nur Bitcoin. Oder gib eine eigene Liste an, z. B. BTCUSDT, ETHUSDT, SOLUSDT."),
     ("li", "Binance-API-Key + Secret (optional, aber empfohlen): Damit liest der Assistent deine Coins und deinen Einkaufspreis selbst. Ohne Key trägst du Käufe von Hand im Reiter „Positionen“ ein."),
