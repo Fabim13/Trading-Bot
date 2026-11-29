@@ -89,6 +89,7 @@ class Advisor:
         self.models = ModelCache()
         self.scanned = 0
         self.breadth: float | None = None
+        self.account_rows: list = []          # Konto-Diagnose: jeder Bestand mit Status
         self.cash_usdt: float | None = None   # kaufbares Guthaben im Konto (USDT + EUR), nur mit API-Key bekannt
         self._daily_cache: dict = {}
         self.market: dict = {}               # Marktumfeld für die Kopfzeile (Fear&Greed, BTC-Trend)
@@ -98,7 +99,8 @@ class Advisor:
         if c.use_exchange_holdings and getattr(self.client, "api_key", ""):
             try:
                 held, self.cash_usdt, self.notes = hold.from_exchange(
-                    self.client, set(c.ignore_assets), c.min_holding_usdt)
+                    self.client, set(c.ignore_assets), c.min_holding_usdt, self.account_rows,
+                    hold.overrides(c.holdings_file))
                 self.source = "automatisch von Binance gelesen"
                 return held
             except BinanceError as e:
@@ -141,6 +143,8 @@ class Advisor:
             except Exception:
                 pass
         hv = self.long_term(symbol, df, price, prob, ev, bool(model and model.useful))
+        if h.get("spot_qty", h["qty"]) < h["qty"] * 0.99:
+            note += "  ·  Teil liegt nicht im Spot-Wallet (Earn/Funding) – für Stop/Verkauf erst ins Spot-Wallet übertragen"
         if action == "HALTEN" and hv.verdict == "Eher verkaufen":
             note += "  ·  Halte-Check rät zur Vorsicht: " + hv.summary
         return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark, hv, lt)

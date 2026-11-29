@@ -33,6 +33,11 @@ for i, name in enumerate(["uebersicht", "maerkte", "positionen", "protokoll", "e
         w.logv.add("INFO", "17:12:03", "Aktualisierung abgeschlossen: 30 Coins geprüft")
         w.logv.add("WARNING", "17:12:04", "[DRY-RUN] ETHUSDT: würde OCO setzen: Stop 3010.0 / TP 3290.0")
     shot(name)
+from krypto_ui.views import AccountDialog
+ad = AccountDialog(w, demo_snapshot())
+ad.geometry("+80+60")
+shot("diagnose", ad)
+ad.destroy()
 w.nb.select(0)
 w.overview.sf.cv.yview_moveto(1.0)
 shot("uebersicht_positionen")

@@ -228,6 +228,16 @@ class BinanceClient:
                 out[b["asset"]] = tot
         return out
 
+    def funding_balances(self) -> dict:
+        """Bestände im Funding-Wallet (POST /sapi/v1/asset/get-funding-asset, signiert)."""
+        rows = self._request("POST", self.trade_url, "/sapi/v1/asset/get-funding-asset", {}, signed=True)
+        out = {}
+        for r in rows:
+            tot = float(r.get("free", 0)) + float(r.get("locked", 0)) + float(r.get("freeze", 0))
+            if tot > 0:
+                out[r["asset"]] = tot
+        return out
+
     def all_prices(self) -> dict:
         return {x["symbol"]: float(x["price"]) for x in self._request("GET", self.data_url, "/api/v3/ticker/price")}
 

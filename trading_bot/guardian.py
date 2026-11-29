@@ -128,7 +128,7 @@ class Guardian:
             self._protect(sym, h, st, lv, price)
 
     def _protect(self, sym: str, h: dict, st: dict, lv: Levels, price: float):
-        qty = self.client.round_qty(sym, h["qty"])
+        qty = self.client.round_qty(sym, h.get("spot_qty", h["qty"]))
         if qty * price < self.client.min_notional(sym):
             log.info("%s: Menge unter Mindest-Ordergröße – kein Schutz möglich.", sym)
             return
@@ -155,7 +155,7 @@ class Guardian:
                 self.client.cancel_oco(sym, st["oco_id"])
             except BinanceError:
                 return    # evtl. gerade von Binance ausgeführt -> nächster Lauf verbucht es
-        qty = self.client.round_qty(sym, h["qty"])
+        qty = self.client.round_qty(sym, h.get("spot_qty", h["qty"]))
         o = self.client.market_sell(sym, qty)
         eq = float(o["executedQty"])
         avg = float(o["cummulativeQuoteQty"]) / eq if eq else price

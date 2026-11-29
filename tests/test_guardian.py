@@ -150,3 +150,10 @@ def test_guardian_longterm_uses_wide_stop_and_ignores_short_term_sell_signal(tmp
     cl2 = GClient({"AAAUSDT": DOWN}, {"AAA": 1.0}, BUYTRADE(150))
     Guardian(_cfg(tmp_path, buy_fee_pct=0.1), cl2).run_once()
     assert cl2.sold == [("AAAUSDT", 1.0)]
+
+
+def test_guardian_does_not_protect_coins_outside_spot_wallet(tmp_path):
+    cl = GClient({"AAAUSDT": UP}, {"LDAAA": 1.0}, BUYTRADE(UP[-1]))             # nur im Earn-Produkt (LD-Token)
+    g = Guardian(_cfg(tmp_path), cl)
+    g.run_once()
+    assert cl.placed == [] and cl.sold == []                                     # keine Spot-Menge -> keine Orders

@@ -56,4 +56,8 @@ def demo_snapshot() -> Snapshot:
     ov.insert(0, Overview("SOLUSDT", sol[-1], "KAUFEN", 4, "Siehe Kaufvorschlag", sol, .46, [], 5.2, 1.2e9))
     return Snapshot(ts=time.time(), suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
                     eur_rate=1.08, market={"fear_greed": 28, "btc_up": True, "breadth": 0.54}, scanned=30,
-                    notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)")
+                    notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)", cash_usdt=64.2,
+                    account_rows=[{"asset": "ETH", "qty": 0.0072, "spot": 0.0072, "earn": 0.0, "funding": 0.0, "value_usdt": 22.8, "status": "ok"},
+                                  {"asset": "XRP", "qty": 9.0, "spot": 0.0, "earn": 9.0, "funding": 0.0, "value_usdt": 20.8, "status": "ok"},
+                                  {"asset": "BTC", "qty": 0.00001, "spot": 0.00001, "earn": 0.0, "funding": 0.0, "value_usdt": 0.97, "status": "dust"},
+                                  {"asset": "USDT", "qty": 64.2, "spot": 64.2, "earn": 0.0, "funding": 0.0, "value_usdt": 64.2, "status": "stable"}])

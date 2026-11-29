@@ -128,6 +128,8 @@ Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erh
 | „Daten gerade nicht abrufbar“ | Internet/VPN prüfen. In manchen Ländern ist Binance gesperrt. Das Programm versucht es automatisch erneut. |
 | Zeitfehler (-1021, „Timestamp ahead of server time“) | Ab Version 1.1.2 gleicht das Programm die Abweichung der Windows-Uhr automatisch aus. In älteren Versionen: Windows-Uhr synchronisieren (Einstellungen → Zeit & Sprache → „Jetzt synchronisieren“) oder die neueste Version installieren. |
 | „WÄCHTER DEAKTIVIERT: API-Key erlaubt Auszahlungen“ | Neuen Key **ohne** Auszahlungsrecht anlegen. |
+| Ein Coin fehlt unter „Positionen“ | *Positionen → Konto-Diagnose* zeigt jeden gefundenen Bestand mit Status (Spot, Earn, Funding-Wallet; „Staub“ unter 5 USDT, „Stablecoin“, „ignoriert“). Ein roter Hinweis „Konto konnte nicht gelesen werden“ bedeutet: API-Key, IP-Beschränkung oder Berechtigung „Lesen“ prüfen. Coins im Earn- oder Funding-Wallet werden angezeigt, der Wächter kann sie aber nur absichern/verkaufen, wenn sie im **Spot-Wallet** liegen. |
+| Einstiegspreis stimmt nicht | Käufe per Convert/Apple Pay fehlen in Binances Trade-Historie – das Programm nimmt dann den aktuellen Kurs an. *Positionen → Einstiegspreis korrigieren*: Coin auswählen, Binance-„Cost Price“ eintragen. |
 | Keine Kaufvorschläge | Normal: nur starke Signale werden vorgeschlagen. Unter *Märkte* siehst du, warum ein Coin keins hat. |
 | Programm startet nicht / „läuft bereits“ | Es läuft schon (Taskleiste prüfen) oder wurde vom Virenscanner blockiert → Ausnahme setzen. |
 | Alles zurücksetzen | Programm schließen, Ordner `%APPDATA%\KryptoAssistent` löschen. |

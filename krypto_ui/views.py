@@ -254,8 +254,12 @@ class PositionsView(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg=C["bg"])
         self.app = app
-        self.info = tk.Label(self, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=1000)
-        self.info.pack(fill="x", padx=16, pady=(14, 6))
+        top = tk.Frame(self, bg=C["bg"])
+        top.pack(fill="x", padx=16, pady=(14, 6))
+        ttk.Button(top, text="Konto-Diagnose", command=self._diagnose).pack(side="right")
+        self.info = tk.Label(top, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=900)
+        self.info.pack(side="left", fill="x", expand=True)
+        self.snap = None
         wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
         wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
         cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90),
@@ -276,6 +280,15 @@ class PositionsView(tk.Frame):
             ttk.Entry(self.form, textvariable=self.v[key], width=w).grid(row=2, column=i * 2, sticky="w", padx=(14, 4), pady=(0, 12))
         ttk.Button(self.form, text="Hinzufügen", style="Accent.TButton", command=self._add).grid(row=2, column=6, padx=8, pady=(0, 12))
         ttk.Button(self.form, text="Ausgewählte entfernen", command=self._remove).grid(row=2, column=7, padx=4, pady=(0, 12))
+        self.fix = Card(self)
+        self.fix.pack(fill="x", padx=14, pady=(0, 14))
+        tk.Label(self.fix, text="Einstiegspreis korrigieren", font=font(10, "bold"), fg=C["text"], bg=C["card"]).grid(row=0, column=0, columnspan=6, sticky="w", padx=14, pady=(12, 2))
+        tk.Label(self.fix, text="Käufe per Convert/Apple Pay fehlen in Binances Trade-Historie. Wähle oben eine Position aus und trage deinen Einstiegspreis (USDT pro Stück) ein – Binance zeigt ihn als „Cost Price“.",
+                 font=font(9), fg=C["mute"], bg=C["card"], wraplength=900, justify="left").grid(row=1, column=0, columnspan=6, sticky="w", padx=14)
+        self.fixv = tk.StringVar()
+        ttk.Entry(self.fix, textvariable=self.fixv, width=14).grid(row=2, column=0, sticky="w", padx=14, pady=(8, 12))
+        ttk.Button(self.fix, text="Für Auswahl übernehmen", style="Accent.TButton", command=self._fix_entry).grid(row=2, column=1, padx=6, pady=(8, 12))
+        ttk.Button(self.fix, text="Zurücksetzen", command=lambda: self._fix_entry(reset=True)).grid(row=2, column=2, padx=6, pady=(8, 12))
 
     def render(self, snap, cfg):
         self.tv.delete(*self.tv.get_children())
@@ -283,12 +296,38 @@ class PositionsView(tk.Frame):
             self.tv.insert("", "end", iid=a.symbol, tags=("sell" if a.action == "VERKAUFEN" else "hold",), values=(
                 a.symbol[:-4], f"{a.qty:g}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action,
                 hold_text(a.hold) if a.hold else "–", fmt_price(a.stop), a.note))
-        auto = bool(cfg.api_key and cfg.use_exchange_holdings)
-        self.info.configure(text=("Bestände werden automatisch von deinem Binance-Konto gelesen (" + snap.source + ")." if auto else
-                                  "Ohne API-Key kennt der Assistent deine Käufe nicht – trage sie unten ein, damit er Verkaufstipps geben kann."))
+        self.snap = snap
+        wanted = bool(cfg.api_key and cfg.use_exchange_holdings)
+        read_ok = "Binance" in (snap.source or "")
+        auto = wanted and read_ok
+        if wanted and not read_ok:
+            self.info.configure(fg=C["neg"], text="Dein Binance-Konto konnte NICHT gelesen werden – deshalb fehlen Bestände. Prüfe unter Einstellungen → „Verbindung testen“ (API-Key, IP-Beschränkung, Berechtigung „Lesen“). Details: Konto-Diagnose.")
+        else:
+            self.info.configure(fg=C["mute"], text=("Bestände werden automatisch von deinem Binance-Konto gelesen (" + snap.source + "). Fehlt ein Coin? → Konto-Diagnose zeigt, warum." if auto else
+                                                    "Ohne API-Key kennt der Assistent deine Käufe nicht – trage sie unten ein, damit er Verkaufstipps geben kann."))
         for w in self.form.winfo_children():
             if isinstance(w, (ttk.Entry, ttk.Button)):
                 w.state(["disabled"] if auto else ["!disabled"])
+
+    def _fix_entry(self, reset=False):
+        sel = self.tv.selection()
+        if not sel:
+            messagebox.showinfo("Einstiegspreis", "Bitte zuerst oben eine Position auswählen.")
+            return
+        try:
+            price = None if reset else float(self.fixv.get().replace(",", "."))
+            if price is not None and price <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Einstiegspreis", "Bitte einen Preis als Zahl eingeben, z. B. 0,9448.")
+            return
+        hold.set_override(self.app.cfg.holdings_file, sel[0], price)
+        self.fixv.set("")
+        self.app.engine.refresh()
+
+    def _diagnose(self):
+        if self.snap is not None:
+            AccountDialog(self.app, self.snap)
 
     def _add(self):
         try:
@@ -306,6 +345,41 @@ class PositionsView(tk.Frame):
         for iid in self.tv.selection():
             hold.remove(self.app.cfg.holdings_file, iid)
         self.app.engine.refresh()
+
+
+class AccountDialog(tk.Toplevel):
+    """Konto-Diagnose: alle gefundenen Bestände mit Status – erklärt, warum ein Coin (nicht) angezeigt wird."""
+    def __init__(self, app, snap):
+        super().__init__(app)
+        from trading_bot.holdings import STATUS_TEXT
+        self.title("Konto-Diagnose")
+        self.configure(bg=C["bg"])
+        self.geometry("820x520")
+        self.transient(app)
+        failed = [n for n in snap.notes if "nicht lesbar" in n]
+        tk.Label(self, text="Was der Assistent in deinem Binance-Konto gefunden hat", font=font(13, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(16, 2))
+        msg = ("Konto konnte nicht gelesen werden: " + failed[0] if failed else
+               "Geprüft werden Spot-Wallet, Binance Earn (flexibel, Token „LD…“) und das Funding-Wallet. Nur „wird überwacht“ erscheint unter Positionen.")
+        tk.Label(self, text=msg, font=font(9), fg=C["neg"] if failed else C["mute"], bg=C["bg"], wraplength=780, justify="left").pack(anchor="w", padx=18, pady=(0, 8))
+        wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        wrap.pack(fill="both", expand=True, padx=18, pady=(0, 8))
+        cols = [("asset", "Coin", 80), ("qty", "Menge", 110), ("where", "Wo?", 190), ("value", "Wert (USDT)", 100), ("status", "Status", 300)]
+        tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings")
+        for k, t, w in cols:
+            tv.heading(k, text=t)
+            tv.column(k, width=w, anchor="e" if k in ("qty", "value") else "w", stretch=(k == "status"))
+        tv.tag_configure("ok", foreground=C["pos"])
+        tv.tag_configure("skip", foreground=C["mute"])
+        for r in snap.account_rows:
+            where = ", ".join(f"{n} {v:g}" for n, v in (("Spot", r["spot"]), ("Earn", r["earn"]), ("Funding", r["funding"])) if v > 0)
+            tv.insert("", "end", tags=("ok" if r["status"] == "ok" else "skip",),
+                      values=(r["asset"], f"{r['qty']:g}", where, f"{r['value_usdt']:,.2f}", STATUS_TEXT.get(r["status"], r["status"])))
+        if not snap.account_rows:
+            tv.insert("", "end", values=("–", "", "", "", "keine Bestände gelesen"))
+        tv.pack(fill="both", expand=True)
+        if snap.cash_usdt is not None:
+            tk.Label(self, text=f"Kaufbares Guthaben (USDT + EUR): {snap.cash_usdt:,.2f} USDT", font=font(10), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18)
+        ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=12)
 
 
 # ------------------------------------------------------------------ Protokoll

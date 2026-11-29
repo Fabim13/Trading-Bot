@@ -53,27 +53,97 @@ def cost_basis(trades: list, base: str):
     return (qty, cost / qty if qty > 1e-12 else 0.0, last_buy)
 
 
-def from_exchange(client, ignore: set, min_value_usdt: float = 5.0):
-    """Liest die Bestände direkt von Binance (read-only Key). Gibt (holdings, guthaben_in_usdt (USDT + EUR), hinweise)."""
-    bal, prices, notes, out = client.balances(), client.all_prices(), [], {}
-    skip = STABLES | {a.upper() for a in ignore}
-    usdt = bal.get("USDT", 0.0) + bal.get("EUR", 0.0) * prices.get("EURUSDT", 0.0)   # kaufbares Guthaben in USDT
+STATUS_TEXT = {
+    "ok": "wird überwacht",
+    "stable": "Stablecoin (Guthaben, keine Position)",
+    "ignored": "ignoriert (Einstellung „Nie anfassen“)",
+    "dust": "Staub – unter dem Mindestwert",
+    "nopair": "kein USDT-Handelspaar bei Binance",
+}
+
+
+def account_rows(client, ignore: set, min_value_usdt: float = 5.0):
+    """Liest ALLE Bestände (Spot, Earn-Token `LD…`, Funding-Wallet) und ordnet jedem einen Status zu – so ist
+    nachvollziehbar, warum ein Coin angezeigt oder übersprungen wird. Gibt (zeilen, preise, guthaben_in_usdt)."""
+    bal, prices = client.balances(), client.all_prices()
+    funding = {}
+    try:
+        funding = client.funding_balances()          # Funding-Wallet (z. B. P2P/Pay) – optional, Fehler werden ignoriert
+    except Exception:
+        funding = {}
+    parts: dict = {}
     for asset, qty in bal.items():
-        if asset in skip:
+        base, kind = asset, "spot"
+        if asset + "USDT" not in prices and asset.startswith("LD") and asset[2:] + "USDT" in prices:
+            base, kind = asset[2:], "earn"           # Binance Earn (flexibel): LDXRP = XRP im Earn-Produkt
+        parts.setdefault(base, {"spot": 0.0, "earn": 0.0, "funding": 0.0})[kind] += qty
+    for asset, qty in funding.items():
+        parts.setdefault(asset, {"spot": 0.0, "earn": 0.0, "funding": 0.0})["funding"] += qty
+    skip = {a.upper() for a in ignore}
+    rows = []
+    for asset, p in parts.items():
+        qty = sum(p.values())
+        price = prices.get(asset + "USDT")
+        value = qty * price if price else 0.0
+        if asset in STABLES or asset == "EUR":
+            status = "stable"
+        elif asset in skip:
+            status = "ignored"
+        elif not price:
+            status = "nopair"
+        elif value < min_value_usdt:
+            status = "dust"
+        else:
+            status = "ok"
+        rows.append({"asset": asset, "qty": qty, "spot": p["spot"], "earn": p["earn"], "funding": p["funding"],
+                     "value_usdt": value, "status": status})
+    cash = bal.get("USDT", 0.0) + bal.get("EUR", 0.0) * prices.get("EURUSDT", 0.0) + funding.get("EUR", 0.0) * prices.get("EURUSDT", 0.0)
+    return sorted(rows, key=lambda r: -r["value_usdt"]), prices, cash
+
+
+def _override_path(holdings_file: str) -> str:
+    return os.path.join(os.path.dirname(holdings_file) or ".", "entry_overrides.json")
+
+
+def overrides(holdings_file: str) -> dict:
+    """Von dir korrigierte Einstiegspreise (z. B. bei Convert-/Apple-Pay-Käufen, die in der Trade-Historie fehlen)."""
+    return load(_override_path(holdings_file))
+
+
+def set_override(holdings_file: str, symbol: str, price: float | None):
+    d = overrides(holdings_file)
+    if price is None:
+        d.pop(symbol.upper(), None)
+    else:
+        d[symbol.upper()] = float(price)
+    _save(_override_path(holdings_file), d)
+
+
+def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: list | None = None, entry_overrides: dict | None = None):
+    """Liest die Bestände direkt von Binance (read-only Key). Gibt (holdings, guthaben_in_usdt (USDT + EUR), hinweise)."""
+    rows, prices, usdt = account_rows(client, ignore, min_value_usdt)
+    if rows_out is not None:
+        rows_out[:] = rows
+    notes, out = [], {}
+    for r in rows:
+        if r["status"] == "nopair":
+            notes.append(f"{r['asset']}: kein USDT-Handelspaar – übersprungen")
+        if r["status"] != "ok":
             continue
-        sym = asset + "USDT"
-        price = prices.get(sym)
-        if not price:
-            notes.append(f"{asset}: kein USDT-Handelspaar – übersprungen")
-            continue
-        if qty * price < min_value_usdt:
-            continue                                  # Staub ignorieren
+        asset, sym = r["asset"], r["asset"] + "USDT"
+        price = prices[sym]
         try:
             q, avg, last_buy = cost_basis(client.my_trades(sym), asset)
         except Exception:
             q, avg, last_buy = 0.0, 0.0, 0
-        if avg <= 0 or q <= 0:
+        if entry_overrides and sym in entry_overrides:
+            avg = entry_overrides[sym]                                   # von dir eingetragen -> hat Vorrang
+            last_buy = last_buy or int(time.time() * 1000)
+        elif avg <= 0 or q <= 0:
             avg, last_buy = price, int(time.time() * 1000)
-            notes.append(f"{asset}: Einkaufspreis unbekannt (z. B. Einzahlung/Earn) – aktueller Kurs als Einstieg angenommen")
-        out[sym] = {"entry": avg, "qty": qty, "ts": last_buy, "source": "binance"}
+            notes.append(f"{asset}: Einkaufspreis unbekannt (Convert-/Apple-Pay-Käufe fehlen in der Trade-Historie) – aktueller Kurs als Einstieg angenommen. Du kannst ihn unter Positionen korrigieren.")
+        if r["earn"] > 0 or r["funding"] > 0:
+            where = ", ".join(x for x, v in (("Earn", r["earn"]), ("Funding-Wallet", r["funding"])) if v > 0)
+            notes.append(f"{asset}: Teil des Bestands liegt in {where} – für Stop/Verkauf ins Spot-Wallet übertragen")
+        out[sym] = {"entry": avg, "qty": r["qty"], "spot_qty": r["spot"], "ts": last_buy, "source": "binance"}
     return out, usdt, notes

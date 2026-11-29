@@ -57,3 +57,27 @@ def test_gui_builds_and_renders_demo(tmp_path, monkeypatch):
         assert w.settingsv.collect()["risk_profile"] == "vorsichtig"
     finally:
         w.destroy()
+
+
+def test_positions_tab_warns_when_account_unreadable_and_diagnosis_opens(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from dataclasses import replace
+    from krypto_ui.demo import demo_snapshot
+    from krypto_ui.main import MainWindow
+    from krypto_ui.views import AccountDialog
+    w = MainWindow(start_engine=False)
+    try:
+        snap = demo_snapshot()
+        snap.source, snap.advices = "manuell (data/holdings.json)", []       # Lesen fehlgeschlagen -> manuelle Liste
+        snap.notes = ["Binance-Konto nicht lesbar (400 -1021) – nutze manuelle Liste"]
+        w.cfg = replace(w.cfg, api_key="K" * 64, api_secret="S" * 64)
+        w.apply_snapshot(snap)
+        w.update()
+        assert "NICHT gelesen" in w.positions.info.cget("text")              # keine falsche Erfolgsmeldung mehr
+        d = AccountDialog(w, demo_snapshot())
+        w.update()
+        assert len(d.winfo_children()) > 3
+        d.destroy()
+    finally:
+        w.destroy()

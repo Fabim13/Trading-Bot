@@ -697,3 +697,52 @@ def test_signed_requests_use_server_time_and_retry_once_on_1021():
         raise AssertionError("sollte fehlschlagen")
     except BinanceError as e:
         assert "-1021" in str(e) and len(c3.session.calls) == 2         # 1 Versuch + 1 Wiederholung
+
+
+# ---------- Konto-Diagnose: Earn, Funding, Staub ----------
+def test_account_rows_cover_earn_funding_dust_and_nopair():
+    from trading_bot import holdings
+    class C:
+        def balances(self): return {"LDXRP": 30.0, "BTC": 0.00001, "USDT": 10.0, "EUR": 20.0, "FOO": 5.0, "LDO": 2.0}
+        def funding_balances(self): return {"XRP": 10.0}
+        def all_prices(self): return {"XRPUSDT": 2.5, "BTCUSDT": 90000.0, "EURUSDT": 1.1, "LDOUSDT": 1.0}
+        def my_trades(self, s, limit=1000): return []
+    rows, _, cash = holdings.account_rows(C(), set())
+    by = {r["asset"]: r for r in rows}
+    assert by["XRP"]["status"] == "ok" and by["XRP"]["earn"] == 30 and by["XRP"]["funding"] == 10 and by["XRP"]["spot"] == 0   # Earn + Funding zusammengeführt
+    assert "LDXRP" not in by and by["BTC"]["status"] == "dust" and by["FOO"]["status"] == "nopair"
+    assert by["USDT"]["status"] == "stable" and by["EUR"]["status"] == "stable"
+    assert by["LDO"]["status"] == "dust" and by["LDO"]["earn"] == 0                      # LDO ist ein echter Coin, kein Earn-Token
+    assert abs(cash - (10.0 + 20.0 * 1.1)) < 1e-9
+    held, _, notes = holdings.from_exchange(C(), set())
+    assert list(held) == ["XRPUSDT"] and held["XRPUSDT"]["qty"] == 40 and held["XRPUSDT"]["spot_qty"] == 0
+    assert any("Earn" in n and "Funding" in n for n in notes)
+    ign, _, _ = holdings.account_rows(C(), {"XRP"})
+    assert {r["asset"]: r["status"] for r in ign}["XRP"] == "ignored"
+
+
+def test_funding_endpoint_failure_is_harmless():
+    from trading_bot import holdings
+    class C:
+        def balances(self): return {"XRP": 20.0}
+        def funding_balances(self): raise RuntimeError("keine Berechtigung")
+        def all_prices(self): return {"XRPUSDT": 2.5}
+    rows, _, _ = holdings.account_rows(C(), set())
+    assert rows[0]["asset"] == "XRP" and rows[0]["status"] == "ok"
+
+
+def test_entry_price_override_for_convert_purchases(tmp_path):
+    from trading_bot import holdings
+    class C:
+        def balances(self): return {"XRP": 16.2215575643}
+        def all_prices(self): return {"XRPUSDT": 0.95063582}
+        def my_trades(self, s, limit=1000): return []                      # Convert-/Apple-Pay-Kauf: keine Spot-Trades
+    f = str(tmp_path / "h.json")
+    held, _, notes = holdings.from_exchange(C(), set(), 5.0, None, holdings.overrides(f))
+    assert abs(held["XRPUSDT"]["entry"] - 0.95063582) < 1e-9 and any("Einkaufspreis unbekannt" in n for n in notes)   # Standard: aktueller Kurs
+    holdings.set_override(f, "xrpusdt", 0.9448)                           # dein Cost Price aus Binance
+    held2, _, notes2 = holdings.from_exchange(C(), set(), 5.0, None, holdings.overrides(f))
+    assert held2["XRPUSDT"]["entry"] == 0.9448 and not any("Einkaufspreis unbekannt" in n for n in notes2)
+    holdings.set_override(f, "XRPUSDT", None)
+    assert holdings.overrides(f) == {}                                     # Zurücksetzen
+    assert 15 < held["XRPUSDT"]["qty"] * 0.95 < 16 and held["XRPUSDT"]["spot_qty"] > 16        # dein Bestand wird erkannt (≈ 15,4 $)
