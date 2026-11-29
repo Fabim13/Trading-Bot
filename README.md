@@ -8,6 +8,9 @@
 | **Wächter** | `python main.py` | Sichert deine Coins mit Stop-Loss + Take-Profit (OCO) bei Binance, zieht Stop nach, **verkauft** bei Verkaufssignal | *Lesen + Spot-Handel*, nie Auszahlung |
 | Backtest | `python backtest.py BTCUSDT` | Strategie an historischen Daten testen | keiner |
 
+## Windows-Programm (empfohlen)
+`KryptoAssistent.exe` per Doppelklick: eigenes Fenster, Dashboard **lädt sich selbst neu**, Wächter läuft mit – siehe [docs/WINDOWS_APP.md](docs/WINDOWS_APP.md). Unter Linux/Mac: `python app.py`.
+
 ## Dashboard
 `python advise.py --open` erzeugt `data/dashboard.html` und öffnet es im Browser (läuft offline, Hell-/Dunkelmodus, handytauglich): Kennzahlen (Positionswert, offener/realisierter Gewinn, Budget-Nutzung), **Kaufvorschläge als Karten** mit Mini-Chart und Stop-/Ziel-Balken, **deine Positionen** (HALTEN/VERKAUFEN, ob der Stop bei Binance aktiv ist), Markt-Übersicht und die letzten Wächter-Trades. Ansicht mit Beispieldaten: [docs/dashboard_demo.html](docs/dashboard_demo.html) (im Browser öffnen).
 
