@@ -30,6 +30,21 @@ Für jeden Coin lernt eine logistische Regression (nur numpy) aus bis zu ~1500 K
 ## 5. Prognose-Spanne
 Aus der Schwankung der letzten 100 Kerzen: Bereich, in dem der Kurs mit ~68 % Wahrscheinlichkeit nach 24 Kerzen liegt (1σ). Das ist eine Unsicherheitsangabe, **keine Kursprognose** mit Richtung.
 
+## 6. Halte-Check: Lohnt es sich, den Coin zu halten?
+Eigene Bewertung für **deine Bestände** (und als „Langfrist-Check“ für Kaufkandidaten), unabhängig vom Kurzfrist-Signal. Datenbasis: 400 Tageskerzen.
+| Faktor | Punkte |
+|---|---|
+| Kurs über/unter 200-Tage-Durchschnitt | +1 / −1 |
+| Kurs über/unter 50-Tage-Durchschnitt | +1 / −1 |
+| 30-Tage-Rendite (> +5 % / < −10 %) | +1 / −1 |
+| 90-Tage-Rendite (> +10 % / < −15 %) | +1 / −1 |
+| Stärke vs. Bitcoin über 90 Tage (> +5 / < −10 Prozentpunkte) | +1 / −1 |
+| Mehr als 50 % unter dem Jahreshoch | −1 |
+| Handelsvolumen 30 Tage vs. 90 Tage (< 50 % / > 130 %) | −1 / +1 |
+| Kurzfrist-Trend (EMA9/21) und – falls nützlich – Modell-Erwartungswert | ±1 |
+Urteil: ≥ 3 *Halten lohnt sich* · 1–2 *Eher halten* · −1…0 *Neutral – beobachten* · ≤ −2 *Eher verkaufen*. Zusätzlich werden 30/90-Tage-Rendite, Abstand zum Hoch und Schwankung angezeigt. Das Urteil verkauft nichts automatisch; ein „Eher verkaufen“ bei einer sonst gehaltenen Position erscheint als Warnhinweis.
+Grenzen: Trendfolge funktioniert in Trendphasen, nicht an Wendepunkten; ein starker 90-Tage-Lauf kann bereits „eingepreist“ sein. Es ist eine Einschätzung aus der Vergangenheit.
+
 ## Grenzen – bitte ernst nehmen
 - Märkte sind überwiegend effizient: Indikator-Vorteile sind klein und verschwinden. Das Modell zeigt oft „keine Vorhersagekraft" – das ist eine ehrliche Antwort.
 - Mehr Faktoren ≠ bessere Signale: zusätzliche Faktoren können Rauschen addieren. Deshalb gibt es `python backtest.py BTCUSDT 3000 --compare` (Basis vs. Erweiterungen vs. +ATR) und `--model` (Modellgüte). **Entscheide anhand dieser Zahlen** und schalte per `.env` Bausteine ab, die nichts bringen (`USE_EXTRAS`, `USE_MODEL`, `USE_ATR_STOPS`).

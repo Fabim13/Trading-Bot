@@ -374,3 +374,51 @@ def test_settings_validation():
     bad = dict(ok, budget_eur=3, api_key="x" * 64, api_secret="", coin_mode="list", symbols="", telegram_token="t")
     assert len(settings.validate(bad)) == 4
     assert any("kurz" in e for e in settings.validate(dict(ok, api_key="abc", api_secret="def")))
+
+
+# ---------- Halte-Check ----------
+def daily(n=365, drift=0.002, vol=0.02, seed=1, vol_trend=1.0):
+    rng = np.random.default_rng(seed)
+    c = 100 * np.exp(np.cumsum(rng.normal(drift, vol, n)))
+    v = np.linspace(1.0, vol_trend, n) * 1e8
+    return pd.DataFrame({"close": c, "high": c * 1.01, "low": c * .99, "quote_volume": v})
+
+
+def test_hold_check_verdicts():
+    from trading_bot.holdcheck import hold_check
+    btc = daily(drift=0.0005, seed=9)
+    good = hold_check(daily(drift=0.006, vol=0.01, seed=2), btc, price=None)
+    weak = daily(drift=-0.006, vol=0.01, seed=3)
+    weak.loc[weak.index[-30:], "quote_volume"] *= 0.2                                  # Handelsinteresse bricht ein
+    bad = hold_check(weak, btc)
+    assert good.verdict in ("Halten lohnt sich", "Eher halten") and good.score > 0 and good.ret90 > 10
+    assert bad.verdict == "Eher verkaufen" and bad.score <= -2 and bad.from_high < -30
+    assert any(n == "Handelsinteresse" and p < 0 for n, p, _ in bad.factors)         # Volumen schwindet
+    assert "Dagegen" in bad.summary and good.level in ("pos", "pos2") and bad.level == "neg"
+    few = hold_check(daily(n=30), btc)
+    assert few.verdict == "Zu wenig Daten" and few.level == "na"                     # kurze Historie: kein Absturz
+    assert hold_check(daily(), None).rel_btc90 is None                                # ohne BTC-Daten ok
+    assert hold_check(daily(), btc, is_btc=True).rel_btc90 is None
+
+
+def test_advisor_attaches_hold_check_to_positions_and_suggestions(tmp_path):
+    from trading_bot import holdings as hold
+    from trading_bot.advisor import Advisor, format_report
+
+    class Cl(AdvisorClient):
+        def klines(self, s, i, n):
+            if i == "1d":
+                return daily(400, drift=0.004, seed=4).assign(open_time=np.arange(400))
+            return ohlcv(250, drift=0.001).assign(open_time=np.arange(250) * 3_600_000 + 1_000)
+
+        def ticker_24h(self, s):
+            return {"price": 150.0, "change_pct": 1, "quote_volume": 1e9}
+    cfg = Config(symbols=["ETHUSDT"], min_buy_score=-5, holdings_file=str(tmp_path / "h.json"))
+    hold.add(cfg.holdings_file, "SOLUSDT", 100.0, 1.0, ts_ms=10**15)
+    adv = Advisor(cfg, Cl({}))
+    sug, advices, ov = adv.scan()
+    h = advices[0].hold
+    assert h is not None and h.verdict != "Zu wenig Daten" and h.factors
+    assert all(s.lt is not None for s in sug)
+    txt = format_report(sug, advices, ov, cfg)
+    assert "Halte-Check:" in txt

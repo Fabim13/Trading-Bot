@@ -32,6 +32,14 @@ for i, name in enumerate(["uebersicht", "maerkte", "positionen", "protokoll", "e
         w.logv.add("WARNING", "17:12:04", "[DRY-RUN] ETHUSDT: würde OCO setzen: Stop 3010.0 / TP 3290.0")
     shot(name)
 w.nb.select(0)
+w.overview.sf.cv.yview_moveto(1.0)
+shot("uebersicht_positionen")
+w.overview.sf.cv.yview_moveto(0)
+w.show_detail("ETHUSDT")
+d = [c for c in w.winfo_children() if c.winfo_class() == "Toplevel"][0]
+d.geometry("+60+20")
+shot("detail_position", d)
+d.destroy()
 w.show_detail("SOLUSDT")
 d = [c for c in w.winfo_children() if c.winfo_class() == "Toplevel"][0]
 d.geometry("+60+40")

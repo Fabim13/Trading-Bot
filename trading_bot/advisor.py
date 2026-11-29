@@ -1,10 +1,12 @@
 """Berater-Modus: prüft den Markt und gibt Kauf-/Verkaufsvorschläge. Es werden KEINE Orders gesendet
 und KEINE API-Keys benötigt (nur öffentliche Marktdaten)."""
+import time
 from dataclasses import dataclass, field
 
 from . import holdings as hold
 from .client import BinanceClient, BinanceError
 from .config import Config
+from .holdcheck import HoldVerdict, hold_check
 from .market_data import ContextProvider
 from .universe import build_universe
 from .model import ModelCache, train_model
@@ -36,6 +38,7 @@ class Suggestion:
     range_low: float | None = None
     range_high: float | None = None
     atr_pct: float | None = None
+    lt: HoldVerdict | None = None          # Langfrist-Check des Kaufkandidaten
 
 
 @dataclass
@@ -50,6 +53,7 @@ class HoldingAdvice:
     stop: float
     tp: float = 0.0
     spark: list = field(default_factory=list)
+    hold: HoldVerdict | None = None        # Halte-Check: lohnt es sich, den Coin zu halten?
 
 
 @dataclass
@@ -77,6 +81,7 @@ class Advisor:
         self.ctx = ContextProvider(self.client, cfg.interval) if cfg.use_extras else None
         self.models = ModelCache()
         self.scanned = 0
+        self._daily_cache: dict = {}
         self.market: dict = {}               # Marktumfeld für die Kopfzeile (Fear&Greed, BTC-Trend)
 
     def load_holdings(self) -> dict:
@@ -105,7 +110,7 @@ class Advisor:
             if hit:
                 note = f"{hit[0]} wurde seit deinem Kauf erreicht (ca. {hit[1]:.4f}) – prüfe, ob verkauft wurde!"
                 return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100,
-                                     "VERKAUFEN", note, hit[1], tp, spark)
+                                     "VERKAUFEN", note, hit[1], tp, spark, self.long_term(symbol, df, price))
         reason = exit_reason(pos, price, c.stop_loss_pct, c.take_profit_pct, c.trailing_stop_pct)
         sig = analyze(df, None, 0, c.min_buy_score, use_extras=self.cfg.use_extras)
         stop = stop_level(pos, c.stop_loss_pct, c.trailing_stop_pct)
@@ -116,7 +121,47 @@ class Advisor:
         else:
             action = "HALTEN"
             note = f"Stop-Loss bei Binance auf {stop:.4f} setzen/nachziehen"
-        return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark)
+        model = prob = ev = None
+        if self.cfg.use_model and getattr(self.client, "history", None):
+            try:
+                hist = self.client.history(symbol, self.cfg.interval, 1500)
+                model, prob, ev = self._model(symbol, hist, c)
+            except Exception:
+                pass
+        hv = self.long_term(symbol, df, price, prob, ev, bool(model and model.useful))
+        if action == "HALTEN" and hv.verdict == "Eher verkaufen":
+            note += "  ·  Halte-Check rät zur Vorsicht: " + hv.summary
+        return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark, hv)
+
+    # ---- Langfrist-Daten & Halte-Check ----
+    def _daily(self, sym: str):
+        hit = self._daily_cache.get(sym)
+        if hit and time.time() - hit[0] < 3600:
+            return hit[1]
+        try:
+            df = self.client.klines(sym, "1d", 400)
+        except Exception:
+            df = None
+        self._daily_cache[sym] = (time.time(), df)
+        return df
+
+    def _model(self, sym: str, df, dyn):
+        """(Modell, P(Ziel vor Stop), Erwartungswert) – None, wenn Modell aus/nicht möglich."""
+        c = self.cfg
+        if not c.use_model:
+            return None, None, None
+        try:
+            model = self.models.get(sym, lambda: train_model(df, dyn.take_profit_pct, dyn.stop_loss_pct, c.forecast_horizon))
+            if model:
+                prob = model.predict(df)
+                return model, prob, (model.ev_pct(prob, c.fee_pct * 2) if prob is not None else None)
+        except Exception as e:
+            self.notes.append(f"{sym}: Modell nicht verfügbar ({str(e)[:50]})")
+        return None, None, None
+
+    def long_term(self, sym: str, short, price: float, prob=None, ev=None, useful=False) -> HoldVerdict:
+        btc = None if sym == "BTCUSDT" else self._daily("BTCUSDT")
+        return hold_check(self._daily(sym), btc, short, price, prob, ev, useful, is_btc=sym == "BTCUSDT")
 
     # ---- Analyse eines Coins (Indikatoren + Zusatzdaten + Modell) ----
     def evaluate(self, sym: str, t: dict):
@@ -129,15 +174,7 @@ class Advisor:
             self.market.update(fear_greed=ctx.fear_greed)
             if ctx.btc_up is not None:
                 self.market["btc_up"] = ctx.btc_up
-        model = prob = ev = None
-        if c.use_model:
-            try:
-                model = self.models.get(sym, lambda: train_model(df, dyn.take_profit_pct, dyn.stop_loss_pct, c.forecast_horizon))
-                if model:
-                    prob = model.predict(df)
-                    ev = model.ev_pct(prob, c.fee_pct * 2) if prob is not None else None
-            except Exception as e:           # Modellfehler darf die Analyse nie blockieren
-                self.notes.append(f"{sym}: Modell nicht verfügbar ({str(e)[:50]})")
+        model, prob, ev = self._model(sym, df, dyn)
         sig = analyze(df, t, c.min_24h_quote_volume, c.min_buy_score, ctx=ctx, use_extras=c.use_extras, prob=prob,
                       ev_pct=ev, model_useful=bool(model and model.useful), min_ev_pct=c.min_ev_pct, horizon=c.forecast_horizon)
         return df, dyn, sig, model
@@ -255,7 +292,8 @@ class Advisor:
                 t["price"] * (1 - dyn.stop_loss_pct / 100), t["price"] * (1 + dyn.take_profit_pct / 100),
                 size, qty, size * dyn.stop_loss_pct / 100, size * dyn.take_profit_pct / 100, sig.reasons, spark,
                 dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
-                model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct))
+                model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
+                self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))))
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
@@ -278,6 +316,8 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
         L.append("DEINE POSITIONEN")
         for a in advices:
             L.append(f"  [{a.action}] {a.symbol}: Kauf {a.entry:.4f} → jetzt {a.price:.4f} ({a.pnl_pct:+.2f}%) | {a.note}")
+            if a.hold:
+                L.append(f"      Halte-Check: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
         L.append("")
     if suggestions:
         L.append("KAUFVORSCHLÄGE")
@@ -288,6 +328,8 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                   f"     Take-Profit: {s.tp:.4f}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
                   f"     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
                   f"     Gründe: " + "; ".join(s.reasons)]
+            if s.lt:
+                L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
             if s.prob is not None:
                 m = s.model_metrics
                 L.append(f"     Modell: {s.prob * 100:.0f}% Chance, Ziel vor Stop zu erreichen (Erwartungswert {s.ev_pct:+.2f}% pro Trade) – "

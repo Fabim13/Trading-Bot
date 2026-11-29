@@ -210,9 +210,9 @@ class MainWindow(tk.Tk):
                                prob=o.prob, ev=o.ev_pct, change=o.change_pct if o.price else None, volume=o.volume)
         for s in snap.suggestions:
             d[s.symbol] = dict(symbol=s.symbol, price=s.price, signal="KAUFEN", score=s.score, spark=s.spark, factors=s.factors, prob=s.prob,
-                               ev=s.ev_pct, model=s.model_metrics, range=(s.range_low, s.range_high) if s.range_low else None)
+                               ev=s.ev_pct, model=s.model_metrics, range=(s.range_low, s.range_high) if s.range_low else None, hold=s.lt)
         for a in snap.advices:
-            d[a.symbol] = dict(symbol=a.symbol, price=a.price, signal=a.action, score=0, spark=a.spark, factors=[])
+            d[a.symbol] = dict(symbol=a.symbol, price=a.price, signal=a.action, score=a.hold.score if a.hold else 0, spark=a.spark, factors=[], hold=a.hold)
         self.details = d
 
     def _tick(self):

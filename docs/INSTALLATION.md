@@ -70,6 +70,10 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 ## 5. So arbeitest du mit dem Programm
 **Übersicht:** Kennzahlen, **Kaufvorschläge** als Karten, deine **Positionen**. Die Seite aktualisiert sich selbst (Standard alle 5 Minuten; „Jetzt aktualisieren“ löst sofort aus). Bei einem neuen Kaufvorschlag ertönt ein Signal und der Fenstertitel zeigt `(!)`; optional kommt eine Telegram-Nachricht.
 
+**Halte-Check:** Bei jeder Position steht „Lohnt sich Halten?“ – *Halten lohnt sich / Eher halten / Neutral / Eher verkaufen* – auf Basis von Tages-Trend, 30/90-Tage-Entwicklung, Stärke gegenüber Bitcoin, Abstand zum Jahreshoch und Handelsinteresse. Kaufvorschläge zeigen denselben Check als „Langfrist-Check“. Im Detailfenster (*Details & Gründe*) siehst du jeden Faktor. Der Check ist eine Einschätzung und verkauft nie automatisch.
+
+![Halte-Check](img/detail_halten.png)
+
 **Märkte:** alle geprüften Coins mit Signal, Score, Gewinnchance. Spalten anklicken = sortieren, **Doppelklick = Details** (Kursverlauf und jede einzelne Begründung).
 
 ![Märkte](img/maerkte.png)

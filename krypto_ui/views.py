@@ -19,6 +19,14 @@ def section(parent, text, count=None):
         badge(f, str(count), "mute").pack(side="left", padx=8)
 
 
+HOLD_COLOR = {"pos": C["pos"], "pos2": C["pos"], "mid": C["mute"], "neg": C["neg"], "na": C["mute"]}
+HOLD_BADGE = {"pos": "pos", "pos2": "pos", "mid": "mute", "neg": "neg", "na": "mute"}
+
+
+def hold_text(hv) -> str:
+    return f"{hv.verdict}  ({hv.score:+d})" if hv.verdict != "Zu wenig Daten" else hv.verdict
+
+
 # ------------------------------------------------------------------ Übersicht
 class OverviewView(tk.Frame):
     def __init__(self, parent, app):
@@ -113,6 +121,8 @@ class OverviewView(tk.Frame):
         if s.prob is not None:
             kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
             kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        if s.lt:
+            kv_row(body, "Langfrist-Check (Halten)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
         tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(s.symbol)).pack(anchor="w")
         return c
@@ -133,7 +143,14 @@ class OverviewView(tk.Frame):
         kv_row(body, "Aktuell", f"{fmt_price(a.price)}  ({a.pnl_pct:+.2f} %)", signed_color(a.pnl_pct), True)
         kv_row(body, "Wert / Ergebnis", f"{a.qty * a.price:,.2f} USDT  ·  {(a.price - a.entry) * a.qty:+,.2f}")
         levels(body, a.stop, a.entry, a.price, a.tp, 340).pack(pady=(6, 0))
-        tk.Label(body, text=a.note, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 0))
+        if a.hold:
+            hb = tk.Frame(body, bg=C["card"])
+            hb.pack(fill="x", pady=(10, 0))
+            tk.Label(hb, text="Lohnt sich Halten?", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
+            badge(hb, hold_text(a.hold), HOLD_BADGE[a.hold.level]).pack(side="right")
+            tk.Label(body, text=a.hold.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(4, 0))
+        tk.Label(body, text=a.note, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
+        ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(a.symbol)).pack(anchor="w")
         return c
 
 
@@ -218,11 +235,11 @@ class PositionsView(tk.Frame):
         wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
         wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
         cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90),
-                ("action", "Empfehlung", 110), ("stop", "Stop", 110), ("note", "Hinweis", 400)]
+                ("action", "Empfehlung", 110), ("hold", "Halte-Check", 190), ("stop", "Stop", 100), ("note", "Hinweis", 330)]
         self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse")
         for k, t, w in cols:
             self.tv.heading(k, text=t)
-            self.tv.column(k, width=w, anchor="w" if k in ("coin", "note", "action") else "e", stretch=(k == "note"))
+            self.tv.column(k, width=w, anchor="w" if k in ("coin", "note", "action", "hold") else "e", stretch=(k == "note"))
         self.tv.pack(fill="both", expand=True)
         self.tv.tag_configure("sell", foreground=C["neg"])
         self.tv.tag_configure("hold", foreground=C["pos"])
@@ -240,7 +257,8 @@ class PositionsView(tk.Frame):
         self.tv.delete(*self.tv.get_children())
         for a in snap.advices:
             self.tv.insert("", "end", iid=a.symbol, tags=("sell" if a.action == "VERKAUFEN" else "hold",), values=(
-                a.symbol[:-4], f"{a.qty:g}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action, fmt_price(a.stop), a.note))
+                a.symbol[:-4], f"{a.qty:g}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action,
+                hold_text(a.hold) if a.hold else "–", fmt_price(a.stop), a.note))
         auto = bool(cfg.api_key and cfg.use_exchange_holdings)
         self.info.configure(text=("Bestände werden automatisch von deinem Binance-Konto gelesen (" + snap.source + ")." if auto else
                                   "Ohne API-Key kennt der Assistent deine Käufe nicht – trage sie unten ein, damit er Verkaufstipps geben kann."))
@@ -316,11 +334,25 @@ class LogView(tk.Frame):
 
 # ------------------------------------------------------------------ Detail-Fenster
 class DetailDialog(tk.Toplevel):
+    @staticmethod
+    def _factor_tree(parent, factors, height, empty=""):
+        tv = ttk.Treeview(parent, columns=("n", "p", "t"), show="headings", height=height)
+        for k, t, w in (("n", "Faktor", 160), ("p", "Punkte", 60), ("t", "Begründung", 340)):
+            tv.heading(k, text=t)
+            tv.column(k, width=w, anchor="w" if k != "p" else "e", stretch=(k == "t"))
+        tv.tag_configure("pos", foreground=C["pos"])
+        tv.tag_configure("neg", foreground=C["neg"])
+        for n, p, t in factors or []:
+            tv.insert("", "end", tags=("pos" if p > 0 else "neg" if p < 0 else "",), values=(n, f"{p:+d}", t))
+        if not factors and empty:
+            tv.insert("", "end", values=("–", "", empty))
+        tv.pack(fill="both", expand=True, padx=8, pady=8)
+
     def __init__(self, app, d: dict):
         super().__init__(app)
         self.title(f"{d['symbol'][:-4]}/USDT – Details")
         self.configure(bg=C["bg"])
-        self.geometry("660x780")
+        self.geometry("680x920")
         self.transient(app)
         top = tk.Frame(self, bg=C["bg"])
         top.pack(fill="x", padx=18, pady=(16, 4))
@@ -354,18 +386,24 @@ class DetailDialog(tk.Toplevel):
             kv_row(body, "Modell-Güte (AUC; 0,5 = Zufall)", str(d["model"].get("auc", "–")))
         if d.get("range"):
             kv_row(body, "Statistische Spanne (1σ)", f"{fmt_price(d['range'][0])} – {fmt_price(d['range'][1])}")
-        tk.Label(self, text="WARUM DIESES SIGNAL?", font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=20, pady=(12, 4))
-        wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
-        wrap.pack(fill="both", expand=True, padx=18, pady=(0, 6))
-        tv = ttk.Treeview(wrap, columns=("n", "p", "t"), show="headings", height=6)
-        for k, t, w in (("n", "Faktor", 175), ("p", "Punkte", 65), ("t", "Begründung", 360)):
-            tv.heading(k, text=t)
-            tv.column(k, width=w, anchor="w" if k != "p" else "e", stretch=(k == "t"))
-        tv.tag_configure("pos", foreground=C["pos"])
-        tv.tag_configure("neg", foreground=C["neg"])
-        for n, p, t in d["factors"] or []:
-            tv.insert("", "end", tags=("pos" if p > 0 else "neg" if p < 0 else "",), values=(n, f"{p:+d}", t))
-        if not d["factors"]:
-            tv.insert("", "end", values=("–", "", "Für diesen Coin wurde nur die schnelle Vorprüfung gemacht (kein aussichtsreiches Signal)."))
-        tv.pack(fill="both", expand=True)
+        nb = ttk.Notebook(self)
+        nb.pack(fill="both", expand=True, padx=18, pady=(10, 4))
+        hv = d.get("hold")
+        if hv:
+            hf = tk.Frame(nb, bg=C["card"])
+            top = tk.Frame(hf, bg=C["card"])
+            top.pack(fill="x", padx=12, pady=(10, 2))
+            tk.Label(top, text="Lohnt sich das Halten?", font=font(10, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
+            badge(top, hold_text(hv), HOLD_BADGE[hv.level]).pack(side="right")
+            tk.Label(hf, text=hv.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=560, justify="left").pack(anchor="w", padx=12, pady=(0, 6))
+            for lab, val in (("30 Tage", hv.ret30), ("90 Tage", hv.ret90), ("vs. Bitcoin (90 T., Prozentpunkte)", hv.rel_btc90), ("zum Jahreshoch", hv.from_high)):
+                if val is not None:
+                    kv_row(hf, lab, f"{val:+.0f} %", signed_color(val), bg=C["card"])
+            if hv.vol_ann is not None:
+                kv_row(hf, "Schwankung (jährlich)", f"{hv.vol_ann:.0f} %", bg=C["card"])
+            self._factor_tree(hf, hv.factors, 7)
+            nb.add(hf, text="  Halte-Check (langfristig)  ")
+        sf = tk.Frame(nb, bg=C["card"])
+        self._factor_tree(sf, d["factors"], 8, "Für diesen Coin wurde nur die schnelle Vorprüfung gemacht (kein aussichtsreiches Signal).")
+        nb.add(sf, text="  Kurzfrist-Signal  ")
         ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(4, 14))
