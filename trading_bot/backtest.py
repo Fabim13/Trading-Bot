@@ -19,7 +19,7 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
         nonlocal cash, pos
         cash += pos.qty * price * (1 - fee)
         pnl = (price - pos.entry) * pos.qty - pos.qty * price * fee - pos.qty * pos.entry * fee
-        trades.append({"entry": pos.entry, "exit": price, "pnl": pnl, "reason": reason})
+        trades.append({"entry": pos.entry, "exit": price, "pnl": pnl, "reason": reason, "ret": pnl / (pos.qty * pos.entry)})
         pos = None
 
     for i in range(warmup, len(df)):
@@ -45,7 +45,7 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
 
         # 3) Signal aus der geschlossenen Kerze -> Order für nächste Eröffnung
         if i < len(df) - 1:
-            action = analyze(df.iloc[: i + 1], min_buy_score=cfg.min_buy_score, use_extras=cfg.use_extras).action
+            action = analyze(df.iloc[: i + 1], min_buy_score=cfg.min_buy_score, use_extras=cfg.use_extras, skip=frozenset(cfg.disabled_factors)).action
             if action == "BUY" and pos is None:
                 pending = "BUY"
             elif action == "SELL" and pos:
@@ -64,5 +64,6 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
         "return_pct": round(100 * (cash / start_usdt - 1), 2),
         "buy_hold_pct": round(100 * (df.iloc[-1].close / df.iloc[warmup].close - 1), 2),
         "max_drawdown_pct": round(float(((eq / eq.cummax()) - 1).min() * 100), 2) if len(eq) else 0.0,
+        "trade_returns": [t["ret"] for t in trades],
         "by_reason": pd.Series([t["reason"] for t in trades]).value_counts().to_dict() if trades else {},
     }

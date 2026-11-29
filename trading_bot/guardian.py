@@ -110,7 +110,7 @@ class Guardian:
                     return
                 st["oco_id"] = None                       # storniert -> neu absichern
 
-        sig = analyze(df, None, 0, c.min_buy_score, use_extras=c.use_extras)
+        sig = analyze(df, None, 0, c.min_buy_score)     # automatischer Verkauf nur nach den Kern-Signalen (Zusatzfaktoren sind beratend)
         if c.auto_sell_on_signal and sig.action == "SELL":
             self._sell(sym, h, st, price, "Verkaufssignal: " + "; ".join(sig.reasons[:2]))
             return

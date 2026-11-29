@@ -29,6 +29,8 @@ HELP = [
     ("h2", "Die Zahlen verstehen"),
     ("li", "Score: Summe der Signale (Trend, Momentum, RSI, Bollinger, Volumen, Trendstärke, Marktumfeld …). Je höher, desto mehr spricht für einen Kauf."),
     ("li", "Chance „Ziel vor Stop“: Wahrscheinlichkeit laut Modell, dass das Ziel vor dem Stop erreicht wird. Erwartungswert: durchschnittlicher Gewinn/Verlust pro Trade nach Gebühren."),
+    ("li", "Signal-Historie: Wie oft hat genau dieses Signal bei diesem Coin das Ziel vor dem Stop erreicht – im Vergleich zur Basisrate? Erst ab ca. 15 unabhängigen Signalen aussagekräftig."),
+    ("li", "Zusatzfaktoren: Kaufdruck (aggressive Käufer/Verkäufer), Trend über mehrere Zeiträume, Schwankungsregime, Marktbreite (Anteil der Coins im Aufwärtstrend). Futures-Basis und Open Interest erscheinen nur als Info (0 Punkte)."),
     ("li", "Modell-Güte (AUC): 0,5 = Zufall. Hat das Modell keine Vorhersagekraft, wird es ignoriert und nur zur Info gezeigt."),
     ("li", "Stop/Ziel: richten sich nach der Schwankung des Coins (ATR). Volatile Coins bekommen weitere Stops und kleinere Beträge."),
     ("li", "Statistische Spanne: Bereich, in dem der Kurs mit ca. 68 % Wahrscheinlichkeit liegt – eine Unsicherheitsangabe, keine Prognose."),

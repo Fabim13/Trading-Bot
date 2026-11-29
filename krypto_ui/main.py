@@ -18,7 +18,7 @@ from .helptext import HELP
 from .settings_view import SettingsView
 from .theme import C, font
 from .views import DetailDialog, LogView, MarketView, OverviewView, PositionsView
-from .widgets import ScrollFrame, badge
+from .widgets import badge
 
 APP_NAME = "Krypto-Assistent"
 
@@ -128,6 +128,9 @@ class MainWindow(tk.Tk):
         if self.snap and self.snap.market.get("fear_greed") is not None:
             fg = self.snap.market["fear_greed"]
             badge(self.badges, f"Stimmung {fg}/100", "pos" if fg <= 40 else "neg" if fg > 60 else "mute").pack(side="left", padx=3)
+        if self.snap and self.snap.market.get("breadth") is not None:
+            b = self.snap.market["breadth"]
+            badge(self.badges, f"Marktbreite {b * 100:.0f} %", "pos" if b > 0.6 else "neg" if b < 0.3 else "mute").pack(side="left", padx=3)
         if self.snap and self.snap.market.get("btc_up") is not None:
             up = self.snap.market["btc_up"]
             badge(self.badges, "Bitcoin ↑" if up else "Bitcoin ↓", "pos" if up else "neg").pack(side="left", padx=3)
@@ -210,7 +213,7 @@ class MainWindow(tk.Tk):
                                prob=o.prob, ev=o.ev_pct, change=o.change_pct if o.price else None, volume=o.volume)
         for s in snap.suggestions:
             d[s.symbol] = dict(symbol=s.symbol, price=s.price, signal="KAUFEN", score=s.score, spark=s.spark, factors=s.factors, prob=s.prob,
-                               ev=s.ev_pct, model=s.model_metrics, range=(s.range_low, s.range_high) if s.range_low else None, hold=s.lt)
+                               ev=s.ev_pct, model=s.model_metrics, range=(s.range_low, s.range_high) if s.range_low else None, hold=s.lt, edge=s.edge)
         for a in snap.advices:
             d[a.symbol] = dict(symbol=a.symbol, price=a.price, signal=a.action, score=a.hold.score if a.hold else 0, spark=a.spark, factors=[], hold=a.hold)
         self.details = d
@@ -257,6 +260,9 @@ def run(argv=None):
         w.update_idletasks()
         w.update()
         ok = bool(w.market.tv.get_children()) and bool(w.details)
+        from trading_bot.secure_store import protect, unprotect
+        blob = protect("geheim-äöü-123")                 # auf Windows muss echte DPAPI-Verschlüsselung greifen
+        ok = ok and unprotect(blob) == "geheim-äöü-123" and (sys.platform != "win32" or blob.startswith("dpapi:"))
         w.destroy()
         print("SELFTEST OK" if ok else "SELFTEST FEHLER")
         return 0 if ok else 1

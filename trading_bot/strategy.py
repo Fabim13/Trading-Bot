@@ -9,6 +9,11 @@ import pandas as pd
 from . import indicators as ind
 
 
+# Alle Faktornamen (für den Faktor-Test `backtest.py --ablation` und die Einstellung DISABLED_FACTORS)
+FACTOR_NAMES = ["Volumen", "Trendstärke", "Kaufdruck", "Mehr-Zeitraum-Trend", "Volatilitätsregime", "Übergeordneter Trend",
+                "Bitcoin-Trend", "Stimmung", "Funding", "Orderbuch", "Marktbreite"]
+
+
 @dataclass
 class Signal:
     action: str          # BUY / SELL / HOLD
@@ -35,7 +40,8 @@ def _forecast_range(close: pd.Series, horizon: int):
 
 def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.0, min_buy_score: int = 2,
             ctx=None, use_extras: bool = False, prob: float | None = None, ev_pct: float | None = None,
-            model_useful: bool = False, min_ev_pct: float = 0.0, horizon: int = 24) -> Signal:
+            model_useful: bool = False, min_ev_pct: float = 0.0, horizon: int = 24,
+            skip=frozenset()) -> Signal:
     close = df["close"]
     price = float(close.iloc[-1])
     ema_f, ema_s = ind.ema(close, 9), ind.ema(close, 21)
@@ -47,6 +53,8 @@ def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.
 
     def add(name, pts, text):
         nonlocal score
+        if name in skip:                     # Faktor im Test/Einstellungen abgeschaltet
+            return
         score += pts
         reasons.append(text)
         factors.append((name, pts, text))
@@ -84,7 +92,40 @@ def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.
         if a.iloc[-1] > 25:
             up = pdi.iloc[-1] > mdi.iloc[-1]
             add("Trendstärke", 1 if up else -1, f"ADX {a.iloc[-1]:.0f}: starker {'Aufwärts' if up else 'Abwärts'}trend")
+    if use_extras and {"tb_quote", "quote_volume"} <= set(df.columns) and len(df) >= 40:
+        w = df.iloc[-7:-1]                                   # letzte 6 abgeschlossene Kerzen
+        qv = float(w["quote_volume"].sum())
+        if qv > 0:
+            share = float(w["tb_quote"].sum()) / qv           # Anteil aggressiver Käufer (Taker)
+            if share > 0.56:
+                add("Kaufdruck", 1, f"Aggressive Käufer dominieren ({share * 100:.0f} % des Volumens)")
+            elif share < 0.44:
+                add("Kaufdruck", -1, f"Aggressive Verkäufer dominieren ({(1 - share) * 100:.0f} % des Volumens)")
+    if use_extras and len(close) >= 120:
+        votes = 0
+        horizons = (12, 24, 48, 96, 192) if len(close) >= 220 else (12, 24, 48, 96)
+        for h_ in horizons:                                   # Zeitreihen-Momentum über mehrere Horizonte
+            e = ind.ema(close, h_)
+            votes += int(price > e.iloc[-1] and e.iloc[-1] > e.iloc[-6])
+        n_h = len(horizons)
+        if votes >= n_h - 1:
+            add("Mehr-Zeitraum-Trend", 1, f"Trend auf {votes} von {n_h} Zeithorizonten aufwärts")
+        elif votes <= 1:
+            add("Mehr-Zeitraum-Trend", -1, f"Nur {votes} von {n_h} Zeithorizonten im Aufwärtstrend")
+    if use_extras and {"high", "low"} <= set(df.columns) and len(df) >= 120:
+        atrp = (ind.atr(df) / close).tail(200)
+        if len(atrp) >= 60 and float(atrp.iloc[-1]) >= float(atrp.quantile(0.9)):
+            add("Volatilitätsregime", -1, "Ungewöhnlich hohe Schwankung (oberste 10 %) – Fehlausbrüche und Stops häufiger")
     if use_extras and ctx is not None:
+        if ctx.breadth is not None:
+            if ctx.breadth < 0.30:
+                add("Marktbreite", -1, f"Nur {ctx.breadth * 100:.0f} % der Coins über dem 50er-Durchschnitt – Marktschwäche")
+            elif ctx.breadth > 0.60:
+                add("Marktbreite", 1, f"{ctx.breadth * 100:.0f} % der Coins über dem 50er-Durchschnitt – breiter Markt")
+        if ctx.basis_pct is not None:
+            factors.append(("Futures-Basis (Info)", 0, f"Perpetual-Basis {ctx.basis_pct:+.3f} % – fließt nicht in den Score ein"))
+        if ctx.oi_change_pct is not None:
+            factors.append(("Open Interest (Info)", 0, f"Open Interest 24h {ctx.oi_change_pct:+.1f} % – fließt nicht in den Score ein"))
         if ctx.htf_up is True:
             add("Übergeordneter Trend", 1, "Übergeordneter Trend (höherer Zeitrahmen) aufwärts")
         elif ctx.htf_up is False:

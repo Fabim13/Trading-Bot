@@ -44,7 +44,7 @@ def hold_check(daily: pd.DataFrame | None, btc_daily: pd.DataFrame | None = None
     if price:
         close.iloc[-1] = price                                   # aktuelle (noch laufende) Tageskerze mit Live-Preis
     p = float(close.iloc[-1])
-    factors, notes = [], []
+    factors = []
 
     def add(name, pts, text):
         factors.append((name, pts, text))

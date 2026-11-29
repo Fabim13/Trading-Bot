@@ -59,6 +59,7 @@ class Config:
     atr_sl_max: float = 5.0
     reward_risk: float = 2.0
     forecast_horizon: int = 24           # Kerzen für die Prognose-Spanne und das Modell
+    disabled_factors: list = field(default_factory=list)   # Faktoren abschalten (siehe backtest.py --ablation)
     min_24h_quote_volume: float = 50_000_000
     fee_pct: float = 0.1
     blacklist: list = field(default_factory=list)
@@ -100,6 +101,7 @@ class Config:
             atr_stop_mult=float(g("ATR_STOP_MULT", "2.5")), atr_sl_min=float(g("ATR_SL_MIN", "1.0")),
             atr_sl_max=float(g("ATR_SL_MAX", "5.0")), reward_risk=float(g("REWARD_RISK", "2.0")),
             forecast_horizon=int(g("FORECAST_HORIZON", "24")),
+            disabled_factors=[x.strip() for x in g("DISABLED_FACTORS", "").split(",") if x.strip()],
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "50000000")), blacklist=_list("BLACKLIST"),
             auto_sell_on_signal=_bool("AUTO_SELL_ON_SIGNAL", True),
             require_no_withdrawal_key=_bool("REQUIRE_NO_WITHDRAWAL_KEY", True),

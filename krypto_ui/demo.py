@@ -30,14 +30,18 @@ def demo_snapshot() -> Snapshot:
                       [("Trend", 1, "EMA9>EMA21 (Aufwärtstrend)"), ("Momentum", 1, "MACD-Momentum steigt"), ("RSI", 1, "RSI 33 überverkauft"),
                        ("Volumen", 1, "Volumen 2.1× Durchschnitt bei steigender Kerze"),
                        ("Übergeordneter Trend", 1, "Übergeordneter Trend (höherer Zeitrahmen) aufwärts"),
-                       ("Funding", -1, "Funding-Rate 0.062% (viele gehebelte Longs)")],
+                       ("Funding", -1, "Funding-Rate 0.062% (viele gehebelte Longs)"),
+                       ("Kaufdruck", 1, "Aggressive Käufer dominieren (61 % des Volumens)"), ("Mehr-Zeitraum-Trend", 1, "Trend auf 5 von 5 Zeithorizonten aufwärts"),
+                       ("Futures-Basis (Info)", 0, "Perpetual-Basis +0.041 % – fließt nicht in den Score ein")],
                       sol[-1] * .955, sol[-1] * 1.05, 1.05,
-                      _hv("Eher halten", 2, "Dafür: über dem 50-Tage-Durchschnitt; +21 % in 90 Tagen.", 6, 21, 4, -31, 88)),
+                      _hv("Eher halten", 2, "Dafür: über dem 50-Tage-Durchschnitt; +21 % in 90 Tagen.", 6, 21, 4, -31, 88),
+                      {"n": 61, "n_eff": 34, "hit_rate": 0.41, "base_rate": 0.33, "ev_pct": 0.19}),
            Suggestion("ADAUSDT", ada[-1], 3, ada[-1] * 1.002, ada[-1] * .97, ada[-1] * 1.06, 19.5, 21.0, .59, 1.17,
                       ["EMA9>EMA21 (Aufwärtstrend)", "ADX 31: starker Aufwärtstrend"], ada, 3.0, 6.0, 0.41, 0.18,
                       "Modell bestätigt", {"auc": 0.561, "base_rate": 0.33}, [("Trend", 1, "EMA9>EMA21"), ("Trendstärke", 1, "ADX 31")],
                       ada[-1] * .94, ada[-1] * 1.06, 1.5,
-                      _hv("Neutral – beobachten", 0, "Keine klaren Argumente in eine Richtung.", 1, 3, -2, -44, 71))]
+                      _hv("Neutral – beobachten", 0, "Keine klaren Argumente in eine Richtung.", 1, 3, -2, -44, 71),
+                      {"n": 14, "n_eff": 7, "hit_rate": 0.43, "base_rate": 0.31, "ev_pct": 0.3})]
     adv = [HoldingAdvice("ETHUSDT", 3085.0, eth[-1], 0.0072, (eth[-1] / 3085 - 1) * 100, "HALTEN",
                          "Stop-Loss bei Binance auf 3010 setzen/nachziehen", 3010.0, 3290.0, eth,
                          _hv("Halten lohnt sich", 4, "Dafür: Kurs über dem 200-Tage-Durchschnitt; stärker als Bitcoin (90 Tage).", 12, 31, 14, -22, 62)),
@@ -51,5 +55,5 @@ def demo_snapshot() -> Snapshot:
     ov = [Overview(s, v[-1], a, sc, n, v, p, [], ch, vol) for s, v, a, sc, n, p, ch, vol in names]
     ov.insert(0, Overview("SOLUSDT", sol[-1], "KAUFEN", 4, "Siehe Kaufvorschlag", sol, .46, [], 5.2, 1.2e9))
     return Snapshot(ts=time.time(), suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
-                    eur_rate=1.08, market={"fear_greed": 28, "btc_up": True}, scanned=30,
+                    eur_rate=1.08, market={"fear_greed": 28, "btc_up": True, "breadth": 0.54}, scanned=30,
                     notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)")

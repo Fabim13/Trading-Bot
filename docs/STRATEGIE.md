@@ -45,6 +45,38 @@ Eigene Bewertung für **deine Bestände** (und als „Langfrist-Check“ für Ka
 Urteil: ≥ 3 *Halten lohnt sich* · 1–2 *Eher halten* · −1…0 *Neutral – beobachten* · ≤ −2 *Eher verkaufen*. Zusätzlich werden 30/90-Tage-Rendite, Abstand zum Hoch und Schwankung angezeigt. Das Urteil verkauft nichts automatisch; ein „Eher verkaufen“ bei einer sonst gehaltenen Position erscheint als Warnhinweis.
 Grenzen: Trendfolge funktioniert in Trendphasen, nicht an Wendepunkten; ein starker 90-Tage-Lauf kann bereits „eingepreist“ sein. Es ist eine Einschätzung aus der Vergangenheit.
 
+## 7. Weitere Auswertungen (aus Recherche, Stand Nov 2026)
+Gezielt gesucht wurde nach Signalen, für die es Belege gibt **und** die sich kostenlos und – wenn möglich – an der Vergangenheit prüfen lassen.
+
+| Auswertung | Beleg / Begründung | Umsetzung |
+|---|---|---|
+| **Mehr-Zeitraum-Trend** (Zeitreihen-Momentum über 5 EMA-Horizonte) | Studie zu Krypto-Momentum: Zeitreihen-Momentum schlägt das Ranking der Coins untereinander risikoadjustiert; Querschnitts-Momentum hat deutlich höhere Drawdowns | Faktor „Mehr-Zeitraum-Trend“ (±1) – im Backtest prüfbar |
+| **Kaufdruck (Taker-Anteil)** | Aggressive Käufer vs. Verkäufer ist ein direktes Orderfluss-Signal; steckt bereits in Binance-Kerzen | Faktor „Kaufdruck“ (±1) + Modell-Feature – im Backtest prüfbar |
+| **Volatilitäts-Regime** | Momentum-Strategien leiden unter Crashs in unruhigen Phasen | Faktor „Volatilitätsregime“ (−1 in den obersten 10 % der Schwankung) – prüfbar |
+| **Marktbreite** | Der Markt-Faktor sagt Krypto-Renditen voraus (empirische Asset-Pricing-Studie); Breite = Anteil der Coins über EMA50 | Faktor „Marktbreite“ (±1), aus den geprüften Coins berechnet |
+| **Signal-Historie je Coin** | Statt nur zu behaupten: „So oft hat genau dieses Signal bei diesem Coin das Ziel vor dem Stop erreicht" (Triple-Barrier, unabhängige Signale gezählt) | Karte zeigt Trefferquote vs. Basisrate und Anzahl unabhängiger Signale |
+| **Perpetual-Basis, Open-Interest-Änderung** | In Marktanalysen als Überhitzungs-Indikatoren genannt (neben Funding) | **Nur Information (0 Punkte)**: Binance liefert Open Interest, Long/Short- und Taker-Futures-Daten nur für die letzten 30 Tage → nicht an der Vergangenheit testbar |
+| **Deflated Sharpe Ratio / Faktor-Test** | Wer viele Varianten testet und die beste wählt, überschätzt ihren Vorteil (Bailey & López de Prado) | `backtest.py --compare` und `--ablation` zeigen den DSR (≥ 0,95 = belastbar) und was passiert, wenn ein Faktor fehlt |
+
+**Bewusst nicht umgesetzt:**
+- **On-Chain-Kennzahlen** (MVRV, aktive/neue Adressen): In einer ML-Studie die wichtigsten Prädiktoren – aber nur über kostenpflichtige oder eingeschränkte Datenanbieter verfügbar und nicht für alle Coins.
+- **Stablecoin-Zuflüsse, Optionen-Skew, Börsen-Volumenbreite:** nicht über die freie Binance-API verfügbar bzw. nicht historisch testbar.
+- **Querschnitts-Momentum-Ranking:** laut Studie riskanter (hohe Korrelation der Coins, große Drawdowns).
+- **Nachrichten/Social Media:** verrauscht, manipulierbar.
+
+**Wichtig – Auto-Verkauf:** Der Wächter verkauft automatisch **nur nach den bewährten Kern-Signalen** (Trend, MACD, RSI, Bollinger) sowie Stop/Ziel. Die neuen Zusatzfaktoren sind beratend und beeinflussen nur Kaufvorschläge und Anzeige.
+
+### So prüfst du, ob die Zusatzfaktoren wirklich helfen
+```bash
+python backtest.py BTCUSDT 3000 --compare     # Basis vs. Erweiterungen vs. +ATR  (mit DSR)
+python backtest.py BTCUSDT 3000 --ablation    # Ergebnis ohne jeweils einen Faktor
+python backtest.py ALL 3000 --ablation        # dasselbe für die 10 liquidesten Coins
+python backtest.py ETHUSDT 3000 --signals     # Trefferquote des Kern-Signals bei diesem Coin
+python backtest.py SOLUSDT 3000 --model       # Modellgüte (Walk-Forward)
+```
+Faktoren, die ohne sie bessere Ergebnisse liefern, trägst du in `.env` unter `DISABLED_FACTORS=Kaufdruck,Volumen` ein.
+Mit vielen getesteten Varianten steigt die Gefahr, ein Zufallsergebnis zu „entdecken" – deshalb zählt der DSR und nicht die höchste Rendite. Weniger als 30 Trades = kein belastbares Urteil.
+
 ## Grenzen – bitte ernst nehmen
 - Märkte sind überwiegend effizient: Indikator-Vorteile sind klein und verschwinden. Das Modell zeigt oft „keine Vorhersagekraft" – das ist eine ehrliche Antwort.
 - Mehr Faktoren ≠ bessere Signale: zusätzliche Faktoren können Rauschen addieren. Deshalb gibt es `python backtest.py BTCUSDT 3000 --compare` (Basis vs. Erweiterungen vs. +ATR) und `--model` (Modellgüte). **Entscheide anhand dieser Zahlen** und schalte per `.env` Bausteine ab, die nichts bringen (`USE_EXTRAS`, `USE_MODEL`, `USE_ATR_STOPS`).

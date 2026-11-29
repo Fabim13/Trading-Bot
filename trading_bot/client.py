@@ -1,7 +1,6 @@
 """Minimaler Binance-Spot-REST-Client (öffentliche Marktdaten + signierte Orders)."""
 import hashlib
 import hmac
-import math
 import time
 from decimal import Decimal, ROUND_DOWN
 from urllib.parse import urlencode
@@ -66,7 +65,7 @@ class BinanceClient:
     def _to_df(raw) -> pd.DataFrame:
         df = pd.DataFrame(raw, columns=["open_time", "open", "high", "low", "close", "volume",
                                         "close_time", "quote_volume", "trades", "tb_base", "tb_quote", "ignore"])
-        for c in ("open", "high", "low", "close", "volume", "quote_volume"):
+        for c in ("open", "high", "low", "close", "volume", "quote_volume", "tb_base", "tb_quote"):
             df[c] = df[c].astype(float)
         return df
 

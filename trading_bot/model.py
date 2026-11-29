@@ -13,7 +13,7 @@ import pandas as pd
 
 from . import indicators as ind
 
-FEATURES = ["r1", "r6", "r24", "rsi", "ema_spread", "ema50_dist", "macd", "bb", "atr_pct", "vol", "adx"]
+FEATURES = ["r1", "r6", "r24", "rsi", "ema_spread", "ema50_dist", "macd", "bb", "atr_pct", "vol", "adx", "taker"]
 
 
 def features(df: pd.DataFrame) -> pd.DataFrame:
@@ -30,6 +30,10 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     f["atr_pct"] = ind.atr(df) / c
     f["vol"] = np.log(ind.volume_ratio(df).clip(lower=0.05, upper=20)) if "volume" in df else 0.0
     f["adx"] = ind.adx(df)[0] / 100
+    if {"tb_quote", "quote_volume"} <= set(df.columns):          # Anteil aggressiver Käufer der letzten 6 Kerzen
+        f["taker"] = df["tb_quote"].rolling(6).sum() / df["quote_volume"].rolling(6).sum().replace(0, np.nan) - 0.5
+    else:
+        f["taker"] = 0.0
     return f.replace([np.inf, -np.inf], np.nan)
 
 
@@ -138,3 +142,38 @@ class ModelCache:
         m = fn()
         self.models[key] = (time.time(), m)
         return m
+
+
+def core_signal_series(df: pd.DataFrame, min_score: int = 3) -> pd.Series:
+    """Kauf-Signale der Kern-Strategie für ALLE Kerzen auf einmal (identisch zu strategy.analyze ohne Zusatzfaktoren)."""
+    c = df["close"].astype(float)
+    e9, e21, e200 = ind.ema(c, 9), ind.ema(c, 21), ind.ema(c, 200)
+    hist = ind.macd(c)[2]
+    r = ind.rsi(c)
+    lo, _, up = ind.bollinger(c)
+    score = ((e9 > e21).astype(int) * 2 - 1)
+    score += ((hist > 0) & (hist > hist.shift(1))).astype(int) - ((hist < 0) & (hist < hist.shift(1))).astype(int)
+    score += (r < 35).astype(int) - 2 * (r > 70).astype(int)
+    score += (c < lo).astype(int) - (c > up).astype(int)
+    downtrend = (e9 < e21) & (hist < 0)
+    return (score >= min_score) & (r < 70) & ~downtrend & (c >= e200)
+
+
+def signal_history(df: pd.DataFrame, tp_pct: float, sl_pct: float, horizon: int = 24, min_score: int = 3,
+                   fee_roundtrip_pct: float = 0.2) -> dict | None:
+    """Wie gut hat genau DIESES Kern-Signal bei DIESEM Coin in der Vergangenheit funktioniert?
+    Bewertung mit der Triple-Barrier-Methode (Ziel vor Stop innerhalb von `horizon` Kerzen)."""
+    if not {"high", "low", "close"} <= set(df.columns) or len(df) < 300:
+        return None
+    sig = core_signal_series(df, min_score)
+    y = pd.Series(label_barriers(df, tp_pct, sl_pct, horizon), index=df.index)
+    valid = y.notna()
+    base = float(y[valid].mean()) if valid.any() else 0.0
+    hits = y[sig & valid]
+    if len(hits) == 0:
+        return {"n": 0, "n_eff": 0, "hit_rate": None, "base_rate": round(base, 3), "ev_pct": None}
+    idx = np.flatnonzero((sig & valid).values)
+    n_eff = int(1 + (np.diff(idx) > horizon).sum())            # unabhängige Signale (Cluster zählen nur einmal)
+    rate = float(hits.mean())
+    return {"n": int(len(hits)), "n_eff": n_eff, "hit_rate": round(rate, 3), "base_rate": round(base, 3),
+            "ev_pct": round(rate * tp_pct - (1 - rate) * sl_pct - fee_roundtrip_pct, 2)}

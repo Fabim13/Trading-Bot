@@ -9,7 +9,7 @@ from .config import Config
 from .holdcheck import HoldVerdict, hold_check
 from .market_data import ContextProvider
 from .universe import build_universe
-from .model import ModelCache, train_model
+from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, intrabar_exit, size_usdt, stop_level
 from .strategy import analyze
 
@@ -39,6 +39,7 @@ class Suggestion:
     range_high: float | None = None
     atr_pct: float | None = None
     lt: HoldVerdict | None = None          # Langfrist-Check des Kaufkandidaten
+    edge: dict | None = None               # Signal-Historie: Trefferquote dieses Signals bei diesem Coin
 
 
 @dataclass
@@ -81,6 +82,7 @@ class Advisor:
         self.ctx = ContextProvider(self.client, cfg.interval) if cfg.use_extras else None
         self.models = ModelCache()
         self.scanned = 0
+        self.breadth: float | None = None
         self._daily_cache: dict = {}
         self.market: dict = {}               # Marktumfeld für die Kopfzeile (Fear&Greed, BTC-Trend)
 
@@ -159,6 +161,13 @@ class Advisor:
             self.notes.append(f"{sym}: Modell nicht verfügbar ({str(e)[:50]})")
         return None, None, None
 
+    def _edge(self, sym: str, df, dyn):
+        try:
+            return self.models.get(("edge", sym), lambda: signal_history(df, dyn.take_profit_pct, dyn.stop_loss_pct,
+                                                                         self.cfg.forecast_horizon, self.cfg.min_buy_score, self.cfg.fee_pct * 2))
+        except Exception:
+            return None
+
     def long_term(self, sym: str, short, price: float, prob=None, ev=None, useful=False) -> HoldVerdict:
         btc = None if sym == "BTCUSDT" else self._daily("BTCUSDT")
         return hold_check(self._daily(sym), btc, short, price, prob, ev, useful, is_btc=sym == "BTCUSDT")
@@ -170,13 +179,17 @@ class Advisor:
         df = hist(sym, c.interval, 1500) if hist else self.client.klines(sym, c.interval, 250)
         dyn = dynamic_cfg(df, c)
         ctx = self.ctx.get(sym) if self.ctx else None
+        if ctx is not None and self.breadth is not None:
+            ctx.breadth = self.breadth
+            self.market["breadth"] = self.breadth
         if ctx:
             self.market.update(fear_greed=ctx.fear_greed)
             if ctx.btc_up is not None:
                 self.market["btc_up"] = ctx.btc_up
         model, prob, ev = self._model(sym, df, dyn)
         sig = analyze(df, t, c.min_24h_quote_volume, c.min_buy_score, ctx=ctx, use_extras=c.use_extras, prob=prob,
-                      ev_pct=ev, model_useful=bool(model and model.useful), min_ev_pct=c.min_ev_pct, horizon=c.forecast_horizon)
+                      ev_pct=ev, model_useful=bool(model and model.useful), min_ev_pct=c.min_ev_pct, horizon=c.forecast_horizon,
+                      skip=frozenset(c.disabled_factors))
         return df, dyn, sig, model
 
     # ---- Hauptlauf ----
@@ -241,6 +254,13 @@ class Advisor:
                     overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
                 self._progress(i, len(symbols), "Prüfe Coins …")
 
+        if quick:                                   # Marktbreite: Anteil der Coins über ihrem 50er-Durchschnitt
+            from . import indicators as _ind
+            above = [float(q[2]["close"].iloc[-1]) > float(_ind.ema(q[2]["close"], 50).iloc[-1]) for q in quick if len(q[2]) >= 60]
+            self.breadth = sum(above) / len(above) if len(above) >= 8 else None
+            if self.breadth is not None:
+                self.market["breadth"] = self.breadth
+
         # Stufe 2: nur aussichtsreiche Coins bekommen die tiefe Analyse (Modell, Zusatzdaten)
         deep_on = c.use_extras or c.use_model
         floor = max(0, c.min_buy_score - 2) if deep_on else c.min_buy_score
@@ -293,7 +313,8 @@ class Advisor:
                 size, qty, size * dyn.stop_loss_pct / 100, size * dyn.take_profit_pct / 100, sig.reasons, spark,
                 dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
-                self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))))
+                self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful)),
+                self._edge(sym, df, dyn)))
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
@@ -326,10 +347,13 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                   f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})",
                   f"     Stop-Loss:   {s.stop:.4f}  → max. Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
                   f"     Take-Profit: {s.tp:.4f}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
-                  f"     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
-                  f"     Gründe: " + "; ".join(s.reasons)]
+                  "     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
+                  "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
                 L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
+            if s.edge and s.edge.get('hit_rate') is not None:
+                e = s.edge
+                L.append(f"     Signal-Historie: {e['hit_rate'] * 100:.0f}% Treffer bei {e['n_eff']} unabhängigen Signalen (Basis {e['base_rate'] * 100:.0f}%, Erwartungswert {e['ev_pct']:+.2f}%)")
             if s.prob is not None:
                 m = s.model_metrics
                 L.append(f"     Modell: {s.prob * 100:.0f}% Chance, Ziel vor Stop zu erreichen (Erwartungswert {s.ev_pct:+.2f}% pro Trade) – "

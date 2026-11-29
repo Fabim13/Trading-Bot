@@ -1,5 +1,3 @@
-import time
-
 import numpy as np
 import pandas as pd
 
@@ -422,3 +420,77 @@ def test_advisor_attaches_hold_check_to_positions_and_suggestions(tmp_path):
     assert all(s.lt is not None for s in sug)
     txt = format_report(sug, advices, ov, cfg)
     assert "Halte-Check:" in txt
+
+
+# ---------- Neue Auswertungen ----------
+def ohlcv_taker(n=400, share=0.65, seed=8, drift=0.001):
+    d = ohlcv(n, drift=drift, seed=seed)
+    d["quote_volume"] = d["volume"] * d["close"]
+    d["tb_quote"] = d["quote_volume"] * share
+    return d
+
+
+def test_new_factors_taker_multihorizon_and_skip():
+    from trading_bot.strategy import FACTOR_NAMES
+    up = ohlcv_taker(400, 0.7)
+    sig = analyze(up, min_buy_score=1, use_extras=True)
+    names = {n for n, _, _ in sig.factors}
+    assert "Kaufdruck" in names and any(p > 0 for n, p, _ in sig.factors if n == "Kaufdruck")
+    sell = analyze(ohlcv_taker(400, 0.3), min_buy_score=1, use_extras=True)
+    assert any(p < 0 for n, p, _ in sell.factors if n == "Kaufdruck")
+    off = analyze(up, min_buy_score=1, use_extras=True, skip=frozenset({"Kaufdruck", "Mehr-Zeitraum-Trend"}))
+    assert not {"Kaufdruck", "Mehr-Zeitraum-Trend"} & {n for n, _, _ in off.factors}
+    assert off.score == sig.score - sum(p for n, p, _ in sig.factors if n in ("Kaufdruck", "Mehr-Zeitraum-Trend"))
+    assert {"Kaufdruck", "Marktbreite", "Volatilitätsregime"} <= set(FACTOR_NAMES)
+
+
+def test_breadth_and_info_factors():
+    from trading_bot.market_data import Context
+    df = ohlcv_taker(300)
+    weak = analyze(df, min_buy_score=1, use_extras=True, ctx=Context(breadth=0.1, basis_pct=0.4, oi_change_pct=12.0))
+    strong = analyze(df, min_buy_score=1, use_extras=True, ctx=Context(breadth=0.8))
+    assert any(n == "Marktbreite" and p == -1 for n, p, _ in weak.factors) and any(n == "Marktbreite" and p == 1 for n, p, _ in strong.factors)
+    info = [f for f in weak.factors if "(Info)" in f[0]]
+    assert len(info) == 2 and all(p == 0 for _, p, _ in info)              # Basis/OI beeinflussen den Score NICHT
+
+
+def test_signal_history_matches_analyze():
+    from trading_bot.model import core_signal_series, signal_history
+    rng = np.random.default_rng(21)
+    c = 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.006, 900)))
+    df = pd.DataFrame({"close": c, "high": c * (1 + abs(rng.normal(0, .002, 900))), "low": c * (1 - abs(rng.normal(0, .002, 900)))})
+    vec = core_signal_series(df, 1)
+    manual = [analyze(df.iloc[: i + 1], min_buy_score=1).action == "BUY" for i in range(250, 900)]
+    assert sum(manual) > 5
+    assert list(vec.iloc[250:900]) == manual                                 # exakt dieselben Signale wie die echte Strategie
+    res = signal_history(df, 3.0, 1.5, 24, 1)
+    assert res and res["n"] > 0 and 0 <= res["hit_rate"] <= 1 and res["n_eff"] <= res["n"]
+    assert signal_history(df.iloc[:100], 3.0, 1.5) is None                   # zu kurz -> None
+
+
+def test_deflated_sharpe_properties():
+    from trading_bot.validation import dsr, expected_max_sharpe, psr, sharpe
+    rng = np.random.default_rng(5)
+    noise = rng.normal(0, 0.02, 60)
+    noise = noise - noise.mean()                                         # kein Vorteil
+    edge = rng.normal(0.012, 0.02, 60)
+    assert abs(psr(noise) - 0.5) < 0.05 and psr(edge) > 0.95 and sharpe(edge) > sharpe(noise)
+    assert expected_max_sharpe(50, 0.01) > expected_max_sharpe(5, 0.01) > 0           # mehr Versuche -> höhere Zufallshürde
+    assert dsr(edge, 50, 0.04) < psr(edge)                                              # Abschlag für viele Versuche
+    assert psr([0.01] * 3) == 0.5                                                       # zu wenige Daten -> neutral
+
+
+def test_backtest_returns_trade_returns_and_skip():
+    from trading_bot.backtest import run_backtest
+    df = ohlcv_taker(900, drift=0.0003)
+    base = run_backtest(df, Config(use_extras=True))
+    assert len(base["trade_returns"]) == base["trades"]
+    off = run_backtest(df, Config(use_extras=True, disabled_factors=["Kaufdruck", "Mehr-Zeitraum-Trend", "Volumen", "Trendstärke", "Volatilitätsregime"]))
+    assert off["trades"] >= 0
+
+
+def test_guardian_auto_sell_ignores_extras(tmp_path):
+    import inspect
+    import trading_bot.guardian as g
+    src = inspect.getsource(g.Guardian._manage)
+    assert "use_extras" not in src                       # automatischer Verkauf bleibt bei den Kern-Signalen

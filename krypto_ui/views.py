@@ -6,7 +6,7 @@ from tkinter import messagebox, ttk
 from trading_bot import holdings as hold
 
 from .theme import C, blend, font
-from .widgets import (Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, kv_row, label, levels, signed_color, spark)
+from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, kv_row, levels, signed_color, spark
 
 SIGNAL_TXT = {"KAUFEN": "KAUFEN", "BUY-Signal": "Kauf (Limit)", "HOLD": "abwarten", "SELL": "meiden/verkaufen", "FEHLER": "Fehler"}
 
@@ -121,6 +121,11 @@ class OverviewView(tk.Frame):
         if s.prob is not None:
             kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
             kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        e = s.edge
+        if e and e.get("hit_rate") is not None:
+            ok = e["n_eff"] >= 15
+            kv_row(body, "Signal-Historie bei diesem Coin", f"{e['hit_rate'] * 100:.0f} % Treffer (Basis {e['base_rate'] * 100:.0f} %, n={e['n_eff']})" if ok
+                   else f"nur {e['n_eff']} Signale – zu wenig", signed_color((e['hit_rate'] - e['base_rate']) if ok else 0), ok)
         if s.lt:
             kv_row(body, "Langfrist-Check (Halten)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
         tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
@@ -384,6 +389,11 @@ class DetailDialog(tk.Toplevel):
             kv_row(body, "Erwartungswert / Trade", f"{d['ev']:+.2f} %", signed_color(d["ev"]), True)
         if d.get("model"):
             kv_row(body, "Modell-Güte (AUC; 0,5 = Zufall)", str(d["model"].get("auc", "–")))
+        e = d.get("edge")
+        if e and e.get("hit_rate") is not None:
+            kv_row(body, "Signal-Historie: Trefferquote", f"{e['hit_rate'] * 100:.0f} %  (Basisrate {e['base_rate'] * 100:.0f} %)", bold=True)
+            kv_row(body, "Signal-Historie: unabhängige Signale", f"{e['n_eff']}  (gesamt {e['n']}) · Erwartungswert {e['ev_pct']:+.2f} %",
+                   signed_color(e['ev_pct'] or 0))
         if d.get("range"):
             kv_row(body, "Statistische Spanne (1σ)", f"{fmt_price(d['range'][0])} – {fmt_price(d['range'][1])}")
         nb = ttk.Notebook(self)

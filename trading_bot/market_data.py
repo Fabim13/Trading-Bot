@@ -17,6 +17,9 @@ class Context:
     ob_ratio: float | None = None     # Orderbuch: Kaufvolumen / Verkaufsvolumen innerhalb ±1 % vom Kurs
     btc_up: bool | None = None        # Bitcoin im Aufwärtstrend (4h)? None für BTC selbst/unbekannt
     htf_up: bool | None = None        # Übergeordneter Trend (4h) dieses Coins aufwärts?
+    breadth: float | None = None      # Marktbreite: Anteil der geprüften Coins über ihrem 50er-Durchschnitt (0..1)
+    basis_pct: float | None = None    # Perpetual-Basis: (Mark-/Indexpreis − 1) in % (nur Info, nicht historisch testbar)
+    oi_change_pct: float | None = None  # Open-Interest-Änderung 24h in % (nur Info; Binance liefert nur 30 Tage Historie)
 
 
 HTF = {"1m": "15m", "5m": "1h", "15m": "1h", "30m": "4h", "1h": "4h", "2h": "1d", "4h": "1d", "1d": "1w"}
@@ -46,12 +49,29 @@ class ContextProvider:
             return int(r.json()["data"][0]["value"])
         return self._cached("fng", f)
 
-    def funding(self, symbol: str):
+    def premium(self, symbol: str):
+        """(Funding-Rate, Basis in %) aus dem Perpetual-Futures-Markt."""
         def f():
             r = requests.get("https://fapi.binance.com/fapi/v1/premiumIndex", params={"symbol": symbol}, timeout=self.timeout)
             r.raise_for_status()
-            return float(r.json()["lastFundingRate"])
-        return self._cached(("fund", symbol), f)
+            j = r.json()
+            idx = float(j["indexPrice"])
+            return float(j["lastFundingRate"]), ((float(j["markPrice"]) / idx - 1) * 100 if idx else None)
+        return self._cached(("prem", symbol), f)
+
+    def funding(self, symbol: str):
+        p = self.premium(symbol)
+        return p[0] if p else None
+
+    def oi_change(self, symbol: str):
+        def f():
+            r = requests.get("https://fapi.binance.com/futures/data/openInterestHist",
+                             params={"symbol": symbol, "period": "1h", "limit": 25}, timeout=self.timeout)
+            r.raise_for_status()
+            rows = r.json()
+            first, last = float(rows[0]["sumOpenInterestValue"]), float(rows[-1]["sumOpenInterestValue"])
+            return (last / first - 1) * 100 if first else None
+        return self._cached(("oi", symbol), f)
 
     def orderbook_ratio(self, symbol: str):
         def f():
@@ -72,9 +92,12 @@ class ContextProvider:
         return self._cached(("htf", symbol), f)
 
     def get(self, symbol: str) -> Context:
+        prem = self.premium(symbol)
         return Context(
             fear_greed=self.fear_greed(),
-            funding=self.funding(symbol),
+            funding=prem[0] if prem else None,
+            basis_pct=prem[1] if prem else None,
+            oi_change_pct=self.oi_change(symbol),
             ob_ratio=self.orderbook_ratio(symbol),
             btc_up=None if symbol == "BTCUSDT" else self._trend_up("BTCUSDT"),
             htf_up=self._trend_up(symbol),

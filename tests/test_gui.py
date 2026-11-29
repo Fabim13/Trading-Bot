@@ -1,6 +1,5 @@
 """Oberflächen- und Motor-Tests. Die GUI-Tests werden übersprungen, wenn kein Tk/Bildschirm vorhanden ist."""
 import queue
-import time
 
 import pytest
 
