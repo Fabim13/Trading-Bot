@@ -197,3 +197,37 @@ def test_dashboard_renders_and_escapes(tmp_path):
     assert "ETH" in html and "Kaufvorschläge" in html and "<svg" in html and "€" in html
     empty = build_dashboard(cfg, [], [], [])
     assert "keine Kaufvorschläge" in empty and "Keine Positionen" in empty        # Leerzustände
+
+
+def test_app_server_serves_refreshes_and_quits():
+    import threading, urllib.request
+    from http.server import ThreadingHTTPServer
+    import app
+    state = app.AppState()
+    calls = []
+
+    def scan():
+        calls.append(1); return f"<html>run {len(calls)}</html>"
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(state))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=app.worker, args=(state, scan, None, 3600), daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    for _ in range(50):
+        if state.version: break
+        time.sleep(0.05)
+    assert "run 1" in urllib.request.urlopen(base + "/").read().decode()
+    assert "run 2" in urllib.request.urlopen(base + "/refresh").read().decode()   # Redirect -> neue Version
+    urllib.request.urlopen(base + "/quit").read()
+    assert state.stop.is_set()
+    srv.shutdown()
+
+
+def test_app_error_page_and_live_dashboard(tmp_path):
+    import app
+    from trading_bot.dashboard import build_dashboard
+    assert "&lt;b&gt;" in app.error_page("<b>x</b>") and "refresh" in app.error_page("x")
+    cfg = Config(journal_file=str(tmp_path / "t.csv"), state_file=str(tmp_path / "s.json"), stop_file=str(tmp_path / "S"))
+    html = build_dashboard(cfg, [], [], [], live=True, refresh_seconds=60)
+    assert 'http-equiv="refresh" content="60"' in html and "/refresh" in html and "/quit" in html
+    assert "http-equiv" not in build_dashboard(cfg, [], [], [])

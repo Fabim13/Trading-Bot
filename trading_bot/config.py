@@ -30,6 +30,9 @@ class Config:
     symbols: list = field(default_factory=lambda: ["BTCUSDT", "ETHUSDT"])
     interval: str = "1h"
     loop_seconds: int = 300
+    refresh_minutes: int = 5              # App: so oft werden Markt + Wächter aktualisiert
+    run_guardian: bool = True             # App: Wächter mitlaufen lassen (nur mit API-Key; DRY_RUN beachten)
+    port: int = 8765
     # --- Budget & Positionsgröße für Kaufvorschläge (du kaufst selbst, z. B. per Apple Pay) ---
     budget_eur: float = 0.0              # >0: Budget in EUR (wird in USDT umgerechnet), sonst MAX_CAPITAL_USDT
     max_capital_usdt: float = 100.0
@@ -69,7 +72,8 @@ class Config:
             api_key=g("BINANCE_API_KEY", ""), api_secret=g("BINANCE_API_SECRET", ""),
             dry_run=_bool("DRY_RUN", True), use_testnet=_bool("USE_TESTNET", False),
             symbols=_list("SYMBOLS", "BTCUSDT,ETHUSDT"), interval=g("INTERVAL", "1h"),
-            loop_seconds=int(g("LOOP_SECONDS", "300")),
+            loop_seconds=int(g("LOOP_SECONDS", "300")), refresh_minutes=int(g("REFRESH_MINUTES", "5")),
+            run_guardian=_bool("RUN_GUARDIAN", True), port=int(g("PORT", "8765")),
             budget_eur=float(g("BUDGET_EUR", "0")), max_capital_usdt=float(g("MAX_CAPITAL_USDT", "100")),
             risk_per_trade_pct=float(g("RISK_PER_TRADE_PCT", "1.0")), max_position_pct=float(g("MAX_POSITION_PCT", "30")),
             max_exposure_pct=float(g("MAX_EXPOSURE_PCT", "60")), trade_usdt=float(g("TRADE_USDT", "25")),

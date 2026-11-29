@@ -59,7 +59,7 @@ CSS = """
 .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
 h1{font-size:22px;margin:0;letter-spacing:-.01em}h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:30px 0 12px}
-.sub{color:var(--mute);font-size:13px}.badges{display:flex;gap:8px;flex-wrap:wrap}
+.sub{color:var(--mute);font-size:13px}.badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn{font-size:12px;font-weight:600;padding:5px 12px;border-radius:8px;background:var(--acc);color:#fff;text-decoration:none}.btn.quiet{background:var(--line);color:var(--mute)}
 .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--accbg);color:var(--acc)}
 .badge.pos{background:var(--posbg);color:var(--pos)}.badge.neg{background:var(--negbg);color:var(--neg)}.badge.warn{background:var(--warnbg);color:var(--warn)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
@@ -89,7 +89,8 @@ footer{margin-top:34px;color:var(--mute);font-size:12px}
 """
 
 
-def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, eur_rate=None, now=None) -> str:
+def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, eur_rate=None, now=None,
+                    live: bool = False, refresh_seconds: int = 0) -> str:
     notes = notes or []
     eur = lambda usdt: f"≈ {usdt / eur_rate:,.2f} €" if eur_rate else ""
     state = {}
@@ -114,10 +115,13 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
         mode += '<span class="badge neg">PAUSIERT (STOP-Datei)</span>'
     ts = time.strftime("%d.%m.%Y %H:%M", time.localtime(now or time.time()))
 
-    o = [f'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    meta = f'<meta http-equiv="refresh" content="{int(refresh_seconds)}">' if refresh_seconds else ""
+    ctrl = ('<a class="btn" href="/refresh">↻ Jetzt aktualisieren</a><a class="btn quiet" href="/quit" '
+            'onclick="return confirm(\'Krypto-Assistent beenden?\')">Beenden</a>' if live else "")
+    o = [f'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{meta}'
          f'<title>Krypto-Assistent</title><style>{CSS}</style></head><body><div class="wrap">',
-         f'<header><div><h1>Krypto-Assistent</h1><div class="sub">Stand {ts} · {e(cfg.interval)}-Kerzen · Bestände: {e(source or "manuell")}</div></div>'
-         f'<div class="badges"><span class="badge">Du kaufst selbst</span>{mode}</div></header>']
+         f'<header><div><h1>Krypto-Assistent</h1><div class="sub">Stand {ts}{' · lädt automatisch neu' if refresh_seconds else ''} · {e(cfg.interval)}-Kerzen · Bestände: {e(source or "manuell")}</div></div>'
+         f'<div class="badges"><span class="badge">Du kaufst selbst</span>{mode}{ctrl}</div></header>']
     for n in notes:
         o.append(f'<div class="warnbox">⚠ {e(n)}</div>')
 

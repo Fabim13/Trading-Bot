@@ -1,0 +1,31 @@
+name: Windows-Programm bauen
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m pytest -q
+      - run: python -m PyInstaller --noconfirm --onefile --name KryptoAssistent --add-data ".env.example;." app.py
+      - name: Start-Test (Programm startet und beendet sich über /quit)
+        shell: pwsh
+        run: |
+          $env:PORT = "8791"
+          $p = Start-Process -FilePath dist\KryptoAssistent.exe -PassThru
+          Start-Sleep -Seconds 15
+          (Invoke-WebRequest http://127.0.0.1:8791/ -UseBasicParsing).StatusCode
+          Invoke-WebRequest http://127.0.0.1:8791/quit -UseBasicParsing | Out-Null
+          Start-Sleep -Seconds 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KryptoAssistent-Windows
+          path: |
+            dist/KryptoAssistent.exe
+            .env.example
