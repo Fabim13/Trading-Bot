@@ -43,6 +43,7 @@ class Suggestion:
     eur_amount: float | None = None        # Kaufbetrag in ganzen Euro (Apple Pay)
     buy_fee_eur: float | None = None       # erwartete Kaufgebühr in EUR
     breakeven_pct: float = 0.0             # so viel Prozent muss der Kurs steigen, damit die Gebühren gedeckt sind
+    topup_eur: float = 0.0                 # so viel EUR musst du vor dem Kauf noch aufs Konto einzahlen (Spot-Kauf vom Guthaben)
 
 
 @dataclass
@@ -86,6 +87,7 @@ class Advisor:
         self.models = ModelCache()
         self.scanned = 0
         self.breadth: float | None = None
+        self.cash_usdt: float | None = None   # kaufbares Guthaben im Konto (USDT + EUR), nur mit API-Key bekannt
         self._daily_cache: dict = {}
         self.market: dict = {}               # Marktumfeld für die Kopfzeile (Fear&Greed, BTC-Trend)
 
@@ -93,7 +95,7 @@ class Advisor:
         c = self.cfg
         if c.use_exchange_holdings and getattr(self.client, "api_key", ""):
             try:
-                held, _usdt, self.notes = hold.from_exchange(
+                held, self.cash_usdt, self.notes = hold.from_exchange(
                     self.client, set(c.ignore_assets), c.min_holding_usdt)
                 self.source = "automatisch von Binance gelesen"
                 return held
@@ -163,6 +165,13 @@ class Advisor:
         except Exception as e:
             self.notes.append(f"{sym}: Modell nicht verfügbar ({str(e)[:50]})")
         return None, None, None
+
+    def _topup(self, size_usdt: float, committed: float) -> float:
+        """EUR, die vor dem Kauf noch eingezahlt werden müssen (nur bei Kauf vom Konto-Guthaben mit bekanntem Guthaben)."""
+        if not (self.cfg.buy_from_balance and self.cash_usdt is not None and self.eur_rate):
+            return 0.0
+        missing = size_usdt + committed - self.cash_usdt
+        return max(0.0, missing / self.eur_rate)
 
     def fee_roundtrip(self) -> float:
         """Gebühren für Kauf + Verkauf in % (Kaufweg-Gebühr + Spot-Verkaufsgebühr)."""
@@ -249,6 +258,7 @@ class Advisor:
         symbols, tick = self.symbols_and_tickers()
         symbols = [x for x in symbols if x not in held and x not in c.blacklist]
         suggestions, overview, quick = [], [], []
+        committed = 0.0                              # Summe der bereits vorgeschlagenen Käufe (Guthaben wird nur einmal verplant)
         self._progress(0, len(symbols), "Prüfe Coins …")
         from concurrent.futures import ThreadPoolExecutor, as_completed
         with ThreadPoolExecutor(max_workers=8) as ex:
@@ -332,7 +342,9 @@ class Advisor:
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
                 self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful)),
                 self._edge(sym, df, dyn), eur_amount,
-                (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip()))
+                (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip(),
+                self._topup(size, committed)))
+            committed += size
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
@@ -369,6 +381,8 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                   "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
                 L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
+            if s.topup_eur > 0.5:
+                L.append(f"     Konto aufladen: Es fehlen noch ca. {s.topup_eur:.0f} € Guthaben für diesen Kauf (Spot-Kauf vom Konto).")
             if s.breakeven_pct > 0.5:
                 L.append(f"     Gebühren: ca. {s.buy_fee_eur:.2f} € Kaufgebühr – der Kurs muss erst um {s.breakeven_pct:.1f} % steigen, damit Kauf+Verkauf gedeckt sind." if s.buy_fee_eur else f"     Gebühren: Kurs muss erst um {s.breakeven_pct:.1f} % steigen.")
             if s.edge and s.edge.get('hit_rate') is not None:

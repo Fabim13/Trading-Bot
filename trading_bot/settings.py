@@ -19,7 +19,7 @@ DEFAULTS = {
     "blacklist": "",
     "risk_profile": "vorsichtig",
     "min_position_eur": 15.0,       # typischer Kaufbetrag pro Coin
-    "max_position_eur": 20.0,
+    "max_position_eur": 50.0,
     "buy_route": "apple pay / karte",
     "buy_fee_pct": 2.0,             # Gebühr beim Kauf in % (Karte/Apple Pay oft 1,5–3,5 %)
     "guardian_on": True,
@@ -124,6 +124,9 @@ def to_config(s: dict) -> Config:
     base = app_dir()
     d = lambda name: os.path.join(base, "data", name)
     risk, pos, expo, n_open, score = RISK_PROFILES.get(s["risk_profile"], RISK_PROFILES["vorsichtig"])
+    budget, max_eur = float(s["budget_eur"]), float(s["max_position_eur"])
+    pos = min(100.0, max(pos, max_eur / budget * 100 * 1.05))      # dein Kaufbetrag-Rahmen darf nicht von der Prozent-Grenze gekappt werden
+    expo = min(100.0, max(expo, pos))
     return Config(
         api_key=s["api_key"].strip(), api_secret=s["api_secret"].strip(),
         dry_run=bool(s["dry_run"]), use_testnet=False,
@@ -131,7 +134,7 @@ def to_config(s: dict) -> Config:
         refresh_minutes=max(1, int(s["refresh_minutes"])), run_guardian=bool(s["guardian_on"]),
         budget_eur=float(s["budget_eur"]), risk_per_trade_pct=risk, max_position_pct=pos, max_exposure_pct=expo,
         max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["max_position_eur"])))),
-        min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["max_position_eur"]), buy_fee_pct=float(s["buy_fee_pct"]),
+        min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["max_position_eur"]), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),

@@ -538,9 +538,42 @@ def test_settings_new_fields(tmp_path, monkeypatch):
     from trading_bot import settings
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     s = settings.load()
-    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 20.0, 2.0)
+    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 2.0)
     cfg = settings.to_config(s)
-    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 20 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
+    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
+    assert cfg.max_position_pct >= 50 and cfg.max_exposure_pct >= cfg.max_position_pct       # 50-EUR-Kauf wird nicht von der 30-%-Regel gekappt
+    assert cfg.buy_from_balance is False and settings.to_config(dict(s, buy_route="spot (einzahlung per überweisung)")).buy_from_balance is True
     assert settings.validate(dict(s, min_position_eur=3)) and settings.validate(dict(s, max_position_eur=10))
     assert settings.validate(dict(s, buy_fee_pct=25)) and settings.validate(s) == []
     assert settings.BUY_ROUTES["apple pay / karte"] == 2.0 and settings.BUY_ROUTES["eigene angabe"] is None
+
+
+# ---------- Kaufbetrag 15–50 € und Konto aufladen ----------
+def test_range_up_to_50_eur_and_topup_hint(tmp_path):
+    from trading_bot import settings
+    from trading_bot.advisor import Advisor
+    from dataclasses import replace
+    base = settings.to_config(dict(settings.DEFAULTS, budget_eur=100, buy_route="spot (einzahlung per überweisung)", buy_fee_pct=0.1,
+                                   use_extras=False, use_model=False, coin_mode="list", symbols="ETHUSDT", dry_run=True))
+    cfg = replace(base, min_buy_score=-9, holdings_file=str(tmp_path / "h.json"))
+    adv = Advisor(cfg, EurClient({}))
+    adv.cash_usdt = 22.0                                              # nur ~20 EUR auf dem Konto
+    sug, _, _ = adv.scan()
+    s = sug[0]
+    assert 15 <= s.eur_amount <= 50 and s.eur_amount > 30             # Rahmen bis 50 € wird genutzt (nicht auf 30 € gekappt)
+    assert s.topup_eur > 20 and abs(s.topup_eur - (s.size_usdt - 22.0) / 1.10) < 1e-6
+    adv2 = Advisor(cfg, EurClient({}))
+    adv2.cash_usdt = 500.0
+    assert adv2.scan()[0][0].topup_eur == 0.0                         # genug Guthaben -> kein Hinweis
+    apple = Advisor(replace(cfg, buy_from_balance=False), EurClient({}))
+    apple.cash_usdt = 0.0
+    assert apple.scan()[0][0].topup_eur == 0.0                        # Apple Pay: Guthaben egal
+
+
+def test_cash_includes_eur_balance(tmp_path):
+    from trading_bot import holdings
+    class C:
+        def balances(self): return {"USDT": 10.0, "EUR": 20.0, "BTC": 0.0}
+        def all_prices(self): return {"EURUSDT": 1.1}
+    _, cash, _ = holdings.from_exchange(C(), set())
+    assert abs(cash - 32.0) < 1e-9

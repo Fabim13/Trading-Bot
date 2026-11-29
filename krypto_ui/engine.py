@@ -21,6 +21,7 @@ class Snapshot:
     scanned: int = 0
     error: str = ""
     guardian: str = ""          # Statuszeile des Wächters
+    cash_usdt: float | None = None   # kaufbares Guthaben im Konto
 
 
 class QueueLogHandler(logging.Handler):
@@ -89,6 +90,7 @@ class Engine:
                 snap.suggestions, snap.advices, snap.overview = snap_res
                 snap.notes, snap.source, snap.eur_rate = list(self.adv.notes), self.adv.source, self.adv.eur_rate
                 snap.market, snap.scanned = dict(self.adv.market), self.adv.scanned
+                snap.cash_usdt = getattr(self.adv, "cash_usdt", None)
             except Exception as e:
                 log.warning("Aktualisierung fehlgeschlagen: %s", str(e)[:200])
                 snap.error = str(e)[:300]

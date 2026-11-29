@@ -59,6 +59,8 @@ class OverviewView(tk.Frame):
         kpis = [("Positionswert", f"{value:,.2f} USDT", eur(value) + f" · {len(snap.advices)} Position(en)", C["text"]),
                 ("Offener Gewinn/Verlust", f"{pnl:+,.2f} USDT", f"{(pnl / cost * 100 if cost else 0):+.2f} % auf Einstand", signed_color(pnl)),
                 ("Budget genutzt", f"{used:.0f} %", f"von {budget:,.0f} USDT {eur(budget)}", C["text"]),
+                *([("Guthaben im Konto", f"{snap.cash_usdt:,.2f} USDT", eur(snap.cash_usdt) + " kaufbar", C["text"] if snap.cash_usdt >= 15 else C["warn"])]
+                  if snap.cash_usdt is not None and cfg.buy_from_balance else []),
                 ("Signale", f"{len(snap.suggestions)} Kauf · {n_sell} Verkauf", f"{snap.scanned} Coins geprüft", C["pos"] if snap.suggestions else C["text"])]
         for i, (t, v, h, col) in enumerate(kpis):
             k.columnconfigure(i, weight=1, uniform="k")
@@ -124,6 +126,8 @@ class OverviewView(tk.Frame):
         if s.prob is not None:
             kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
             kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        if s.topup_eur > 0.5:
+            kv_row(body, "Konto aufladen", f"noch ca. {s.topup_eur:.0f} € einzahlen", C["warn"], True)
         if s.breakeven_pct > 0.5:
             kv_row(body, "Gebühren-Hürde", (f"≈ {s.buy_fee_eur:.2f} € · erst ab +{s.breakeven_pct:.1f} % im Plus" if s.buy_fee_eur
                                            else f"erst ab +{s.breakeven_pct:.1f} % im Plus"), C["warn"] if s.breakeven_pct > 1.0 else C["mute"])

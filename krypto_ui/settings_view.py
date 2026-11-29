@@ -78,7 +78,7 @@ class SettingsView(tk.Frame):
         self._row(b, "Wie kaufst du?", rt)
         rt.bind("<<ComboboxSelected>>", lambda e: self.v["buy_fee_pct"].set(str(st.BUY_ROUTES[self.v["buy_route"].get()])) if st.BUY_ROUTES[self.v["buy_route"].get()] is not None else None)
         self._row(b, "Kaufgebühr (%)", ttk.Entry(b, textvariable=self.v["buy_fee_pct"], width=8),
-                  "Karte/Apple Pay bei Binance oft 1,5–3,5 % (Anzeige vor Bestätigung prüfen). Spot-Handel nach Überweisung ca. 0,1 %.")
+                  "Karte/Apple Pay bei Binance oft 1,5–3,5 % (Anzeige vor Bestätigung prüfen). Spot-Handel nach Überweisung ca. 0,1 %. „Spot“ = Kauf vom Guthaben im Konto: Der Assistent prüft dein Guthaben und zeigt, wie viel du noch einzahlen musst.")
         tk.Label(b, text="Tipp: Bei kleinen Beträgen frisst eine hohe Kaufgebühr den Vorteil kurzfristiger Signale auf. Wirtschaftlicher: per Überweisung einzahlen und im Spot-Markt kaufen – oder Coins länger halten (siehe Halte-Check).",
                  font=font(9), fg=C["warn"], bg=C["card"], wraplength=820, justify="left").grid(row=b._r, column=0, columnspan=3, sticky="w", pady=(6, 0))
         b._r += 1

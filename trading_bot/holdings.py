@@ -54,10 +54,10 @@ def cost_basis(trades: list, base: str):
 
 
 def from_exchange(client, ignore: set, min_value_usdt: float = 5.0):
-    """Liest die Bestände direkt von Binance (read-only Key). Gibt (holdings, usdt_frei, hinweise)."""
+    """Liest die Bestände direkt von Binance (read-only Key). Gibt (holdings, guthaben_in_usdt (USDT + EUR), hinweise)."""
     bal, prices, notes, out = client.balances(), client.all_prices(), [], {}
     skip = STABLES | {a.upper() for a in ignore}
-    usdt = bal.get("USDT", 0.0)
+    usdt = bal.get("USDT", 0.0) + bal.get("EUR", 0.0) * prices.get("EURUSDT", 0.0)   # kaufbares Guthaben in USDT
     for asset, qty in bal.items():
         if asset in skip:
             continue

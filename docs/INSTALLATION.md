@@ -39,7 +39,7 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 |---|---|---|---|
 | **Budget (EUR)** | **ja** | 100 | Gesamtbetrag, den du einsetzen willst (mind. 10). Daraus werden alle Kaufbeträge berechnet. |
 | **Risikoprofil** | ja | vorsichtig | *sehr vorsichtig* 0,5 % / *vorsichtig* 1 % / *ausgewogen* 1,5 % Verlust pro Trade (vom Budget), 2–3 Positionen, Mindest-Score 4/3/3. |
-| **Kaufbetrag pro Coin** | ja | 15 bis 20 EUR | Vorschläge kommen in **ganzen Euro** in diesem Rahmen (mind. 5 EUR). Reicht das Budget/Risiko-Limit nicht für den Mindestbetrag, gibt es keinen Vorschlag. |
+| **Kaufbetrag pro Coin** | ja | 15 bis 50 EUR | Vorschläge kommen in **ganzen Euro** in diesem Rahmen (mind. 5 EUR). Der Rahmen hebt die Prozent-Grenze pro Position automatisch an (bei 100 € Budget sind 50 € je Coin möglich); Risiko pro Trade (z. B. 1 % des Budgets), Budget und Gesamtinvestition bleiben begrenzt. Reicht das Budget/Risiko-Limit nicht für den Mindestbetrag, gibt es keinen Vorschlag. |
 | **Kaufgebühr (%)** | ja | 2,0 (Apple Pay/Karte) | Fließt in alle Gewinnchancen ein. Spot-Handel nach Überweisung: ca. 0,1 %. Die echte Gebühr zeigt Binance vor der Bestätigung. |
 | Binance **API-Key** + **Secret** | optional, empfohlen | – | Damit liest das Programm deine Coins + Einkaufspreise selbst. Ohne Key trägst du Käufe im Reiter *Positionen* von Hand ein. Anleitung unten. |
 | **Coins** | ja | automatisch, Top 30 | *Automatisch*: liquideste Coins nach 24h-Volumen (Anzahl 5–100). Oder eigene Liste, z. B. `BTCUSDT, ETHUSDT, SOLUSDT`. |
@@ -55,7 +55,10 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 ### Bei Beträgen von 15–20 € zählen die Gebühren
 Beispiel: 18 € per Apple Pay mit 2 % Gebühr = ca. 0,36 € – der Kurs muss erst um ca. 2,1 % steigen (Kauf- plus Verkaufsgebühr), bevor du im Plus bist. Typische Ziele kurzfristiger Signale liegen bei 3–6 %. Deshalb:
 - Der Assistent rechnet die Gebühr in „Chance“ und „Erwartungswert“ ein und zeigt sie auf der Karte als **Gebühren-Hürde**. Ist der Erwartungswert nach Gebühren negativ, rät das Modell vom Kauf ab.
-- **Günstiger:** per Überweisung einzahlen und im Spot-Markt kaufen (ca. 0,1 %) – dann ist „Spot (Einzahlung per Überweisung)“ als Kaufweg einzustellen.
+- **Günstiger – Konto vorher aufladen:** EUR per SEPA-Überweisung bei Binance einzahlen und im Spot-Markt kaufen (ca. 0,1 % statt ca. 2 %). Stelle dann unter *Wie kaufst du?* **„Spot (Einzahlung per Überweisung)“** ein.
+  - Das Programm liest (mit API-Key) dein **Guthaben im Konto** (USDT + EUR) und zeigt es als Kachel „Guthaben im Konto“.
+  - Ist das Guthaben für einen Vorschlag zu klein, steht auf der Karte **„Konto aufladen: noch ca. X € einzahlen“**. Mehrere Vorschläge teilen sich das Guthaben – es wird nicht doppelt verplant.
+  - Mit „Apple Pay / Karte“ wird das Guthaben nicht geprüft (du zahlst direkt beim Kauf).
 - **Länger halten:** Je länger du hältst, desto weniger fällt die einmalige Gebühr ins Gewicht – der **Halte-Check** zeigt, ob sich das für einen Coin lohnt.
 
 ## 4. Binance-API-Key anlegen (Schritt für Schritt)
