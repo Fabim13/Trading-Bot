@@ -16,6 +16,26 @@ python main.py
 pytest                   # Tests
 ```
 
+## Minimal-Risiko-Profil (Standard)
+Ausgelegt für kleine Beträge (Beispiel 100 USDT). Alle Werte stehen in `.env`:
+
+| Schutz | Standard | Wirkung |
+|---|---|---|
+| `MAX_CAPITAL_USDT` | 100 | Harte Obergrenze – auch bei mehr Guthaben auf dem Konto setzt der Bot nie mehr ein |
+| `RISK_PER_TRADE_PCT` | 1 % | Positionsgröße so, dass ein Stop-Loss nur ~1 % des Kapitals kostet (Größe = Risiko ÷ Stop-Abstand) |
+| `MAX_POSITION_PCT` / `TRADE_USDT` | 30 % / 25 | Max. Anteil bzw. absoluter Betrag pro Kauf |
+| `MAX_EXPOSURE_PCT` | 60 % | Mindestens 40 % bleiben immer in USDT |
+| `MAX_OPEN_POSITIONS` | 2 | Nie mehr als 2 Coins gleichzeitig |
+| Stop-Loss / Take-Profit / Trailing | 1,5 % / 3 % / 1 % | Enge Verlustbegrenzung, Chance-Risiko 2:1 |
+| `MAX_DAILY_LOSS_PCT` | 2 % | Danach keine neuen Käufe bis morgen |
+| `MAX_DRAWDOWN_PCT` | 10 % | **Dauer-Notstopp** ab Höchststand; bleibt auch nach Neustart gesperrt bis `python main.py --reset-lock` |
+| `MAX_CONSECUTIVE_LOSSES` | 3 | 3 Verluste in Folge → 24 h Pause |
+| `MIN_BUY_SCORE` + EMA200-Filter | 3 | Nur starke Signale, nie Käufe im großen Abwärtstrend |
+| Nur BTC/ETH, hohes Mindestvolumen | – | Nur hochliquide Coins (geringeres Slippage-/Manipulationsrisiko) |
+| API-Key-Prüfung | an | Live-Start wird verweigert, wenn der Key Auszahlungen erlaubt |
+
+Bei 100 USDT ist der maximale Verlust pro Trade etwa 0,4–1 USDT, der Notstopp greift bei ca. −10 USDT. Binance verlangt je Order ca. 5 USDT Minimum – bei sehr kleinem Kapital kann der Bot Käufe daher auslassen.
+
 ## Betrieb bei nur gelegentlich laufendem PC
 Der Bot ist dafür ausgelegt, dass der PC nur ein paar Mal pro Woche an ist:
 

@@ -14,7 +14,7 @@ class Signal:
     reasons: list
 
 
-def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.0) -> Signal:
+def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.0, min_buy_score: int = 2) -> Signal:
     close = df["close"]
     price = float(close.iloc[-1])
     ema_f, ema_s = ind.ema(close, 9), ind.ema(close, 21)
@@ -53,5 +53,8 @@ def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.
     if downtrend:  # kein "Fallendes Messer"-Kauf, bestehende Positionen verlassen
         action = "SELL"
     else:
-        action = "BUY" if score >= 2 and rsi_v < 70 else "SELL" if score <= -2 else "HOLD"
+        action = "BUY" if score >= min_buy_score and rsi_v < 70 else "SELL" if score <= -2 else "HOLD"
+    # Langfristiger Trendfilter: nie gegen den großen Abwärtstrend kaufen
+    if action == "BUY" and len(close) >= 200 and price < float(ind.ema(close, 200).iloc[-1]):
+        action = "HOLD"; reasons.append("Kurs unter EMA200 (kein Kauf im Abwärtstrend)")
     return Signal(action, score, price, reasons)

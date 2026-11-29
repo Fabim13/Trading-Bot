@@ -1,3 +1,5 @@
+import time
+
 import numpy as np
 import pandas as pd
 
@@ -174,4 +176,55 @@ def test_trailing_stop_ratchets_oco(tmp_path):
     p = Position("BTCUSDT", 1.0, 100, 110, oco_id=5, oco_stop=98.0)
     bot.protect(p)
     assert client.cancelled == [5] and p.oco_id == 77
-    assert abs(p.oco_stop - 110 * 0.985) < 1e-9   # Stop mit dem Hoch nachgezogen
+    assert abs(p.oco_stop - 110 * (1 - bot.cfg.trailing_stop_pct / 100)) < 1e-9
+    assert p.oco_tp > p.oco_stop   # Stop mit dem Hoch nachgezogen
+
+
+# ---------- Minimal-Risiko ----------
+def _bot(tmp_path, **kw):
+    from trading_bot.broker import PaperBroker
+    client = FakeClient([100])
+    cfg = Config(state_file=str(tmp_path / "s.json"), journal_file=str(tmp_path / "t.csv"),
+                 stop_file=str(tmp_path / "STOP"), **kw)
+    return TradingBot(cfg, client, PaperBroker(client, cfg.paper_start_usdt))
+
+
+def test_position_size_is_capped(tmp_path):
+    bot = _bot(tmp_path)                       # 100 USDT, 1% Risiko, SL 1.5%, max 30%, TRADE_USDT 25
+    assert bot.position_size({}) == 25
+    bot2 = _bot(tmp_path, risk_per_trade_pct=0.1)
+    assert abs(bot2.position_size({}) - 100 * 0.001 / 0.015) < 1e-9   # Risiko-Limit greift (6.67)
+
+
+def test_capital_cap_and_exposure_limit(tmp_path):
+    bot = _bot(tmp_path, paper_start_usdt=10_000, max_capital_usdt=100)
+    assert bot.position_size({}) <= 25         # nie mehr als Kapitalgrenze, trotz 10.000 USDT Guthaben
+    bot = _bot(tmp_path)
+    bot.positions["A"] = Position("A", 0.55, 100, 100)   # 55 USDT schon investiert, Limit 60
+    assert bot.position_size({"A": 100}) <= 5.0 + 1e-9
+
+
+def test_drawdown_lock_is_permanent_until_reset(tmp_path):
+    bot = _bot(tmp_path)
+    assert bot.entries_allowed({}) is True and bot.peak_equity == 100
+    bot.broker.usdt = 85                       # -15% vom Höchststand > 10%
+    assert bot.entries_allowed({}) is False and bot.locked
+    bot._save()
+    again = _bot(tmp_path)                     # Neustart: Sperre bleibt!
+    again.broker.usdt = 100
+    assert again.locked and again.entries_allowed({}) is False
+
+
+def test_loss_streak_pauses_trading(tmp_path):
+    bot = _bot(tmp_path, max_consecutive_losses=2)
+    for i in range(2):
+        bot.positions["X"] = Position("X", 1, 100, 100)
+        bot._close("X", 1, 90, "Stop-Loss")
+    assert bot.pause_until > time.time() and bot.entries_allowed({}) is False
+
+
+def test_no_buy_below_ema200():
+    prices = list(np.linspace(200, 100, 230))      # langer Abwärtstrend
+    prices += [95, 90, 85, 90, 95, 100, 105, 110]  # kurzer Rebound
+    sig = analyze(make_df(prices), min_buy_score=1)
+    assert sig.action != "BUY"

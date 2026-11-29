@@ -44,7 +44,7 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
 
         # 3) Signal aus der geschlossenen Kerze -> Order für nächste Eröffnung
         if i < len(df) - 1:
-            action = analyze(df.iloc[: i + 1]).action
+            action = analyze(df.iloc[: i + 1], min_buy_score=cfg.min_buy_score).action
             if action == "BUY" and pos is None:
                 pending = "BUY"
             elif action == "SELL" and pos:

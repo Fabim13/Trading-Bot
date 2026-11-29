@@ -173,3 +173,11 @@ class BinanceClient:
 
     def free_asset(self, asset: str) -> float:
         return self.balance(asset)
+
+    def withdrawals_enabled(self) -> bool | None:
+        """True, wenn der Key Auszahlungen erlaubt (gefährlich). None = nicht prüfbar (z. B. Testnet)."""
+        try:
+            r = self._request("GET", self.trade_url, "/sapi/v1/account/apiRestrictions", signed=True)
+            return bool(r.get("enableWithdrawals"))
+        except BinanceError:
+            return None

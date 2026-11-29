@@ -47,6 +47,8 @@ class TradingBot:
         self.cooldown_until: dict[str, float] = {}
         self.day, self.day_start_equity, self.halted = None, None, False
         self.last_run = 0
+        self.peak_equity, self.locked = 0.0, False
+        self.loss_streak, self.pause_until = 0, 0.0
         self._load()
 
     # ---- Persistenz ----
@@ -58,6 +60,8 @@ class TradingBot:
         self.positions = {k: Position(**v) for k, v in d.get("positions", {}).items()}
         self.cooldown_until = d.get("cooldown_until", {})
         self.last_run = d.get("last_run", 0)
+        self.peak_equity, self.locked = d.get("peak_equity", 0.0), d.get("locked", False)
+        self.loss_streak, self.pause_until = d.get("loss_streak", 0), d.get("pause_until", 0.0)
         if d.get("day"):
             self.day, self.day_start_equity = date.fromisoformat(d["day"]), d.get("day_start_equity")
             self.halted = d.get("halted", False)
@@ -69,7 +73,9 @@ class TradingBot:
         d = {"positions": {k: asdict(v) for k, v in self.positions.items()},
              "cooldown_until": self.cooldown_until, "last_run": now_ms(),
              "day": self.day.isoformat() if self.day else None,
-             "day_start_equity": self.day_start_equity, "halted": self.halted}
+             "day_start_equity": self.day_start_equity, "halted": self.halted,
+             "peak_equity": self.peak_equity, "locked": self.locked,
+             "loss_streak": self.loss_streak, "pause_until": self.pause_until}
         if isinstance(self.broker, PaperBroker):
             d["paper_usdt"] = self.broker.usdt
         tmp = self.cfg.state_file + ".tmp"   # atomar schreiben: kein kaputter Zustand bei PC-Ausschalten
@@ -84,9 +90,16 @@ class TradingBot:
 
     def entries_allowed(self, prices: dict) -> bool:
         """Kill-Switch: STOP-Datei oder Tagesverlust-Limit stoppt neue Käufe (Exits laufen weiter)."""
-        if os.path.exists(self.cfg.stop_file):
+        if os.path.exists(self.cfg.stop_file) or self.locked or time.time() < self.pause_until:
             return False
         today, eq = date.today(), self.equity(prices)
+        self.peak_equity = max(self.peak_equity, min(eq, self.cfg.max_capital_usdt))
+        if self.peak_equity and eq <= self.peak_equity * (1 - self.cfg.max_drawdown_pct / 100):
+            self.locked = True
+            msg = (f"NOTSTOPP: Gesamtverlust {self.cfg.max_drawdown_pct}% vom Höchststand erreicht. "
+                   "Keine neuen Käufe mehr. Nach Prüfung entsperren mit: python main.py --reset-lock")
+            log.error(msg); self.notifier.send(msg)
+            return False
         if self.day != today:
             self.day, self.day_start_equity, self.halted = today, eq, False
         if not self.halted and eq <= self.day_start_equity * (1 - self.cfg.max_daily_loss_pct / 100):
@@ -96,6 +109,16 @@ class TradingBot:
             self.notifier.send(msg)
         return not self.halted
 
+    def position_size(self, prices: dict) -> float:
+        """Minimal-Risiko-Größe: begrenzt durch Risiko pro Trade, Max-Position, Max-Exposure und freies USDT."""
+        c = self.cfg
+        capital = min(self.equity(prices), c.max_capital_usdt)
+        by_risk = capital * c.risk_per_trade_pct / 100 / (c.stop_loss_pct / 100)
+        exposure = sum(p.qty * prices.get(s, p.entry) for s, p in self.positions.items())
+        room = capital * c.max_exposure_pct / 100 - exposure
+        size = min(by_risk, capital * c.max_position_pct / 100, c.trade_usdt, room, self.broker.free_usdt())
+        return max(0.0, size)
+
     # ---- Börsen-seitiger Schutz (OCO) ----
     def protect(self, pos: Position):
         """Legt/erneuert SL+TP direkt bei Binance (Stop wird mit steigendem Kurs nachgezogen)."""
@@ -103,7 +126,7 @@ class TradingBot:
             return
         c = self.cfg
         stop = stop_level(pos, c.stop_loss_pct, c.trailing_stop_pct)
-        tp = pos.entry * (1 + c.take_profit_pct / 100)
+        tp = max(pos.entry * (1 + c.take_profit_pct / 100), stop * 1.01)  # TP muss über dem Stop liegen
         if pos.oco_id:
             self.client.cancel_oco(pos.symbol, pos.oco_id)
             pos.oco_id = None
@@ -115,6 +138,12 @@ class TradingBot:
         pos = self.positions.pop(symbol)
         pnl = (avg - pos.entry) * qty
         self.cooldown_until[symbol] = time.time() + self.cfg.cooldown_minutes * 60
+        self.loss_streak = self.loss_streak + 1 if pnl < 0 else 0
+        if self.loss_streak >= self.cfg.max_consecutive_losses:
+            self.pause_until = time.time() + 24 * 3600
+            self.loss_streak = 0
+            self.notifier.send(f"{self.cfg.max_consecutive_losses} Verluste in Folge – 24h Handelspause.")
+            log.warning("Verlustserie – 24h Pause für neue Käufe")
         log.info("VERKAUF %s %.8f @ %.4f (%s) PnL=%.2f USDT", symbol, qty, avg, reason, pnl)
         log_trade(self.cfg.journal_file, symbol, "SELL", qty, avg, reason, pnl)
         self.notifier.send(f"VERKAUF {symbol} @ {avg:.4f} ({reason}) PnL {pnl:+.2f} USDT")
@@ -164,9 +193,9 @@ class TradingBot:
     # ---- Handelslogik ----
     def step(self, symbol: str):
         c = self.cfg
-        df = self.client.klines(symbol, c.interval, 200)
+        df = self.client.klines(symbol, c.interval, 250)
         ticker = self.client.ticker_24h(symbol)
-        sig = analyze(df, ticker, c.min_24h_quote_volume)
+        sig = analyze(df, ticker, c.min_24h_quote_volume, c.min_buy_score)
         price = ticker["price"]
         log.info("%s %.4f | %s score=%d | %s", symbol, price, sig.action, sig.score, "; ".join(sig.reasons))
 
@@ -193,12 +222,11 @@ class TradingBot:
         elif (sig.action == "BUY" and len(self.positions) < c.max_open_positions
               and symbol not in c.blacklist and time.time() >= self.cooldown_until.get(symbol, 0)
               and self.entries_allowed({symbol: price})):
-            if self.broker.free_usdt() < c.trade_usdt:
-                log.warning("Zu wenig USDT für Kauf von %s", symbol)
-            elif c.trade_usdt < self.client.min_notional(symbol):
-                log.warning("TRADE_USDT unter Mindest-Ordergröße für %s", symbol)
+            size = self.position_size({symbol: price})
+            if size < self.client.min_notional(symbol) or size < 5:
+                log.info("%s: erlaubte Positionsgröße %.2f USDT zu klein/Limit erreicht – kein Kauf", symbol, size)
             else:
-                qty, avg = self.broker.buy(symbol, c.trade_usdt, price)
+                qty, avg = self.broker.buy(symbol, size, price)
                 pos = self.positions[symbol] = Position(symbol, qty, avg, avg, now_ms())
                 log.info("KAUF %s %.8f @ %.4f", symbol, qty, avg)
                 log_trade(c.journal_file, symbol, "BUY", qty, avg, "; ".join(sig.reasons[:2]))
@@ -226,6 +254,13 @@ class TradingBot:
         drift = self.client.clock_drift_ms()
         if drift > 1000:
             log.warning("Systemuhr weicht %d ms von Binance ab – signierte Requests können scheitern (NTP syncen)!", drift)
+        if self.live and not self.cfg.use_testnet and self.cfg.require_no_withdrawal_key:
+            w = self.client.withdrawals_enabled()
+            if w is None or w:
+                raise SystemExit("API-Key unsicher: Auszahlungsrecht aktiv oder nicht prüfbar. "
+                                 "Erstelle einen Key NUR mit 'Spot-Handel' (ohne Withdrawal) und IP-Whitelist.")
+        if self.locked:
+            log.error("Bot ist per Notstopp GESPERRT (keine neuen Käufe). Entsperren: python main.py --reset-lock")
         self.notifier.send(f"Bot gestartet: {mode}")
         self.reconcile()
         if once:
