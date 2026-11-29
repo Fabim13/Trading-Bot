@@ -1,6 +1,7 @@
 """Wächter starten (verkauft/sichert nur, kauft nie).
   python main.py          Dauerlauf (alle LOOP_SECONDS)
   python main.py --once   einmal prüfen und beenden (z. B. per Aufgabenplanung)
+  python main.py --once --yes   dasselbe ohne 'JA'-Rückfrage (nötig für automatischen Start)
 """
 import argparse
 import logging
@@ -12,6 +13,7 @@ from trading_bot.guardian import Guardian
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--yes", action="store_true", help="Live-Bestätigung überspringen (für Aufgabenplanung)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = Config.from_env()
@@ -25,7 +27,7 @@ if __name__ == "__main__":
                              "Erstelle einen Key NUR mit 'Lesen' + 'Spot-Handel' und IP-Whitelist.")
     if cfg.dry_run:
         print("DRY_RUN=true: Es werden KEINE Orders gesendet (nur Anzeige). Zum Scharfschalten DRY_RUN=false setzen.")
-    elif not cfg.use_testnet and input("Wächter darf auf deinem ECHTEN Konto verkaufen/absichern. 'JA' zum Fortfahren: ") != "JA":
+    elif not cfg.use_testnet and not args.yes and input("Wächter darf auf deinem ECHTEN Konto verkaufen/absichern. 'JA' zum Fortfahren: ") != "JA":
         raise SystemExit("Abgebrochen.")
     drift = g.client.clock_drift_ms()
     if drift > 1000:

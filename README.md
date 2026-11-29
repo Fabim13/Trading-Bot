@@ -22,6 +22,8 @@ cp .env.example .env      # Key + Budget eintragen
 python advise.py          # Vorschläge
 python main.py --once     # Wächter einmal (DRY_RUN=true: zeigt nur, was er tun würde)
 ```
+Automatisch starten (Windows/Linux): siehe [docs/AUTOSTART.md](docs/AUTOSTART.md).
+
 Wächter scharf schalten: erst nach einer Testphase `DRY_RUN=false` (Bestätigung per `JA`). `--once` eignet sich für Windows-Aufgabenplanung/cron, wenn der PC nur gelegentlich läuft.
 
 ## Sicherheit

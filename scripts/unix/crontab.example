@@ -1,0 +1,5 @@
+# Linux/macOS: mit `crontab -e` einfügen (Pfad anpassen). Läuft nur, wenn der Rechner an ist.
+# Wächter alle 2 Stunden:
+0 */2 * * *  cd /PFAD/ZU/Trading-Bot && .venv/bin/python main.py --once --yes >> data/guardian.log 2>&1
+# Berater täglich um 9:00 (Bericht per Telegram + data/last_advice.txt):
+0 9 * * *    cd /PFAD/ZU/Trading-Bot && .venv/bin/python advise.py --notify >> data/advice.log 2>&1
