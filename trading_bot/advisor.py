@@ -22,6 +22,7 @@ class Suggestion:
     risk_usdt: float
     reward_usdt: float
     reasons: list = field(default_factory=list)
+    spark: list = field(default_factory=list)   # letzte Schlusskurse für Mini-Chart
 
 
 @dataclass
@@ -34,6 +35,8 @@ class HoldingAdvice:
     action: str            # VERKAUFEN / HALTEN
     note: str
     stop: float
+    tp: float = 0.0
+    spark: list = field(default_factory=list)
 
 
 @dataclass
@@ -43,6 +46,7 @@ class Overview:
     action: str
     score: int
     note: str
+    spark: list = field(default_factory=list)
 
 
 class Advisor:
@@ -71,13 +75,15 @@ class Advisor:
         df = self.client.klines(symbol, c.interval, 250)
         price = self.client.ticker_24h(symbol)["price"]
         pos = Position(symbol, h["qty"], h["entry"], h["entry"])
+        spark = [float(x) for x in df["close"].tail(48)]
+        tp = h["entry"] * (1 + c.take_profit_pct / 100)
         note = ""
         for row in df[df["open_time"] > h["ts"]].itertuples():     # Zeit seit deinem Kauf nachspielen
             hit = intrabar_exit(pos, row.open, row.high, row.low, c.stop_loss_pct, c.take_profit_pct, c.trailing_stop_pct)
             if hit:
                 note = f"{hit[0]} wurde seit deinem Kauf erreicht (ca. {hit[1]:.4f}) – prüfe, ob verkauft wurde!"
                 return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100,
-                                     "VERKAUFEN", note, hit[1])
+                                     "VERKAUFEN", note, hit[1], tp, spark)
         reason = exit_reason(pos, price, c.stop_loss_pct, c.take_profit_pct, c.trailing_stop_pct)
         sig = analyze(df, None, 0, c.min_buy_score)
         stop = stop_level(pos, c.stop_loss_pct, c.trailing_stop_pct)
@@ -88,7 +94,7 @@ class Advisor:
         else:
             action = "HALTEN"
             note = f"Stop-Loss bei Binance auf {stop:.4f} setzen/nachziehen"
-        return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop)
+        return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark)
 
     # ---- Hauptlauf ----
     def scan(self):
@@ -119,11 +125,12 @@ class Advisor:
             except BinanceError as e:
                 overview.append(Overview(sym, 0, "FEHLER", 0, str(e)[:60])); continue
             sig = analyze(df, t, c.min_24h_quote_volume, c.min_buy_score)
+            spark = [float(x) for x in df["close"].tail(48)]
             if sig.action != "BUY":
-                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1]))
+                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark))
                 continue
             if len(held) + len(suggestions) >= c.max_open_positions:
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht"))
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark))
                 continue
             size = size_usdt(capital, invested, free, c)
             try:
@@ -132,13 +139,13 @@ class Advisor:
             except BinanceError:
                 qty, min_n = size / t["price"], 5.0
             if qty * t["price"] < max(min_n, 5):
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu"))
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark))
                 continue
             size = qty * t["price"]
             suggestions.append(Suggestion(
                 sym, t["price"], sig.score, t["price"] * 1.002,
                 t["price"] * (1 - c.stop_loss_pct / 100), t["price"] * (1 + c.take_profit_pct / 100),
-                size, qty, size * c.stop_loss_pct / 100, size * c.take_profit_pct / 100, sig.reasons))
+                size, qty, size * c.stop_loss_pct / 100, size * c.take_profit_pct / 100, sig.reasons, spark))
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         suggestions.sort(key=lambda s: -s.score)
         return suggestions, advices, overview

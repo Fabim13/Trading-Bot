@@ -8,6 +8,9 @@
 | **Wächter** | `python main.py` | Sichert deine Coins mit Stop-Loss + Take-Profit (OCO) bei Binance, zieht Stop nach, **verkauft** bei Verkaufssignal | *Lesen + Spot-Handel*, nie Auszahlung |
 | Backtest | `python backtest.py BTCUSDT` | Strategie an historischen Daten testen | keiner |
 
+## Dashboard
+`python advise.py --open` erzeugt `data/dashboard.html` und öffnet es im Browser (läuft offline, Hell-/Dunkelmodus, handytauglich): Kennzahlen (Positionswert, offener/realisierter Gewinn, Budget-Nutzung), **Kaufvorschläge als Karten** mit Mini-Chart und Stop-/Ziel-Balken, **deine Positionen** (HALTEN/VERKAUFEN, ob der Stop bei Binance aktiv ist), Markt-Übersicht und die letzten Wächter-Trades. Ansicht mit Beispieldaten: [docs/dashboard_demo.html](docs/dashboard_demo.html) (im Browser öffnen).
+
 ## Ablauf
 1. `python advise.py` → Vorschlag, z. B. „ETH: ca. 25 USDT (≈ 21 EUR), nur kaufen, solange Kurs ≤ …, Stop …, Ziel …“.
 2. **Du entscheidest** und kaufst per Apple Pay in der Binance-App.

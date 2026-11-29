@@ -16,7 +16,7 @@ Das richtet zwei Aufgaben ein:
 | Aufgabe | Wann | Was |
 |---|---|---|
 | **KryptoWaechter** | bei jeder Anmeldung, danach alle 2 h, solange der PC an ist | `main.py --once --yes` (sichert ab, zieht Stop nach, verkauft bei Signal) |
-| **KryptoBerater** | bei jeder Anmeldung | `advise.py --notify`: Bericht öffnet sich in Notepad (`data\last_advice.txt`), optional auch per Telegram |
+| **KryptoBerater** | bei jeder Anmeldung | `advise.py --notify`: öffnet das Dashboard (`data\dashboard.html`) im Browser, optional auch Telegram |
 
 Eigenschaften: „Sobald wie möglich nachholen“ (falls eine Ausführung verpasst wurde), läuft auch im Akkubetrieb, nur mit Internet, höchstens eine Instanz gleichzeitig, Abbruch nach 10 Minuten. Logs: `data\guardian.log`, `data\advice.log`.
 
@@ -29,7 +29,7 @@ Prüfen: Aufgabenplanung öffnen → „Aufgabenplanungsbibliothek“ → *Krypt
 
 ## Gut zu wissen
 - `--yes` überspringt die „JA“-Rückfrage – nötig, weil im Hintergrund niemand tippen kann. Deshalb `DRY_RUN` erst nach erfolgreichem Test ausschalten.
-- Der Berater schickt nur Vorschläge; gekauft wird nichts. Den Bericht siehst du in Notepad/Telegram.
+- Der Berater schickt nur Vorschläge; gekauft wird nichts. Das Dashboard siehst du im Browser (Telegram optional).
 - Ein Vorschlag gilt für die aktuelle 1-h-Kerze. Wenn du erst Stunden später reinschaust, ruf `python advise.py` neu auf.
 - Logs wachsen langsam; bei Bedarf `data\*.log` gelegentlich löschen.
 - PC im Ruhezustand/ausgeschaltet: Der Wächter läuft dann nicht, die OCO-Aufträge bei Binance schützen weiter.
