@@ -18,8 +18,10 @@ DEFAULTS = {
     "symbols": "BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,BNBUSDT",
     "blacklist": "",
     "risk_profile": "vorsichtig",
-    "min_position_eur": 15.0,       # typischer Kaufbetrag pro Coin
-    "max_position_eur": 50.0,
+    "purchase_min_eur": 15.0,       # Gesamtbetrag pro Kauf (Einkaufsrunde, alle Coins zusammen)
+    "purchase_max_eur": 50.0,
+    "min_position_eur": 5.0,        # Mindestbetrag je einzelnem Coin (Binance-Mindestorder ca. 5)
+    "max_position_eur": 50.0,       # (wird aus purchase_max_eur abgeleitet)
     "buy_route": "apple pay / karte",
     "buy_fee_pct": 2.0,             # Gebühr beim Kauf in % (bei dir: Apple Pay ca. 2 % = 0,30 € auf 15 €)
     "guardian_on": True,
@@ -72,6 +74,9 @@ def load() -> dict:
             raw = json.load(f)
     except (OSError, ValueError):
         return s
+    if "purchase_min_eur" not in raw and "min_position_eur" in raw:           # v1.1.x: Betrag galt pro Coin -> jetzt pro Kauf
+        s["purchase_min_eur"], s["purchase_max_eur"] = float(raw["min_position_eur"]), float(raw.get("max_position_eur", 50))
+        raw = {k: v for k, v in raw.items() if k not in ("min_position_eur", "max_position_eur")}
     for k, v in raw.items():
         if k in SECRET_FIELDS:
             try:
@@ -111,9 +116,9 @@ def validate(s: dict) -> list:
     if s["api_key"] and len(s["api_key"]) < 40:
         errs.append("Der API-Key wirkt zu kurz (Binance-Keys haben 64 Zeichen).")
     try:
-        lo, hi, fee = float(s["min_position_eur"]), float(s["max_position_eur"]), float(s["buy_fee_pct"])
+        lo, hi, fee = float(s["purchase_min_eur"]), float(s["purchase_max_eur"]), float(s["buy_fee_pct"])
         if lo < 5 or hi < lo:
-            errs.append("Kaufbetrag pro Coin: Minimum mindestens 5 EUR (Binance-Mindestorder) und Maximum nicht kleiner als das Minimum.")
+            errs.append("Gesamtbetrag pro Kauf: Minimum mindestens 5 EUR (Binance-Mindestorder) und Maximum nicht kleiner als das Minimum.")
         if not 0 <= fee <= 10:
             errs.append("Kaufgebühr: bitte einen Wert zwischen 0 und 10 % angeben.")
     except (TypeError, ValueError):
@@ -136,7 +141,7 @@ def to_config(s: dict) -> Config:
     base = app_dir()
     d = lambda name: os.path.join(base, "data", name)
     risk, pos, expo, n_open, score = RISK_PROFILES.get(s["risk_profile"], RISK_PROFILES["vorsichtig"])
-    budget, max_eur = float(s["budget_eur"]), float(s["max_position_eur"])
+    budget, max_eur = float(s["budget_eur"]), float(s["purchase_max_eur"])
     pos = min(100.0, max(pos, max_eur / budget * 100 * 1.05))      # dein Kaufbetrag-Rahmen darf nicht von der Prozent-Grenze gekappt werden
     expo = min(100.0, max(expo, pos))
     return Config(
@@ -145,8 +150,9 @@ def to_config(s: dict) -> Config:
         symbols=_list(s["symbols"]), auto_symbols=s["coin_mode"] == "auto", top_coins=int(s["top_coins"]),
         refresh_minutes=max(1, int(s["refresh_minutes"])), run_guardian=bool(s["guardian_on"]),
         budget_eur=float(s["budget_eur"]), risk_per_trade_pct=risk, max_position_pct=pos, max_exposure_pct=expo,
-        max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["max_position_eur"])))),
-        min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["max_position_eur"]), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
+        max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["purchase_max_eur"])))),
+        min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["purchase_max_eur"]),
+        purchase_min_eur=float(s["purchase_min_eur"]), purchase_max_eur=float(s["purchase_max_eur"]), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),

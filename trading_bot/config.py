@@ -45,7 +45,9 @@ class Config:
     trade_usdt: float = 25.0
     max_open_positions: int = 2
     min_position_eur: float = 0.0        # gewünschter Kaufbetrag pro Coin (EUR); 0 = nur Prozent-Regeln
-    max_position_eur: float = 0.0
+    max_position_eur: float = 0.0        # Obergrenze je Coin (EUR)
+    purchase_min_eur: float = 0.0        # Gesamtbetrag PRO KAUF (Einkaufsrunde, alle Vorschläge zusammen), 0 = aus
+    purchase_max_eur: float = 0.0
     buy_from_balance: bool = False       # True = du kaufst vom Guthaben im Binance-Konto (Spot) -> Guthaben wird geprüft
     buy_fee_pct: float = 0.0             # Gebühr beim Kauf (Karte/Apple Pay oft 1,5–3,5 %; Spot 0,1 %); 0 = nur Spot-Gebühr
     # --- Strategie / Schutz ---
@@ -106,6 +108,7 @@ class Config:
             max_exposure_pct=float(g("MAX_EXPOSURE_PCT", "60")), trade_usdt=float(g("TRADE_USDT", "25")),
             max_open_positions=int(g("MAX_OPEN_POSITIONS", "2")),
             min_position_eur=float(g("MIN_POSITION_EUR", "0")), max_position_eur=float(g("MAX_POSITION_EUR", "0")),
+            purchase_min_eur=float(g("PURCHASE_MIN_EUR", "0")), purchase_max_eur=float(g("PURCHASE_MAX_EUR", "0")),
             buy_fee_pct=float(g("BUY_FEE_PCT", "0")), buy_from_balance=_bool("BUY_FROM_BALANCE", False),
             stop_loss_pct=float(g("STOP_LOSS_PCT", "1.5")), take_profit_pct=float(g("TAKE_PROFIT_PCT", "3.0")),
             trailing_stop_pct=float(g("TRAILING_STOP_PCT", "1.0")), min_buy_score=int(g("MIN_BUY_SCORE", "3")),

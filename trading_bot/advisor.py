@@ -267,6 +267,7 @@ class Advisor:
         symbols, tick = self.symbols_and_tickers()
         symbols = [x for x in symbols if x not in held and x not in c.blacklist]
         suggestions, overview, quick = [], [], []
+        round_left = float(c.purchase_max_eur)       # noch freier Betrag der Einkaufsrunde (EUR)
         committed = 0.0                              # Summe der bereits vorgeschlagenen Käufe (Guthaben wird nur einmal verplant)
         self._progress(0, len(symbols), "Prüfe Coins …")
         from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -332,14 +333,22 @@ class Advisor:
                                          f"Gebühren {hurdle:.1f} % ≥ Ziel {dyn.take_profit_pct:.1f} % – kurzfristiger Kauf lohnt nicht", spark, sig.prob, sig.factors, **extra))
                 continue
             eff = longterm_cfg(c, dyn) if long_only else dyn         # Langfrist-Käufe: weiter Stop, eigenes Risikobudget
-            sz_cfg = replace(eff, trade_usdt=c.max_position_eur * self.eur_rate) if (c.max_position_eur and self.eur_rate) else eff
+            cap_eur = c.purchase_max_eur or c.max_position_eur
+            sz_cfg = replace(eff, trade_usdt=cap_eur * self.eur_rate) if (cap_eur and self.eur_rate) else eff
             size = size_usdt(capital, invested, free, sz_cfg)
             eur_amount = None
-            if self.eur_rate and c.max_position_eur:
+            if self.eur_rate and cap_eur:
                 eur_amount = float(int(size / self.eur_rate))                       # ganze Euro (Apple-Pay-Betrag)
-                if c.min_position_eur and eur_amount < c.min_position_eur:
+                floor_eur = max(c.min_position_eur, 5.0) if c.purchase_max_eur else c.min_position_eur
+                if c.purchase_max_eur:                                              # Gesamtbetrag der Einkaufsrunde begrenzen
+                    if round_left < max(floor_eur, 1.0):
+                        overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
+                                                 f"Einkaufsrunde voll (Gesamtbetrag max. {c.purchase_max_eur:.0f} €)", spark, sig.prob, sig.factors, **extra))
+                        continue
+                    eur_amount = min(eur_amount, float(int(round_left)))
+                if floor_eur and eur_amount < floor_eur:
                     overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
-                                             f"Risiko-/Budget-Limit erlaubt nur {eur_amount:.0f} € (Mindestbetrag {c.min_position_eur:.0f} €)", spark, sig.prob, sig.factors, **extra))
+                                             f"Risiko-/Budget-Limit erlaubt nur {eur_amount:.0f} € (Mindestbetrag {floor_eur:.0f} €)", spark, sig.prob, sig.factors, **extra))
                     continue
                 size = eur_amount * self.eur_rate
             try:
@@ -362,7 +371,17 @@ class Advisor:
                 (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip(),
                 long_only, self._topup(size, committed)))
             committed += size
+            if eur_amount:
+                round_left -= eur_amount
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
+        if c.purchase_min_eur and suggestions and self.eur_rate:                # Mindest-Gesamtbetrag pro Kauf
+            total = sum(x.eur_amount or 0 for x in suggestions)
+            if total < c.purchase_min_eur:
+                for x in suggestions:
+                    overview.append(Overview(x.symbol, x.price, "BUY-Signal", x.score,
+                                             f"Gesamtbetrag nur {total:.0f} € – unter dem Mindestbetrag pro Kauf ({c.purchase_min_eur:.0f} €), Risiko-Limit erlaubt nicht mehr",
+                                             x.spark, x.prob, x.factors))
+                suggestions = []
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
         return suggestions, advices, overview
@@ -388,7 +407,8 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                 L.append(f"      Halte-Check: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
         L.append("")
     if suggestions:
-        L.append("KAUFVORSCHLÄGE")
+        tot = sum(x.eur_amount or 0 for x in suggestions)
+        L.append("KAUFVORSCHLÄGE" + (f" – Einkaufsrunde: insgesamt {tot:.0f} € auf {len(suggestions)} Coin(s)" if tot else ""))
         for s in suggestions:
             L += [f"  >> {s.symbol}  (Score {s.score})",
                   (f"     Kaufen:      {s.eur_amount:.0f} € (≈ {s.size_usdt:.2f} USDT) = ca. {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})" if s.eur_amount else f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})"),

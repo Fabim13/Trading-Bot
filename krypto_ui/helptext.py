@@ -6,7 +6,7 @@ HELP = [
           "Du entscheidest und kaufst selbst (z. B. per Apple Pay). Der Assistent kann NICHT kaufen: Im Programm gibt es keine Kauf-Funktion."),
     ("h2", "Was du angeben musst"),
     ("li", "Budget (EUR): Wie viel Geld du insgesamt einsetzen willst. Daraus berechnet der Assistent alle Beträge. Beispiel: 100."),
-    ("li", "Kaufbetrag pro Coin und Kaufgebühr: z. B. 15–50 EUR und 2 % (Apple Pay bei dir: 0,30 € auf 15 €; die Karten-Einzahlung kostet 3,6–4,1 %). Der Assistent schlägt ganze Euro-Beträge in diesem Rahmen vor und rechnet die Gebühr in alle Gewinnchancen ein."),
+    ("li", "Gesamtbetrag pro Kauf und Kaufgebühr: z. B. 15–50 EUR und 2 % (Apple Pay bei dir: 0,30 € auf 15 €; die Karten-Einzahlung kostet 3,6–4,1 %). Der Assistent schlägt ganze Euro-Beträge vor und verteilt sie bei Bedarf auf mehrere Coins – zusammen immer innerhalb dieses Rahmens (je Coin mind. ca. 5 €)."),
     ("li", "Risikoprofil: „sehr vorsichtig“, „vorsichtig“ (Standard) oder „ausgewogen“. Bestimmt, wie viel du pro Trade höchstens verlieren darfst (0,5 % / 1 % / 1,5 % deines Budgets) und wie viele Positionen gleichzeitig offen sind."),
     ("li", "Coins: „automatisch“ prüft die liquidesten USDT-Paare von Binance (Standard: Top 30 nach Handelsvolumen) – nicht nur Bitcoin. Oder gib eine eigene Liste an, z. B. BTCUSDT, ETHUSDT, SOLUSDT."),
     ("li", "Binance-API-Key + Secret (optional, aber empfohlen): Damit liest der Assistent deine Coins und deinen Einkaufspreis selbst. Ohne Key trägst du Käufe von Hand im Reiter „Positionen“ ein."),
@@ -47,7 +47,7 @@ HELP = [
     ("h2", "Langfrist-Modus"),
     ("p", "Bei hohen Kaufgebühren (z. B. Karten-Einzahlung 3,6–4,1 %) lohnt sich ein kurzer Trade nicht – der Assistent schlägt dann nur Käufe vor, die sich langfristig lohnen („Nur langfristig sinnvoll“). Für solche Positionen schaltet der Wächter in den Langfrist-Modus: weiter Stop (Standard 15 %, bei Gewinn nachgezogen), kein enges Kursziel, kein Verkauf bei kurzfristigen Verkaufssignalen. Der Stop liegt als Auftrag bei Binance und schützt dich vor einem großen Absturz."),
     ("li", "Einstellung „Langfrist-Modus“: automatisch (bei hoher Gebühr) · immer · nie. Zusätzlich kannst du Coins fest als Langfrist-Coins eintragen."),
-    ("li", "Risiko: Der weite Stop kann pro Coin bis zu ca. 3 % deines Budgets kosten (einstellbar). Betrag = Budget × Risiko ÷ Stop, z. B. 100 € × 3 % ÷ 15 % = 20 €. Deshalb sind die Beträge kleiner als bei kurzen Trades."),
+    ("li", "Risiko: Der weite Stop kann pro Coin bis zu ca. 3 % deines Budgets kosten (einstellbar). Betrag = Budget × Risiko ÷ Stop, z. B. 100 € × 3 % ÷ 15 % = 20 €. Deshalb sind die Beträge je Coin kleiner als bei kurzen Trades."),
     ("li", "Du kannst Coins auch unter „Nie anfassen (Langzeit)“ eintragen – dann fasst der Wächter sie gar nicht an."),
     ("h2", "Der Wächter"),
     ("p", "Testlauf (Standard): zeigt im Protokoll, was er tun würde – es werden keine Orders gesendet. Scharf geschaltet: sichert deine Coins mit einem OCO-Auftrag (Stop-Loss + Take-Profit) bei Binance, zieht den Stop nach und verkauft bei Verkaufssignal. "

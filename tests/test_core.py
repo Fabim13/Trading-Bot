@@ -538,12 +538,12 @@ def test_settings_new_fields(tmp_path, monkeypatch):
     from trading_bot import settings
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     s = settings.load()
-    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 2.0)
+    assert (s["purchase_min_eur"], s["purchase_max_eur"], s["min_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 5.0, 2.0)
     cfg = settings.to_config(s)
-    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
+    assert cfg.purchase_min_eur == 15 and cfg.purchase_max_eur == 50 and cfg.max_position_eur == 50 and cfg.min_position_eur == 5 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
     assert cfg.max_position_pct >= 50 and cfg.max_exposure_pct >= cfg.max_position_pct       # 50-EUR-Kauf wird nicht von der 30-%-Regel gekappt
     assert cfg.buy_from_balance is False and settings.to_config(dict(s, buy_route="spot (guthaben im konto)")).buy_from_balance is True
-    assert settings.validate(dict(s, min_position_eur=3)) and settings.validate(dict(s, max_position_eur=10))
+    assert settings.validate(dict(s, purchase_min_eur=3)) and settings.validate(dict(s, purchase_max_eur=10))
     assert settings.validate(dict(s, buy_fee_pct=25)) and settings.validate(s) == []
     assert settings.BUY_ROUTES["apple pay / karte"] == 2.0 and settings.BUY_ROUTES["karten-einzahlung (3,6–4,1 %)"] == 3.9 and settings.BUY_ROUTES["eigene angabe"] is None
 
@@ -746,3 +746,39 @@ def test_entry_price_override_for_convert_purchases(tmp_path):
     holdings.set_override(f, "XRPUSDT", None)
     assert holdings.overrides(f) == {}                                     # Zurücksetzen
     assert 15 < held["XRPUSDT"]["qty"] * 0.95 < 16 and held["XRPUSDT"]["spot_qty"] > 16        # dein Bestand wird erkannt (≈ 15,4 $)
+
+
+# ---------- Gesamtbetrag PRO KAUF (Einkaufsrunde) ----------
+def _round_cfg(tmp_path, **kw):
+    base = dict(symbols=["AUSDT", "BUSDT", "CUSDT"], min_buy_score=-9, budget_eur=100, purchase_min_eur=15, purchase_max_eur=50,
+                min_position_eur=5, max_position_eur=50, max_exposure_pct=100, max_position_pct=100, max_open_positions=3, stop_loss_pct=3.0, take_profit_pct=6.0,
+                use_model=False, holdings_file=str(tmp_path / "h.json"))
+    base.update(kw)
+    return Config(**base)
+
+
+def test_purchase_round_total_is_split_and_capped(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = _round_cfg(tmp_path)                                   # Risiko 1 % von 100 € / 3 % Stop = 30 € je Coin
+    sug, _, ov = Advisor(cfg, EurClient({})).scan()
+    amounts = [s.eur_amount for s in sug]
+    assert len(sug) == 2 and sum(amounts) == 50 and amounts[0] == 30 and amounts[1] == 20      # 30 + 20 = 50 € pro Kauf
+    assert any("Einkaufsrunde voll" in o.note for o in ov)                                       # der dritte Coin passt nicht mehr hinein
+    assert all(a >= 5 for a in amounts)
+
+
+def test_purchase_round_below_minimum_gives_no_suggestion(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = _round_cfg(tmp_path, budget_eur=40, purchase_min_eur=30, symbols=["AUSDT"])          # Risiko-Limit erlaubt nur ~12 €
+    sug, _, ov = Advisor(cfg, EurClient({})).scan()
+    assert sug == [] and any("Mindestbetrag pro Kauf" in o.note for o in ov)
+
+
+def test_old_per_coin_settings_are_migrated(tmp_path, monkeypatch):
+    import json
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    with open(settings.settings_path(), "w", encoding="utf-8") as f:
+        json.dump({"min_position_eur": 15.0, "max_position_eur": 50.0, "budget_eur": 100.0}, f)    # gespeichert von v1.1.x
+    s = settings.load()
+    assert s["purchase_min_eur"] == 15.0 and s["purchase_max_eur"] == 50.0 and s["min_position_eur"] == 5.0

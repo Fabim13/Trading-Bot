@@ -72,10 +72,10 @@ class Wizard(tk.Toplevel):
             self._text(b, "Risikoprofil – bestimmt, wie viel du pro Trade höchstens verlierst:", pady=(14, 0)) if False else None
             f2 = tk.Frame(b, bg=C["card"])
             f2.pack(anchor="w", padx=22, pady=(10, 0))
-            tk.Label(f2, text="Typischer Kaufbetrag pro Coin:", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
-            ttk.Entry(f2, textvariable=self._var("min_position_eur"), width=6).pack(side="left", padx=(10, 4))
+            tk.Label(f2, text="Gesamtbetrag pro Kauf:", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
+            ttk.Entry(f2, textvariable=self._var("purchase_min_eur"), width=6).pack(side="left", padx=(10, 4))
             tk.Label(f2, text="bis", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
-            ttk.Entry(f2, textvariable=self._var("max_position_eur"), width=6).pack(side="left", padx=4)
+            ttk.Entry(f2, textvariable=self._var("purchase_max_eur"), width=6).pack(side="left", padx=4)
             tk.Label(f2, text="EUR", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
             f3 = tk.Frame(b, bg=C["card"])
             f3.pack(anchor="w", padx=22, pady=(8, 0))
@@ -130,7 +130,7 @@ class Wizard(tk.Toplevel):
             if k in self.s:
                 self.s[k] = v.get() if isinstance(v, tk.BooleanVar) else v.get().strip()
         try:
-            for k in ("budget_eur", "min_position_eur", "max_position_eur", "buy_fee_pct"):
+            for k in ("budget_eur", "purchase_min_eur", "purchase_max_eur", "buy_fee_pct"):
                 self.s[k] = float(str(self.s[k]).replace(",", "."))
             self.s["top_coins"] = int(float(self.s["top_coins"]))
         except ValueError:
