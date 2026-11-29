@@ -170,3 +170,27 @@ def test_sell_button_asks_confirmation_and_calls_engine(tmp_path, monkeypatch):
         assert calls == ["XRPUSDT"]                                               # "Nein" -> kein zweiter Verkauf
     finally:
         w.destroy()
+
+
+def test_positions_full_note_is_readable_below_table(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    from krypto_ui.main import MainWindow
+    w = MainWindow(start_engine=False)
+    try:
+        snap = demo_snapshot()
+        long_note = "Stop-Loss bei Binance auf 0.9267 setzen/nachziehen  ·  Halte-Check rät zur Vorsicht: " + "Dagegen: Kurs unter dem 200-Tage-Durchschnitt. " * 4
+        snap.advices[0].note = long_note
+        w.apply_snapshot(snap)
+        w.update()
+        tv = w.positions.tv
+        shown = tv.set(snap.advices[0].symbol, "note")
+        assert len(shown) <= 70 and "Halte-Check rät" not in shown                 # Tabelle: kurzer Hinweis
+        tv.selection_set(snap.advices[0].symbol)
+        w.update()
+        text = w.positions.detail.cget("text")
+        assert long_note in text and "Halte-Check:" in text                          # Feld darunter: VOLLER Hinweis + Halte-Check
+        assert "automatisch von Binance gelesen (" not in w.positions.info.cget("text")   # kein doppelter Text mehr
+    finally:
+        w.destroy()

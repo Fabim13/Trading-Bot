@@ -271,13 +271,21 @@ class PositionsView(tk.Frame):
         wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
         cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90),
                 ("action", "Empfehlung", 110), ("hold", "Halte-Check", 190), ("stop", "Stop", 100), ("note", "Hinweis", 330)]
-        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse", height=6)
+        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse", height=4)
         for k, t, w in cols:
             self.tv.heading(k, text=t)
             self.tv.column(k, width=w, anchor="w" if k in ("coin", "note", "action", "hold") else "e", stretch=(k == "note"))
         self.tv.pack(fill="both", expand=True)
         self.tv.tag_configure("sell", foreground=C["neg"])
         self.tv.tag_configure("hold", foreground=C["pos"])
+        self.advices: dict = {}
+        self.detail = tk.Label(self, text="Position auswählen, um den vollständigen Hinweis zu lesen (Doppelklick = alle Faktoren).", font=font(10),
+                               fg=C["mute"], bg=C["card"], anchor="nw", justify="left", padx=14, pady=10, wraplength=1000,
+                               highlightthickness=1, highlightbackground=C["line"])
+        self.detail.pack(fill="x", padx=14, pady=(0, 10))
+        self.detail.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(300, e.width - 30)))
+        self.tv.bind("<<TreeviewSelect>>", lambda e: self._show_detail())
+        self.tv.bind("<Double-1>", lambda e: self._open())
         self.form = Card(self)
         self.form.pack(fill="x", padx=14, pady=(0, 14))
         tk.Label(self.form, text="Position manuell eintragen (nur nötig ohne API-Key)", font=font(10, "bold"), fg=C["text"], bg=C["card"]).grid(row=0, column=0, columnspan=8, sticky="w", padx=14, pady=(12, 6))
@@ -298,11 +306,20 @@ class PositionsView(tk.Frame):
         ttk.Button(self.fix, text="Zurücksetzen", command=lambda: self._fix_entry(reset=True)).grid(row=2, column=2, padx=6, pady=(8, 12))
 
     def render(self, snap, cfg):
+        keep = self.tv.selection()
         self.tv.delete(*self.tv.get_children())
+        self.advices = {a.symbol: a for a in snap.advices}
         for a in snap.advices:
+            short = a.note.split("  ·  ")[0]
+            if len(short) > 70:
+                short = short[:67] + "…"
             self.tv.insert("", "end", iid=a.symbol, tags=("sell" if a.action == "VERKAUFEN" else "hold",), values=(
                 a.symbol[:-4], f"{a.qty:g}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action,
-                hold_text(a.hold) if a.hold else "–", fmt_price(a.stop), a.note))
+                hold_text(a.hold) if a.hold else "–", fmt_price(a.stop), short))
+        for k in keep:
+            if k in self.advices:
+                self.tv.selection_set(k)
+        self._show_detail()
         self.snap = snap
         wanted = bool(cfg.api_key and cfg.use_exchange_holdings)
         read_ok = "Binance" in (snap.source or "")
@@ -310,11 +327,27 @@ class PositionsView(tk.Frame):
         if wanted and not read_ok:
             self.info.configure(fg=C["neg"], text="Dein Binance-Konto konnte NICHT gelesen werden – deshalb fehlen Bestände. Prüfe unter Einstellungen → „Verbindung testen“ (API-Key, IP-Beschränkung, Berechtigung „Lesen“). Details: Konto-Diagnose.")
         else:
-            self.info.configure(fg=C["mute"], text=("Bestände werden automatisch von deinem Binance-Konto gelesen (" + snap.source + "). Fehlt ein Coin? → Konto-Diagnose zeigt, warum." if auto else
+            self.info.configure(fg=C["mute"], text=("Bestände werden automatisch von deinem Binance-Konto gelesen. Fehlt ein Coin? → Konto-Diagnose zeigt, warum." if auto else
                                                     "Ohne API-Key kennt der Assistent deine Käufe nicht – trage sie unten ein, damit er Verkaufstipps geben kann."))
         for w in self.form.winfo_children():
             if isinstance(w, (ttk.Entry, ttk.Button)):
                 w.state(["disabled"] if auto else ["!disabled"])
+
+    def _show_detail(self):
+        sel = self.tv.selection()
+        a = self.advices.get(sel[0]) if sel else None
+        if not a:
+            self.detail.configure(text="Position auswählen, um den vollständigen Hinweis zu lesen (Doppelklick = alle Faktoren).", fg=C["mute"])
+            return
+        parts = [f"{a.symbol[:-4]}: {a.note}"]
+        if a.hold:
+            parts.append(f"Halte-Check: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
+        self.detail.configure(text="\n\n".join(parts), fg=C["text"])
+
+    def _open(self):
+        sel = self.tv.selection()
+        if sel:
+            self.app.show_detail(sel[0])
 
     def _sell(self):
         sel = self.tv.selection()
