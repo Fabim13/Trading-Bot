@@ -181,3 +181,21 @@ class BinanceClient:
             return bool(r.get("enableWithdrawals"))
         except BinanceError:
             return None
+
+    # ---- Nur Lesen (Berater-Modus): Bestände und Trade-Historie ----
+    def balances(self) -> dict:
+        """{asset: free+locked} für alle Assets mit Bestand (locked = z. B. in offenen Orders)."""
+        acc = self._request("GET", self.trade_url, "/api/v3/account", signed=True)
+        out = {}
+        for b in acc["balances"]:
+            tot = float(b["free"]) + float(b["locked"])
+            if tot > 0:
+                out[b["asset"]] = tot
+        return out
+
+    def all_prices(self) -> dict:
+        return {x["symbol"]: float(x["price"]) for x in self._request("GET", self.data_url, "/api/v3/ticker/price")}
+
+    def my_trades(self, symbol: str, limit: int = 1000) -> list:
+        return self._request("GET", self.trade_url, "/api/v3/myTrades",
+                             {"symbol": symbol, "limit": limit}, signed=True)

@@ -30,3 +30,50 @@ def remove(path: str, symbol: str) -> dict | None:
     h = d.pop(symbol.upper(), None)
     _save(path, d)
     return h
+
+
+STABLES = {"USDT", "USDC", "FDUSD", "BUSD", "TUSD", "DAI", "USDP"}
+
+
+def cost_basis(trades: list, base: str):
+    """Durchschnittlicher Einkaufspreis aus der Trade-Historie (Gebühren in Basiswährung abgezogen,
+    Verkäufe reduzieren zum Durchschnittspreis). Gibt (menge, durchschnittspreis, zeit_letzter_kauf_ms)."""
+    qty = cost = 0.0
+    last_buy = 0
+    for t in sorted(trades, key=lambda x: x["time"]):
+        q, price = float(t["qty"]), float(t["price"])
+        if t["isBuyer"]:
+            if t.get("commissionAsset") == base:
+                q -= float(t.get("commission", 0))
+            qty += q; cost += q * price; last_buy = t["time"]
+        elif qty > 0:
+            sold = min(q, qty)
+            cost -= cost * sold / qty
+            qty -= sold
+    return (qty, cost / qty if qty > 1e-12 else 0.0, last_buy)
+
+
+def from_exchange(client, ignore: set, min_value_usdt: float = 5.0):
+    """Liest die Bestände direkt von Binance (read-only Key). Gibt (holdings, usdt_frei, hinweise)."""
+    bal, prices, notes, out = client.balances(), client.all_prices(), [], {}
+    skip = STABLES | {a.upper() for a in ignore}
+    usdt = bal.get("USDT", 0.0)
+    for asset, qty in bal.items():
+        if asset in skip:
+            continue
+        sym = asset + "USDT"
+        price = prices.get(sym)
+        if not price:
+            notes.append(f"{asset}: kein USDT-Handelspaar – übersprungen")
+            continue
+        if qty * price < min_value_usdt:
+            continue                                  # Staub ignorieren
+        try:
+            q, avg, last_buy = cost_basis(client.my_trades(sym), asset)
+        except Exception:
+            q, avg, last_buy = 0.0, 0.0, 0
+        if avg <= 0 or q <= 0:
+            avg, last_buy = price, int(time.time() * 1000)
+            notes.append(f"{asset}: Einkaufspreis unbekannt (z. B. Einzahlung/Earn) – aktueller Kurs als Einstieg angenommen")
+        out[sym] = {"entry": avg, "qty": qty, "ts": last_buy, "source": "binance"}
+    return out, usdt, notes

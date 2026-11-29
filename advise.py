@@ -1,6 +1,7 @@
 """Berater-Modus (keine Orders, keine API-Keys nötig).
 
   python advise.py                          Markt prüfen, Vorschläge anzeigen
+  (mit API-Key in .env liest er Bestände selbst – --bought/--sold dann unnötig)
   python advise.py --bought BTCUSDT 65000 0.0003   gekauften Coin eintragen (Preis, Menge)
   python advise.py --sold BTCUSDT           Position austragen
   python advise.py --holdings               eigene Positionen anzeigen
@@ -11,6 +12,7 @@ import os
 
 from trading_bot import holdings as hold
 from trading_bot.advisor import Advisor, format_report
+from trading_bot.client import BinanceClient
 from trading_bot.config import Config
 from trading_bot.notify import Notifier
 
@@ -32,7 +34,12 @@ if __name__ == "__main__":
         for s, h in hold.load(cfg.holdings_file).items():
             print(f"{s}: {h['qty']} @ {h['entry']}")
     else:
-        report = format_report(*Advisor(cfg).scan(), cfg)
+        # API-Key (nur Leserechte!) -> Bestände werden automatisch gelesen; ohne Key: manuelle Liste
+        client = BinanceClient(cfg.api_key, cfg.api_secret, testnet=False)
+        adv = Advisor(cfg, client)
+        if cfg.api_key and client.withdrawals_enabled():
+            print("WARNUNG: Dein API-Key erlaubt Auszahlungen! Erstelle einen Key NUR mit 'Lesen'.\n")
+        report = format_report(*adv.scan(), cfg, adv.source, adv.notes)
         print(report)
         os.makedirs("data", exist_ok=True)
         with open("data/last_advice.txt", "w", encoding="utf-8") as f:

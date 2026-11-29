@@ -49,6 +49,21 @@ class Advisor:
     def __init__(self, cfg: Config, client: BinanceClient | None = None):
         self.cfg = cfg
         self.client = client or BinanceClient()
+        self.notes: list = []
+        self.usdt_free: float | None = None   # nur bekannt, wenn Bestände von Binance gelesen werden
+        self.source = "manuell (data/holdings.json)"
+
+    def load_holdings(self) -> dict:
+        c = self.cfg
+        if c.use_exchange_holdings and getattr(self.client, "api_key", ""):
+            try:
+                held, self.usdt_free, self.notes = hold.from_exchange(
+                    self.client, set(c.ignore_assets), c.min_holding_usdt)
+                self.source = "automatisch von Binance gelesen"
+                return held
+            except BinanceError as e:
+                self.notes.append(f"Binance-Konto nicht lesbar ({str(e)[:80]}) – nutze manuelle Liste")
+        return hold.load(c.holdings_file)
 
     # ---- eigene Positionen bewerten ----
     def advise_holding(self, symbol: str, h: dict) -> HoldingAdvice:
@@ -78,7 +93,7 @@ class Advisor:
     # ---- Hauptlauf ----
     def scan(self):
         c = self.cfg
-        held = hold.load(c.holdings_file)
+        held = self.load_holdings()
         advices, invested = [], 0.0
         for sym, h in held.items():
             try:
@@ -88,6 +103,8 @@ class Advisor:
                 continue
         capital = c.max_capital_usdt
         free = max(0.0, capital - invested)
+        if self.usdt_free is not None:
+            free = min(free, self.usdt_free)      # nie mehr vorschlagen, als wirklich an USDT da ist
 
         suggestions, overview = [], []
         for sym in c.symbols:
@@ -124,8 +141,13 @@ class Advisor:
         return suggestions, advices, overview
 
 
-def format_report(suggestions, advices, overview, cfg: Config) -> str:
-    L = [f"=== Krypto-Berater ({cfg.interval}-Kerzen, Budget {cfg.max_capital_usdt:.0f} USDT) ===", ""]
+def format_report(suggestions, advices, overview, cfg: Config, source: str = "manuell", notes: list | None = None) -> str:
+    L = [f"=== Krypto-Berater ({cfg.interval}-Kerzen, Budget {cfg.max_capital_usdt:.0f} USDT) ===",
+         f"Bestände: {source}", ""]
+    for n in notes or []:
+        L.append(f"  ! {n}")
+    if notes:
+        L.append("")
     if advices:
         L.append("DEINE POSITIONEN")
         for a in advices:

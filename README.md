@@ -11,6 +11,11 @@ python advise.py --notify                         # Bericht zusätzlich per Tele
 ```
 Beim nächsten Lauf bewertet er deine eingetragenen Positionen (auch die Zeit, in der der PC aus war: wurde Stop-Loss/Take-Profit zwischenzeitlich erreicht?). Setze Stop-Loss und Take-Profit als OCO-Order direkt in der Binance-App – das schützt dich auch bei ausgeschaltetem PC. Alle Risiko-Limits (Budget, Positionsgröße, Max. Positionen, EMA200-Filter) gelten auch für die Vorschläge.
 
+**Bestände automatisch lesen:** Trage in `.env` einen Binance-API-Key **nur mit Leserechten** ein (Binance → API-Verwaltung → nur „Lesen aktivieren“, kein Handel, keine Auszahlung, am besten IP-Whitelist). Dann liest `advise.py` deine Coins selbst, berechnet den durchschnittlichen Einkaufspreis aus deiner Trade-Historie und kennt dein freies USDT (Vorschläge übersteigen es nie). Ohne Key nutzt er die manuelle Liste (`--bought`). Der Berater warnt, falls der Key Auszahlungen erlauben würde.
+- Staub (< `MIN_HOLDING_USDT`) und Stablecoins werden ignoriert.
+- Langzeit-Bestände, zu denen du keine Verkaufstipps willst: `IGNORE_ASSETS=BTC,ETH` setzen.
+- Coins aus Binance Earn (z. B. `LDBTC`) und Coins ohne USDT-Paar werden nicht erfasst. Ist der Einkaufspreis unbekannt (Einzahlung), wird der aktuelle Kurs als Einstieg angenommen – der Bericht weist darauf hin.
+
 Der automatische Handels-Bot (`main.py`) bleibt optional erhalten, ist aber nicht nötig.
 
 

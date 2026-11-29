@@ -49,6 +49,9 @@ class Config:
     telegram_chat_id: str = ""
     journal_file: str = "data/trades.csv"
     protect_with_oco: bool = True
+    use_exchange_holdings: bool = True          # Bestände automatisch von Binance lesen (wenn API-Key vorhanden)
+    ignore_assets: list = field(default_factory=list)   # z. B. Langzeit-Coins, zu denen du keine Verkaufstipps willst
+    min_holding_usdt: float = 5.0
     holdings_file: str = "data/holdings.json"
     stop_file: str = "data/STOP"
     state_file: str = "data/state.json"
@@ -81,6 +84,9 @@ class Config:
             max_consecutive_losses=int(g("MAX_CONSECUTIVE_LOSSES", "3")),
             min_buy_score=int(g("MIN_BUY_SCORE", "3")),
             require_no_withdrawal_key=_bool("REQUIRE_NO_WITHDRAWAL_KEY", True),
+            use_exchange_holdings=_bool("USE_EXCHANGE_HOLDINGS", True),
+            ignore_assets=[x.strip().upper() for x in g("IGNORE_ASSETS", "").split(",") if x.strip()],
+            min_holding_usdt=float(g("MIN_HOLDING_USDT", "5")),
             cooldown_minutes=int(g("COOLDOWN_MINUTES", "60")),
             max_daily_loss_pct=float(g("MAX_DAILY_LOSS_PCT", "2.0")),
             blacklist=[x.strip().upper() for x in g("BLACKLIST", "").split(",") if x.strip()],
