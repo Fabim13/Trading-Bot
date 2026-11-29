@@ -16,6 +16,19 @@ python main.py
 pytest                   # Tests
 ```
 
+## Betrieb bei nur gelegentlich laufendem PC
+Der Bot ist dafür ausgelegt, dass der PC nur ein paar Mal pro Woche an ist:
+
+| Problem | Lösung |
+|---|---|
+| Stop-Loss/Take-Profit greifen nicht, wenn der PC aus ist | **Live/Testnet:** Nach jedem Kauf wird ein OCO-Auftrag (SL + TP) direkt bei Binance hinterlegt. Der Stop wird bei jedem Lauf nachgezogen. Schlägt das fehl, wird sofort wieder verkauft (nie ungeschützt). |
+| Was ist in der Offline-Zeit passiert? | **Beim Start** (`reconcile`) wird mit Binance abgeglichen: ausgeführte SL/TP werden verbucht, stornierte Aufträge neu gesetzt. **Paper:** verpasste Kerzen werden nachgespielt. |
+| Zustand geht verloren | `data/state.json` (atomar geschrieben): Positionen, Tagesstand, Cooldowns, OCO-IDs |
+| Zeitplan statt Dauerbetrieb | `python main.py --once` = Abgleich + ein Durchlauf, dann Ende (z. B. Windows-Aufgabenplanung / cron) |
+| Kerzenintervall | `INTERVAL=1h` oder `4h` passt zu seltenem Laufen besser als 15m |
+
+Wichtig: Trailing-Stops lassen sich bei ausgeschaltetem PC nicht nachziehen – dann gilt der zuletzt hinterlegte Stop. Das Risiko pro Position ist damit auf `STOP_LOSS_PCT` begrenzt (Gap-Risiko bei Crash bleibt).
+
 ## Backtest
 ```bash
 python backtest.py BTCUSDT 3000   # 3000 Kerzen historisch testen

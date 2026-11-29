@@ -24,7 +24,7 @@ class Config:
     dry_run: bool = True
     use_testnet: bool = True
     symbols: list = field(default_factory=lambda: ["BTCUSDT", "ETHUSDT"])
-    interval: str = "15m"
+    interval: str = "1h"
     loop_seconds: int = 60
     trade_usdt: float = 50.0
     max_open_positions: int = 3
@@ -40,6 +40,7 @@ class Config:
     telegram_token: str = ""
     telegram_chat_id: str = ""
     journal_file: str = "data/trades.csv"
+    protect_with_oco: bool = True
     stop_file: str = "data/STOP"
     state_file: str = "data/state.json"
 
@@ -53,7 +54,7 @@ class Config:
             dry_run=_bool("DRY_RUN", True),
             use_testnet=_bool("USE_TESTNET", True),
             symbols=[s.strip().upper() for s in g("SYMBOLS", "BTCUSDT,ETHUSDT").split(",") if s.strip()],
-            interval=g("INTERVAL", "15m"),
+            interval=g("INTERVAL", "1h"),
             loop_seconds=int(g("LOOP_SECONDS", "60")),
             trade_usdt=float(g("TRADE_USDT", "50")),
             max_open_positions=int(g("MAX_OPEN_POSITIONS", "3")),
@@ -62,6 +63,7 @@ class Config:
             trailing_stop_pct=float(g("TRAILING_STOP_PCT", "1.5")),
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "10000000")),
             paper_start_usdt=float(g("PAPER_START_USDT", "1000")),
+            protect_with_oco=_bool("PROTECT_WITH_OCO", True),
             cooldown_minutes=int(g("COOLDOWN_MINUTES", "60")),
             max_daily_loss_pct=float(g("MAX_DAILY_LOSS_PCT", "5.0")),
             blacklist=[x.strip().upper() for x in g("BLACKLIST", "").split(",") if x.strip()],

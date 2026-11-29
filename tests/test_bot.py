@@ -89,3 +89,89 @@ def test_kill_switch_and_blacklist(tmp_path):
     bot.halted = False; bot.day_start_equity = 900
     open(cfg.stop_file, "w").close()
     assert bot.entries_allowed({}) is False
+
+
+# ---------- Offline-Szenarien ----------
+class OfflineClient(FakeClient):
+    """Liefert Kerzen aus der 'Offline-Zeit' und simuliert Binance-OCO."""
+    def __init__(self, candles=None, oco=None):
+        super().__init__([100]); self.candles, self.oco, self.cancelled, self.placed = candles, oco, [], []
+
+    def klines(self, s, i, n):
+        return self.candles if self.candles is not None else super().klines(s, i, n)
+
+    def oco_result(self, s, lid):
+        return self.oco
+
+    def free_asset(self, a):
+        return 0.0
+
+    def cancel_oco(self, s, lid):
+        self.cancelled.append(lid)
+
+    def place_oco_sell(self, s, qty, tp, stop):
+        self.placed.append((qty, tp, stop)); return {"orderListId": 77}
+
+
+def _cfg(tmp_path, **kw):
+    return Config(state_file=str(tmp_path / "s.json"), journal_file=str(tmp_path / "t.csv"), **kw)
+
+
+def test_paper_catches_up_stop_loss_during_offline(tmp_path):
+    from trading_bot.broker import PaperBroker
+    candles = pd.DataFrame({"open_time": [1000, 2000, 3000], "open": [100, 99, 95],
+                            "high": [101, 100, 96], "low": [99, 94, 94], "close": [100, 95, 95]})
+    client = OfflineClient(candles)
+    bot = TradingBot(_cfg(tmp_path), client, PaperBroker(client, 500))
+    bot.positions["BTCUSDT"] = Position("BTCUSDT", 1.0, 100, 100, last_check=500)
+    bot.reconcile()
+    assert "BTCUSDT" not in bot.positions          # Stop-Loss (-2%) wäre in Kerze 2 ausgelöst
+    assert bot.broker.usdt < 500 + 100             # zum Stop-Preis (~98) verkauft, nicht zum Tiefstkurs
+
+
+def test_paper_keeps_position_when_nothing_triggered(tmp_path):
+    from trading_bot.broker import PaperBroker
+    candles = pd.DataFrame({"open_time": [1000, 2000], "open": [100, 101], "high": [102, 102],
+                            "low": [99.5, 101], "close": [101, 101]})
+    client = OfflineClient(candles)
+    bot = TradingBot(_cfg(tmp_path), client, PaperBroker(client, 500))
+    bot.positions["BTCUSDT"] = Position("BTCUSDT", 1.0, 100, 100, last_check=500)
+    bot.reconcile()
+    assert "BTCUSDT" in bot.positions and bot.positions["BTCUSDT"].high == 102
+
+
+def test_live_reconcile_records_exchange_fill(tmp_path):
+    client = OfflineClient(oco={"filled": True, "qty": 1.0, "price": 104.0, "kind": "Take-Profit"})
+    bot = TradingBot(_cfg(tmp_path, dry_run=False), client, broker=object())
+    bot.positions["BTCUSDT"] = Position("BTCUSDT", 1.0, 100, 100, oco_id=5)
+    bot.reconcile()
+    assert "BTCUSDT" not in bot.positions
+    assert "Take-Profit" in open(tmp_path / "t.csv").read()
+
+
+def test_live_reconcile_keeps_running_oco(tmp_path):
+    client = OfflineClient(oco=None)
+    bot = TradingBot(_cfg(tmp_path, dry_run=False), client, broker=object())
+    bot.positions["BTCUSDT"] = Position("BTCUSDT", 1.0, 100, 100, oco_id=5)
+    bot.reconcile()
+    assert "BTCUSDT" in bot.positions
+
+
+def test_state_survives_restart(tmp_path):
+    from trading_bot.broker import PaperBroker
+    client = OfflineClient()
+    b1 = TradingBot(_cfg(tmp_path), client, PaperBroker(client, 1000))
+    b1.positions["ETHUSDT"] = Position("ETHUSDT", 2, 50, 55, oco_id=9, oco_stop=48.0)
+    b1.broker.usdt = 777; b1.entries_allowed({}); b1._save()
+    b2 = TradingBot(_cfg(tmp_path), client, PaperBroker(client, 1000))
+    assert b2.positions["ETHUSDT"].oco_id == 9 and b2.broker.usdt == 777
+    assert b2.day_start_equity is not None
+
+
+def test_trailing_stop_ratchets_oco(tmp_path):
+    client = OfflineClient()
+    bot = TradingBot(_cfg(tmp_path, dry_run=False), client, broker=object())
+    p = Position("BTCUSDT", 1.0, 100, 110, oco_id=5, oco_stop=98.0)
+    bot.protect(p)
+    assert client.cancelled == [5] and p.oco_id == 77
+    assert abs(p.oco_stop - 110 * 0.985) < 1e-9   # Stop mit dem Hoch nachgezogen

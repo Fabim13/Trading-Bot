@@ -6,7 +6,7 @@ Eröffnung von Kerze i+1 ausgeführt. SL/TP/Trailing werden pessimistisch über 
 import pandas as pd
 
 from .config import Config
-from .risk import Position, exit_reason
+from .risk import Position, intrabar_exit
 from .strategy import analyze
 
 
@@ -35,20 +35,10 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
 
         # 2) Risikoregeln intrabar (pessimistisch: erst Low, dann High)
         if pos:
-            reason = exit_reason(pos, row.low, cfg.stop_loss_pct, cfg.take_profit_pct, cfg.trailing_stop_pct)
-            price = row.low
-            if not reason:
-                reason = exit_reason(pos, row.high, cfg.stop_loss_pct, cfg.take_profit_pct, cfg.trailing_stop_pct)
-                price = row.high
-            if reason:
-                if reason == "Stop-Loss":
-                    price = min(row.open, pos.entry * (1 - cfg.stop_loss_pct / 100))
-                elif reason == "Take-Profit":
-                    price = max(row.open, pos.entry * (1 + cfg.take_profit_pct / 100)) if row.open < row.high else row.open
-                    price = min(price, row.high)
-                else:
-                    price = max(min(pos.high * (1 - cfg.trailing_stop_pct / 100), row.open), row.low)
-                close(price, reason)
+            hit = intrabar_exit(pos, row.open, row.high, row.low,
+                                cfg.stop_loss_pct, cfg.take_profit_pct, cfg.trailing_stop_pct)
+            if hit:
+                close(hit[1], hit[0])
 
         equity.append(cash + (pos.qty * row.close if pos else 0))
 

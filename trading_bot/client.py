@@ -113,6 +113,10 @@ class BinanceClient:
         step = Decimal(self.filters(symbol)["LOT_SIZE"]["stepSize"])
         return float((Decimal(str(qty)) // step) * step) if step > 0 else qty
 
+    def round_price(self, symbol: str, price: float) -> float:
+        tick = Decimal(self.filters(symbol)["PRICE_FILTER"]["tickSize"])
+        return float((Decimal(str(price)) // tick) * tick) if tick > 0 else price
+
     def min_notional(self, symbol: str) -> float:
         f = self.filters(symbol)
         for key in ("NOTIONAL", "MIN_NOTIONAL"):
@@ -137,3 +141,35 @@ class BinanceClient:
         return self._request("POST", self.trade_url, "/api/v3/order", {
             "symbol": symbol, "side": "SELL", "type": "MARKET",
             "quantity": f"{Decimal(str(qty)).quantize(Decimal('0.00000001'), ROUND_DOWN):f}"}, signed=True)
+
+    # ---- OCO: Stop-Loss + Take-Profit liegen bei Binance und wirken auch bei ausgeschaltetem PC ----
+    def place_oco_sell(self, symbol: str, qty: float, tp: float, stop: float) -> dict:
+        tp, stop = self.round_price(symbol, tp), self.round_price(symbol, stop)
+        limit = self.round_price(symbol, stop * 0.998)  # Limit knapp unter Stop, damit er ausgeführt wird
+        return self._request("POST", self.trade_url, "/api/v3/orderList/oco", {
+            "symbol": symbol, "side": "SELL", "quantity": f"{qty:.8f}".rstrip("0").rstrip("."),
+            "aboveType": "LIMIT_MAKER", "abovePrice": f"{tp:.8f}".rstrip("0").rstrip("."),
+            "belowType": "STOP_LOSS_LIMIT", "belowStopPrice": f"{stop:.8f}".rstrip("0").rstrip("."),
+            "belowPrice": f"{limit:.8f}".rstrip("0").rstrip("."), "belowTimeInForce": "GTC",
+        }, signed=True)
+
+    def cancel_oco(self, symbol: str, order_list_id: int) -> dict:
+        return self._request("DELETE", self.trade_url, "/api/v3/orderList",
+                             {"symbol": symbol, "orderListId": order_list_id}, signed=True)
+
+    def oco_result(self, symbol: str, order_list_id: int):
+        """None = läuft noch; sonst {'filled': bool, 'qty', 'price', 'kind'} (kind: Take-Profit/Stop-Loss)."""
+        ol = self._request("GET", self.trade_url, "/api/v3/orderList", {"orderListId": order_list_id}, signed=True)
+        if ol["listOrderStatus"] == "EXECUTING":
+            return None
+        for o in ol["orders"]:
+            od = self._request("GET", self.trade_url, "/api/v3/order",
+                               {"symbol": symbol, "orderId": o["orderId"]}, signed=True)
+            if od["status"] in ("FILLED", "PARTIALLY_FILLED") and float(od["executedQty"]) > 0:
+                q = float(od["executedQty"])
+                return {"filled": True, "qty": q, "price": float(od["cummulativeQuoteQty"]) / q,
+                        "kind": "Take-Profit" if od["type"] == "LIMIT_MAKER" else "Stop-Loss"}
+        return {"filled": False}
+
+    def free_asset(self, asset: str) -> float:
+        return self.balance(asset)

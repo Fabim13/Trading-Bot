@@ -30,7 +30,9 @@ class BinanceBroker:
         o = self.client.market_buy_quote(symbol, usdt)
         qty = float(o["executedQty"])
         avg = float(o["cummulativeQuoteQty"]) / qty if qty else price
-        return qty, avg
+        base = symbol[:-4] if symbol.endswith("USDT") else symbol
+        fee_base = sum(float(f["commission"]) for f in o.get("fills", []) if f["commissionAsset"] == base)
+        return self.client.round_qty(symbol, qty - fee_base), avg
 
     def sell(self, symbol: str, qty: float, price: float):
         qty = self.client.round_qty(symbol, qty)
