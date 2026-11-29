@@ -1,0 +1,103 @@
+"""Minimaler Binance-Spot-REST-Client (öffentliche Marktdaten + signierte Orders)."""
+import hashlib
+import hmac
+import math
+import time
+from decimal import Decimal, ROUND_DOWN
+from urllib.parse import urlencode
+
+import pandas as pd
+import requests
+
+LIVE_URL = "https://api.binance.com"
+TESTNET_URL = "https://testnet.binance.vision"
+
+
+class BinanceError(Exception):
+    pass
+
+
+class BinanceClient:
+    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool = True, timeout: int = 15):
+        self.api_key = api_key
+        self.api_secret = api_secret
+        self.trade_url = TESTNET_URL if testnet else LIVE_URL
+        self.data_url = LIVE_URL  # Marktdaten immer vom echten Markt
+        self.timeout = timeout
+        self.session = requests.Session()
+        if api_key:
+            self.session.headers["X-MBX-APIKEY"] = api_key
+        self._filters: dict = {}
+
+    # ---- Low-level ----
+    def _request(self, method: str, base: str, path: str, params: dict | None = None, signed: bool = False):
+        params = dict(params or {})
+        if signed:
+            if not self.api_key or not self.api_secret:
+                raise BinanceError("API-Key/Secret fehlen")
+            params["timestamp"] = int(time.time() * 1000)
+            params["recvWindow"] = 5000
+            query = urlencode(params)
+            params["signature"] = hmac.new(self.api_secret.encode(), query.encode(), hashlib.sha256).hexdigest()
+        r = self.session.request(method, base + path, params=params, timeout=self.timeout)
+        if r.status_code != 200:
+            raise BinanceError(f"{r.status_code} {r.text}")
+        return r.json()
+
+    # ---- Marktdaten ----
+    def klines(self, symbol: str, interval: str, limit: int = 200) -> pd.DataFrame:
+        raw = self._request("GET", self.data_url, "/api/v3/klines",
+                            {"symbol": symbol, "interval": interval, "limit": limit})
+        df = pd.DataFrame(raw, columns=["open_time", "open", "high", "low", "close", "volume",
+                                        "close_time", "quote_volume", "trades", "tb_base", "tb_quote", "ignore"])
+        for c in ("open", "high", "low", "close", "volume", "quote_volume"):
+            df[c] = df[c].astype(float)
+        return df
+
+    def ticker_24h(self, symbol: str) -> dict:
+        t = self._request("GET", self.data_url, "/api/v3/ticker/24hr", {"symbol": symbol})
+        return {
+            "price": float(t["lastPrice"]),
+            "change_pct": float(t["priceChangePercent"]),
+            "quote_volume": float(t["quoteVolume"]),
+            "high": float(t["highPrice"]),
+            "low": float(t["lowPrice"]),
+        }
+
+    def price(self, symbol: str) -> float:
+        return float(self._request("GET", self.data_url, "/api/v3/ticker/price", {"symbol": symbol})["price"])
+
+    def filters(self, symbol: str) -> dict:
+        if symbol not in self._filters:
+            info = self._request("GET", self.data_url, "/api/v3/exchangeInfo", {"symbol": symbol})
+            self._filters[symbol] = {f["filterType"]: f for f in info["symbols"][0]["filters"]}
+        return self._filters[symbol]
+
+    def round_qty(self, symbol: str, qty: float) -> float:
+        step = Decimal(self.filters(symbol)["LOT_SIZE"]["stepSize"])
+        return float((Decimal(str(qty)) // step) * step) if step > 0 else qty
+
+    def min_notional(self, symbol: str) -> float:
+        f = self.filters(symbol)
+        for key in ("NOTIONAL", "MIN_NOTIONAL"):
+            if key in f:
+                return float(f[key].get("minNotional", 0))
+        return 0.0
+
+    # ---- Konto / Orders (signiert) ----
+    def balance(self, asset: str) -> float:
+        acc = self._request("GET", self.trade_url, "/api/v3/account", signed=True)
+        for b in acc["balances"]:
+            if b["asset"] == asset:
+                return float(b["free"])
+        return 0.0
+
+    def market_buy_quote(self, symbol: str, quote_qty: float) -> dict:
+        return self._request("POST", self.trade_url, "/api/v3/order", {
+            "symbol": symbol, "side": "BUY", "type": "MARKET",
+            "quoteOrderQty": f"{quote_qty:.2f}"}, signed=True)
+
+    def market_sell(self, symbol: str, qty: float) -> dict:
+        return self._request("POST", self.trade_url, "/api/v3/order", {
+            "symbol": symbol, "side": "SELL", "type": "MARKET",
+            "quantity": f"{Decimal(str(qty)).quantize(Decimal('0.00000001'), ROUND_DOWN):f}"}, signed=True)
