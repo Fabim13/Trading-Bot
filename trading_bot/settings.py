@@ -15,6 +15,7 @@ DEFAULTS = {
     "api_secret": "",
     "coin_mode": "auto",            # auto = liquideste Coins automatisch, list = eigene Liste
     "top_coins": 30,
+    "min_volume_musd": 10.0,         # Mindest-Handelsvolumen pro Tag in Mio USDT
     "symbols": "BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,BNBUSDT",
     "blacklist": "",
     "risk_profile": "vorsichtig",
@@ -131,6 +132,11 @@ def validate(s: dict) -> list:
             errs.append("Langfrist-Risiko: bitte einen Wert zwischen 0,5 und 10 % des Budgets angeben.")
     except (TypeError, ValueError):
         errs.append("Langfrist-Stop muss eine Zahl sein.")
+    try:
+        if not 0 <= float(s["min_volume_musd"]) <= 5000:
+            errs.append("Mindest-Handelsvolumen: bitte 0 bis 5000 Mio USDT angeben.")
+    except (TypeError, ValueError):
+        errs.append("Mindest-Handelsvolumen muss eine Zahl sein.")
     if s["coin_mode"] == "list" and not _list(s["symbols"]):
         errs.append("Coin-Liste ist leer.")
     if s["telegram_token"] and not s["telegram_chat_id"]:
@@ -148,7 +154,7 @@ def to_config(s: dict) -> Config:
     return Config(
         api_key=s["api_key"].strip(), api_secret=s["api_secret"].strip(),
         dry_run=bool(s["dry_run"]), use_testnet=False,
-        symbols=_list(s["symbols"]), auto_symbols=s["coin_mode"] == "auto", top_coins=int(s["top_coins"]),
+        symbols=_list(s["symbols"]), auto_symbols=s["coin_mode"] == "auto", top_coins=int(s["top_coins"]), min_24h_quote_volume=float(s["min_volume_musd"]) * 1e6,
         refresh_minutes=max(1, int(s["refresh_minutes"])), run_guardian=bool(s["guardian_on"]),
         budget_eur=float(s["budget_eur"]), risk_per_trade_pct=risk, max_position_pct=pos, max_exposure_pct=expo,
         max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["purchase_max_eur"])))),

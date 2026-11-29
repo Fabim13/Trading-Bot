@@ -67,7 +67,7 @@ class Config:
     reward_risk: float = 2.0
     forecast_horizon: int = 24           # Kerzen für die Prognose-Spanne und das Modell
     disabled_factors: list = field(default_factory=list)   # Faktoren abschalten (siehe backtest.py --ablation)
-    min_24h_quote_volume: float = 50_000_000
+    min_24h_quote_volume: float = 10_000_000
     fee_pct: float = 0.1
     blacklist: list = field(default_factory=list)
     # --- Langfrist-Modus: weite Stops, kein enges Ziel, kein Verkauf bei Kurzfrist-Signal ---
@@ -119,7 +119,7 @@ class Config:
             atr_sl_max=float(g("ATR_SL_MAX", "5.0")), reward_risk=float(g("REWARD_RISK", "2.0")),
             forecast_horizon=int(g("FORECAST_HORIZON", "24")),
             disabled_factors=[x.strip() for x in g("DISABLED_FACTORS", "").split(",") if x.strip()],
-            min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "50000000")), blacklist=_list("BLACKLIST"),
+            min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "10000000")), blacklist=_list("BLACKLIST"),
             longterm_mode=g("LONGTERM_MODE", "auto").strip().lower(), longterm_assets=_list("LONGTERM_ASSETS"),
             longterm_stop_pct=float(g("LONGTERM_STOP_PCT", "15")), longterm_trail_pct=float(g("LONGTERM_TRAIL_PCT", "15")),
             longterm_tp_pct=float(g("LONGTERM_TP_PCT", "100")), longterm_risk_pct=float(g("LONGTERM_RISK_PCT", "3")),

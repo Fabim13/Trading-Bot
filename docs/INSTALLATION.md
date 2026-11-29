@@ -44,6 +44,7 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 | **Kaufgebühr (%)** | ja | 2,0 (Apple Pay, bei dir 0,30 € auf 15 €); Karten-Einzahlung 3,6–4,1 | Fließt in alle Gewinnchancen ein. Spot-Handel vom Guthaben im Konto: ca. 0,1 %. Die echte Gebühr zeigt Binance vor der Bestätigung. |
 | Binance **API-Key** + **Secret** | optional, empfohlen | – | Damit liest das Programm deine Coins + Einkaufspreise selbst. Ohne Key trägst du Käufe im Reiter *Positionen* von Hand ein. Anleitung unten. |
 | **Coins** | ja | automatisch, Top 30 | *Automatisch*: liquideste Coins nach 24h-Volumen (Anzahl 5–100). Oder eigene Liste, z. B. `BTCUSDT, ETHUSDT, SOLUSDT`. |
+| **Mindest-Handelsvolumen** | nein | 10 Mio USDT/Tag | Nur Coins mit mindestens diesem Tagesvolumen werden geprüft. In ruhigen Märkten erreichen bei hohen Werten (z. B. 50) nur wenige Coins die Grenze → weniger Auswahl. Niedriger = mehr Coins, aber etwas weniger liquide. |
 | Nie vorschlagen | nein | – | Coins, die nie vorgeschlagen werden, z. B. `DOGEUSDT`. |
 | Nie anfassen (Langzeit) | nein | – | z. B. `BTC, ETH`: für diese Coins gibt es weder Verkaufstipps noch automatische Verkäufe. |
 | **Wächter** an / Testlauf / Verkauf bei Signal | nein | an, **Testlauf**, an | Testlauf = es werden **keine Orders** gesendet. Scharf schalten erst nach einer Testphase. |
@@ -149,6 +150,7 @@ Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erh
 | „WÄCHTER DEAKTIVIERT: API-Key erlaubt Auszahlungen“ | Neuen Key **ohne** Auszahlungsrecht anlegen. |
 | Ein Coin fehlt unter „Positionen“ | *Positionen → Konto-Diagnose* zeigt jeden gefundenen Bestand mit Status (Spot, Earn, Funding-Wallet; „Staub“ unter 5 USDT, „Stablecoin“, „ignoriert“). Ein roter Hinweis „Konto konnte nicht gelesen werden“ bedeutet: API-Key, IP-Beschränkung oder Berechtigung „Lesen“ prüfen. Coins im Earn- oder Funding-Wallet werden angezeigt, der Wächter kann sie aber nur absichern/verkaufen, wenn sie im **Spot-Wallet** liegen. |
 | Einstiegspreis stimmt nicht | Käufe per Convert/Apple Pay fehlen in Binances Trade-Historie – das Programm nimmt dann den aktuellen Kurs an. *Positionen → Einstiegspreis korrigieren*: Coin auswählen, Binance-„Cost Price“ eintragen. |
+| Nur wenige Coins geprüft | Auf der Übersicht steht ein Hinweis, warum (z. B. „nur 5 Coins erreichen das Mindest-Handelsvolumen“). *Einstellungen → Coins → Mindest-Handelsvolumen* senken oder „Automatisch“ statt „Eigene Liste“ wählen. Lässt sich Binances Coin-Liste nicht laden, nutzt das Programm eine feste Liste von 25 großen Coins und warnt dich. |
 | Keine Kaufvorschläge | Normal: nur starke Signale werden vorgeschlagen. Unter *Märkte* siehst du, warum ein Coin keins hat. |
 | Programm startet nicht / „läuft bereits“ | Es läuft schon (Taskleiste prüfen) oder wurde vom Virenscanner blockiert → Ausnahme setzen. |
 | Alles zurücksetzen | Programm schließen, Ordner `%APPDATA%\KryptoAssistent` löschen. |

@@ -797,3 +797,42 @@ def test_one_coin_per_purchase_with_15_to_50_eur(tmp_path):
     d = settings.to_config(dict(settings.DEFAULTS))
     assert d.max_coins_per_purchase == 1 and d.purchase_min_eur == 15 and d.purchase_max_eur == 50
     assert settings.to_config(dict(settings.DEFAULTS, coins_per_purchase=3)).max_coins_per_purchase == 3
+
+
+# ---------- Warum nur wenige Coins / keine Vorschläge? ----------
+def test_universe_volume_filter_fallback_and_reasons(tmp_path):
+    from trading_bot.advisor import Advisor
+    from trading_bot.universe import FALLBACK_MAJORS, explain_no_buys
+    from trading_bot.advisor import Overview
+    tickers = [{"symbol": f"C{i}USDT", "price": 100.0, "change_pct": 0, "quote_volume": 6e7 if i < 6 else 2e7} for i in range(40)]
+
+    class Bulk(EurClient):
+        def all_tickers_24h(self): return tickers
+    # 1) hohes Mindestvolumen (50 Mio) -> nur 6 Coins; niedrigeres (10 Mio) -> alle 30 (Top-N)
+    hi = Advisor(Config(auto_symbols=True, symbols=[], top_coins=30, min_24h_quote_volume=5e7, holdings_file=str(tmp_path / "a.json")), Bulk({}))
+    lo = Advisor(Config(auto_symbols=True, symbols=[], top_coins=30, min_24h_quote_volume=1e7, holdings_file=str(tmp_path / "b.json")), Bulk({}))
+    assert len(hi.symbols_and_tickers()[0]) == 6 and hi.universe_info["above_volume"] == 6
+    assert len(lo.symbols_and_tickers()[0]) == 30 and lo.universe_info["wanted"] == 30
+
+    # 2) Gesamtliste nicht ladbar -> große Rückfallliste (nicht nur 5 Coins) + sichtbarer Hinweis
+    class Broken(EurClient):
+        def all_tickers_24h(self): raise RuntimeError("timeout")
+    bad = Advisor(Config(auto_symbols=True, symbols=["BTCUSDT", "ETHUSDT"], holdings_file=str(tmp_path / "c.json")), Broken({}))
+    syms, _ = bad.symbols_and_tickers()
+    assert len(syms) >= len(FALLBACK_MAJORS) and syms[:2] == ["BTCUSDT", "ETHUSDT"] and bad.universe_info["fallback"] == "timeout"
+    assert any("nicht ladbar" in n for n in bad.notes)
+
+    # 3) Gründe ohne Kaufvorschlag
+    ov = [Overview("A", 1, "HOLD", 0, "Kurs unter EMA200 (kein Kauf im Abwärtstrend)")] * 3 + [Overview("B", 1, "SELL", -2, "RSI 72 überkauft"),
+                                                                                              Overview("C", 1, "HOLD", 0, "RSI 75 überkauft")]
+    top = explain_no_buys(ov)
+    assert top[0] == ("Kurs unter EMA200 (kein Kauf im Abwärtstrend)", 3) and top[1][1] == 2 and "RSI … überkauft" in top[1][0]
+
+
+def test_min_volume_setting_and_default(tmp_path, monkeypatch):
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    s = settings.load()
+    assert s["min_volume_musd"] == 10.0 and settings.to_config(s).min_24h_quote_volume == 10e6        # Standard gesenkt (vorher 50 Mio)
+    assert settings.to_config(dict(s, min_volume_musd=2)).min_24h_quote_volume == 2e6
+    assert settings.validate(dict(s, min_volume_musd=-1)) and settings.validate(dict(s, min_volume_musd=99999))

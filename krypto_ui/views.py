@@ -46,6 +46,14 @@ class OverviewView(tk.Frame):
         if snap.error:
             tk.Label(root, text="Daten gerade nicht abrufbar: " + snap.error + "  – nächster Versuch automatisch.",
                      font=font(10), fg=C["neg"], bg=C["negbg"], anchor="w", padx=12, pady=8, wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        u = snap.universe or {}
+        if u.get("mode") == "auto" and u.get("wanted") and snap.scanned < u["wanted"] * 0.7 and not u.get("fallback"):
+            tk.Label(root, text=f"ℹ  Nur {snap.scanned} Coins geprüft (eingestellt: Top {u['wanted']}): Es erreichen aktuell nur {u.get('above_volume', snap.scanned)} Coins das Mindest-Handelsvolumen von "
+                                f"{u['min_volume'] / 1e6:.0f} Mio USDT/Tag. Mehr Coins: Einstellungen → Coins → Mindest-Handelsvolumen senken.",
+                     font=font(9), fg=C["acc"], bg=C["accbg"], anchor="w", padx=12, pady=6, wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        elif u.get("mode") == "list":
+            tk.Label(root, text=f"ℹ  Es wird deine eigene Coin-Liste geprüft ({snap.scanned} Coins). Für mehr Auswahl: Einstellungen → Coins → „Automatisch“.",
+                     font=font(9), fg=C["acc"], bg=C["accbg"], anchor="w", padx=12, pady=6, wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
         eur = lambda usdt: f"≈ {usdt / snap.eur_rate:,.2f} €" if snap.eur_rate else ""
         value = sum(a.qty * a.price for a in snap.advices)
         cost = sum(a.qty * a.entry for a in snap.advices)
@@ -91,7 +99,12 @@ class OverviewView(tk.Frame):
             c = Card(root)
             c.pack(fill="x", padx=14, pady=6)
             tk.Label(c, text="Aktuell kein Kaufvorschlag", font=font(12, "bold"), bg=C["card"], fg=C["text"]).pack(pady=(18, 2))
-            tk.Label(c, text="Abwarten ist eine Entscheidung – es werden nur starke Signale vorgeschlagen.", font=font(10), fg=C["mute"], bg=C["card"]).pack(pady=(0, 18))
+            tk.Label(c, text="Abwarten ist eine Entscheidung – es werden nur starke Signale vorgeschlagen.", font=font(10), fg=C["mute"], bg=C["card"]).pack(pady=(0, 6 if snap.no_buy_reasons else 18))
+            if snap.no_buy_reasons:
+                tk.Label(c, text=f"Häufigste Gründe bei {snap.scanned} geprüften Coins:", font=font(9, "bold"), fg=C["mute"], bg=C["card"]).pack()
+                for note, n in snap.no_buy_reasons:
+                    tk.Label(c, text=f"{n}× {note}", font=font(9), fg=C["mute"], bg=C["card"]).pack()
+                tk.Label(c, text="Alle Coins mit Begründung: Reiter „Märkte“.", font=font(9), fg=C["mute"], bg=C["card"]).pack(pady=(4, 14))
 
         section(root, "Deine Positionen", len(snap.advices))
         if snap.advices:

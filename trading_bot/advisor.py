@@ -8,7 +8,7 @@ from .client import BinanceClient, BinanceError
 from .config import Config
 from .holdcheck import HoldVerdict, hold_check
 from .market_data import ContextProvider
-from .universe import build_universe
+from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .strategy import analyze
@@ -88,6 +88,8 @@ class Advisor:
         self.ctx = ContextProvider(self.client, cfg.interval) if cfg.use_extras else None
         self.models = ModelCache()
         self.scanned = 0
+        self.universe_info: dict = {}
+        self.no_buy_reasons: list = []
         self.breadth: float | None = None
         self.account_rows: list = []          # Konto-Diagnose: jeder Bestand mit Status
         self.cash_usdt: float | None = None   # kaufbares Guthaben im Konto (USDT + EUR), nur mit API-Key bekannt
@@ -222,16 +224,28 @@ class Advisor:
     # ---- Coin-Auswahl ----
     def symbols_and_tickers(self):
         c = self.cfg
-        bulk, tick, all_t = getattr(self.client, "all_tickers_24h", None), {}, None
+        bulk, tick, all_t, err = getattr(self.client, "all_tickers_24h", None), {}, None, ""
         if bulk:
-            try:
-                all_t = bulk()
-                tick = {t["symbol"]: t for t in all_t}
-            except Exception as e:
-                self.notes.append(f"Coin-Liste nicht ladbar ({str(e)[:60]}) – nutze feste Liste")
+            for attempt in range(2):                                  # ein zweiter Versuch, bevor wir auf die kleine Liste zurückfallen
+                try:
+                    all_t = bulk()
+                    tick = {t["symbol"]: t for t in all_t}
+                    break
+                except Exception as e:
+                    err = str(e)[:80]
+        info = {"mode": "auto" if c.auto_symbols else "list", "wanted": c.top_coins if c.auto_symbols else len(c.symbols),
+                "min_volume": c.min_24h_quote_volume, "fallback": ""}
         if c.auto_symbols and all_t:
-            return build_universe(all_t, c.top_coins, c.min_24h_quote_volume, c.blacklist, always=c.symbols), tick
-        return list(c.symbols), tick
+            syms = build_universe(all_t, c.top_coins, c.min_24h_quote_volume, c.blacklist, always=c.symbols)
+            info["above_volume"] = len([1 for x in all_t if x["symbol"].endswith("USDT") and x["quote_volume"] >= c.min_24h_quote_volume])
+        elif c.auto_symbols:                                          # Gesamtliste nicht ladbar -> größere Rückfallliste statt nur 5 Coins
+            self.notes.append(f"Coin-Liste von Binance nicht ladbar ({err or 'unbekannter Fehler'}) – es wird eine feste Liste großer Coins geprüft.")
+            info["fallback"] = err or "unbekannt"
+            syms = [x for x in dict.fromkeys(list(c.symbols) + FALLBACK_MAJORS) if x not in c.blacklist]
+        else:
+            syms = list(c.symbols)
+        self.universe_info = info
+        return syms, tick
 
     def _quick(self, sym: str, tick: dict):
         """Stufe 1 (schnell): nur Kerzen + Kern-Indikatoren."""
@@ -391,6 +405,7 @@ class Advisor:
                 suggestions = []
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
+        self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []
         return suggestions, advices, overview
 
 

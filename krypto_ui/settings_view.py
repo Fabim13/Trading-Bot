@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct"):
+                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
         self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
@@ -100,6 +100,7 @@ class SettingsView(tk.Frame):
         ttk.Radiobutton(r1, text="Eigene Liste", variable=self.v["coin_mode"], value="list").pack(anchor="w")
         self._row(b, "Auswahl", r1)
         self._row(b, "Anzahl (automatisch)", ttk.Spinbox(b, from_=5, to=100, increment=5, textvariable=self.v["top_coins"], width=8), "z. B. 30 = Top 30 nach 24h-Handelsvolumen")
+        self._row(b, "Mindest-Handelsvolumen", ttk.Entry(b, textvariable=self.v["min_volume_musd"], width=8), "in Mio USDT pro Tag. Standard 10. Höher = nur sehr liquide Coins (in ruhigen Märkten oft nur wenige), niedriger = mehr Coins.")
         self._row(b, "Eigene Liste", ttk.Entry(b, textvariable=self.v["symbols"], width=58), "Kommagetrennt, z. B. BTCUSDT, ETHUSDT, SOLUSDT")
         self._row(b, "Nie vorschlagen", ttk.Entry(b, textvariable=self.v["blacklist"], width=58), "z. B. DOGEUSDT")
         self._row(b, "Nie anfassen (Langzeit)", ttk.Entry(b, textvariable=self.v["ignore_assets"], width=58), "z. B. BTC, ETH – dafür gibt es weder Verkaufstipps noch automatischen Verkauf")
@@ -144,7 +145,7 @@ class SettingsView(tk.Frame):
         for k, var in self.v.items():
             s[k] = var.get() if isinstance(var, tk.BooleanVar) else var.get().strip()
         try:
-            for k in ("budget_eur", "purchase_min_eur", "purchase_max_eur", "buy_fee_pct", "longterm_stop_pct", "longterm_risk_pct", "coins_per_purchase"):
+            for k in ("budget_eur", "purchase_min_eur", "purchase_max_eur", "buy_fee_pct", "longterm_stop_pct", "longterm_risk_pct", "coins_per_purchase", "min_volume_musd"):
                 s[k] = float(str(s[k]).replace(",", "."))
             s["top_coins"], s["refresh_minutes"] = int(float(s["top_coins"])), int(float(s["refresh_minutes"]))
         except ValueError:

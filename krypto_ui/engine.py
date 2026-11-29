@@ -22,6 +22,8 @@ class Snapshot:
     error: str = ""
     guardian: str = ""          # Statuszeile des Wächters
     cash_usdt: float | None = None   # kaufbares Guthaben im Konto
+    universe: dict = field(default_factory=dict)       # wie viele Coins warum geprüft wurden
+    no_buy_reasons: list = field(default_factory=list) # häufigste Gründe, warum kein Kaufvorschlag entstand
     account_rows: list = field(default_factory=list)   # Konto-Diagnose (jeder Bestand + Status)
 
 
@@ -117,6 +119,8 @@ class Engine:
                 snap.notes, snap.source, snap.eur_rate = list(self.adv.notes), self.adv.source, self.adv.eur_rate
                 snap.market, snap.scanned = dict(self.adv.market), self.adv.scanned
                 snap.cash_usdt = getattr(self.adv, "cash_usdt", None)
+                snap.universe = dict(getattr(self.adv, "universe_info", {}) or {})
+                snap.no_buy_reasons = list(getattr(self.adv, "no_buy_reasons", []) or [])
                 snap.account_rows = list(getattr(self.adv, "account_rows", []))
             except Exception as e:
                 log.warning("Aktualisierung fehlgeschlagen: %s", str(e)[:200])

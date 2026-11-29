@@ -194,3 +194,34 @@ def test_positions_full_note_is_readable_below_table(tmp_path, monkeypatch):
         assert "automatisch von Binance gelesen (" not in w.positions.info.cget("text")   # kein doppelter Text mehr
     finally:
         w.destroy()
+
+
+def test_overview_explains_few_coins_and_missing_suggestions(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    from krypto_ui.main import MainWindow
+    w = MainWindow(start_engine=False)
+    try:
+        def texts():
+            out = []
+            def walk(x):
+                for c in x.winfo_children():
+                    try:
+                        out.append(c.cget("text"))
+                    except Exception:
+                        pass
+                    walk(c)
+            walk(w.overview.sf.inner)
+            return " | ".join(t for t in out if isinstance(t, str))
+        snap = demo_snapshot()
+        snap.suggestions, snap.scanned = [], 5
+        snap.universe = {"mode": "auto", "wanted": 30, "min_volume": 5e7, "above_volume": 5, "fallback": ""}
+        snap.no_buy_reasons = [("Bitcoin im Abwärtstrend – keine Käufe von Altcoins", 4), ("Kurs unter EMA200", 1)]
+        w.apply_snapshot(snap)
+        w.update()
+        t = texts()
+        assert "Nur 5 Coins geprüft" in t and "50 Mio USDT" in t and "Mindest-Handelsvolumen senken" in t
+        assert "Häufigste Gründe" in t and "4× Bitcoin im Abwärtstrend" in t
+    finally:
+        w.destroy()
