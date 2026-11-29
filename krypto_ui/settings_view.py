@@ -78,8 +78,8 @@ class SettingsView(tk.Frame):
         self._row(b, "Wie kaufst du?", rt)
         rt.bind("<<ComboboxSelected>>", lambda e: self.v["buy_fee_pct"].set(str(st.BUY_ROUTES[self.v["buy_route"].get()])) if st.BUY_ROUTES.get(self.v["buy_route"].get()) is not None else None)
         self._row(b, "Kaufgebühr (%)", ttk.Entry(b, textvariable=self.v["buy_fee_pct"], width=8),
-                  "Karte/Apple Pay: bei dir 3,6–4,1 % (Anzeige vor Bestätigung prüfen). „Spot“ = Kauf vom Guthaben, das schon im Konto liegt (ca. 0,1 %): Der Assistent prüft dein Guthaben und zeigt, wie viel noch fehlt.")
-        tk.Label(b, text="Hinweis: Bei Karten-Einzahlung (3,6–4,1 %) frisst die Gebühr den Vorteil kurzfristiger Signale auf – der Assistent schlägt dann nur langfristig sinnvolle Käufe vor (siehe Halte-Check). Gibt es bei Binance einen günstigeren Einzahlungsweg für dich, wähle „Spot (Guthaben im Konto)“.",
+                  "Apple Pay: bei dir ca. 2 % (0,30 € auf 15 €), Karten-Einzahlung 3,6–4,1 % – Anzeige vor Bestätigung prüfen. „Spot“ = Kauf vom Guthaben, das schon im Konto liegt (ca. 0,1 %): Der Assistent prüft dein Guthaben und zeigt, wie viel noch fehlt.")
+        tk.Label(b, text="Hinweis: Je höher die Gebühr, desto weniger lohnen kurze Trades – ab etwa 80 % des Kursziels (bei Karten-Einzahlung 3,6–4,1 % der Fall) schlägt der Assistent nur noch langfristig sinnvolle Käufe vor (siehe Halte-Check). Gibt es bei Binance einen günstigeren Einzahlungsweg für dich, wähle „Spot (Guthaben im Konto)“.",
                  font=font(9), fg=C["warn"], bg=C["card"], wraplength=820, justify="left").grid(row=b._r, column=0, columnspan=3, sticky="w", pady=(6, 0))
         b._r += 1
 

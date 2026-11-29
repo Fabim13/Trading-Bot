@@ -538,14 +538,14 @@ def test_settings_new_fields(tmp_path, monkeypatch):
     from trading_bot import settings
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     s = settings.load()
-    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 3.9)
+    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 2.0)
     cfg = settings.to_config(s)
-    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 3.9 and cfg.max_open_positions >= 2
+    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
     assert cfg.max_position_pct >= 50 and cfg.max_exposure_pct >= cfg.max_position_pct       # 50-EUR-Kauf wird nicht von der 30-%-Regel gekappt
     assert cfg.buy_from_balance is False and settings.to_config(dict(s, buy_route="spot (guthaben im konto)")).buy_from_balance is True
     assert settings.validate(dict(s, min_position_eur=3)) and settings.validate(dict(s, max_position_eur=10))
     assert settings.validate(dict(s, buy_fee_pct=25)) and settings.validate(s) == []
-    assert settings.BUY_ROUTES["apple pay / karte"] == 3.9 and settings.BUY_ROUTES["eigene angabe"] is None
+    assert settings.BUY_ROUTES["apple pay / karte"] == 2.0 and settings.BUY_ROUTES["karten-einzahlung (3,6–4,1 %)"] == 3.9 and settings.BUY_ROUTES["eigene angabe"] is None
 
 
 # ---------- Kaufbetrag 15–50 € und Konto aufladen ----------
