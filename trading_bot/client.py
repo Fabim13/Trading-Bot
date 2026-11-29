@@ -132,11 +132,6 @@ class BinanceClient:
                 return float(b["free"])
         return 0.0
 
-    def market_buy_quote(self, symbol: str, quote_qty: float) -> dict:
-        return self._request("POST", self.trade_url, "/api/v3/order", {
-            "symbol": symbol, "side": "BUY", "type": "MARKET",
-            "quoteOrderQty": f"{quote_qty:.2f}"}, signed=True)
-
     def market_sell(self, symbol: str, qty: float) -> dict:
         return self._request("POST", self.trade_url, "/api/v3/order", {
             "symbol": symbol, "side": "SELL", "type": "MARKET",

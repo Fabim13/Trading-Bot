@@ -1,26 +1,40 @@
+"""Wächter starten (verkauft/sichert nur, kauft nie).
+  python main.py          Dauerlauf (alle LOOP_SECONDS)
+  python main.py --once   einmal prüfen und beenden (z. B. per Aufgabenplanung)
+"""
 import argparse
 import logging
+import time
 
-from trading_bot.bot import TradingBot
 from trading_bot.config import Config
+from trading_bot.guardian import Guardian
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--once", action="store_true",
-                    help="Nur einen Durchlauf (Abgleich + je Coin ein Schritt) und beenden – z. B. für Aufgabenplanung")
-    ap.add_argument("--reset-lock", action="store_true", help="Notstopp nach Gesamtverlust manuell aufheben")
+    ap.add_argument("--once", action="store_true")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = Config.from_env()
-    if not cfg.dry_run and not cfg.use_testnet:
-        if input("ACHTUNG: LIVE-Handel mit echtem Geld. 'JA' eingeben zum Fortfahren: ") != "JA":
-            raise SystemExit("Abgebrochen.")
-    if args.reset_lock:
-        bot = TradingBot(cfg)
-        bot.locked, bot.peak_equity, bot.pause_until = False, 0.0, 0.0
-        bot._save()
-        raise SystemExit("Notstopp aufgehoben.")
+    if not cfg.api_key:
+        raise SystemExit("BINANCE_API_KEY fehlt (Key mit Lesen + Spot-Handel, OHNE Auszahlung).")
+    g = Guardian(cfg)
+    if cfg.require_no_withdrawal_key and not cfg.use_testnet:
+        w = g.client.withdrawals_enabled()
+        if w is None or w:
+            raise SystemExit("API-Key unsicher: Auszahlungsrecht aktiv oder nicht prüfbar. "
+                             "Erstelle einen Key NUR mit 'Lesen' + 'Spot-Handel' und IP-Whitelist.")
+    if cfg.dry_run:
+        print("DRY_RUN=true: Es werden KEINE Orders gesendet (nur Anzeige). Zum Scharfschalten DRY_RUN=false setzen.")
+    elif not cfg.use_testnet and input("Wächter darf auf deinem ECHTEN Konto verkaufen/absichern. 'JA' zum Fortfahren: ") != "JA":
+        raise SystemExit("Abgebrochen.")
+    drift = g.client.clock_drift_ms()
+    if drift > 1000:
+        logging.warning("Systemuhr weicht %d ms ab – bitte Zeit synchronisieren!", drift)
     try:
-        TradingBot(cfg).run(once=args.once)
+        while True:
+            g.run_once()
+            if args.once:
+                break
+            time.sleep(cfg.loop_seconds)
     except KeyboardInterrupt:
-        print("Bot beendet.")
+        print("Beendet. Bereits gesetzte OCO-Aufträge bleiben bei Binance aktiv.")

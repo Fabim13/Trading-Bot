@@ -39,7 +39,7 @@ if __name__ == "__main__":
         adv = Advisor(cfg, client)
         if cfg.api_key and client.withdrawals_enabled():
             print("WARNUNG: Dein API-Key erlaubt Auszahlungen! Erstelle einen Key NUR mit 'Lesen'.\n")
-        report = format_report(*adv.scan(), cfg, adv.source, adv.notes)
+        report = format_report(*adv.scan(), cfg, adv.source, adv.notes, adv.eur_rate)
         print(report)
         os.makedirs("data", exist_ok=True)
         with open("data/last_advice.txt", "w", encoding="utf-8") as f:

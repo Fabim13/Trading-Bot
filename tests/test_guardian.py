@@ -1,0 +1,122 @@
+import numpy as np
+import pandas as pd
+
+from trading_bot.config import Config
+from trading_bot.guardian import Guardian, compute_levels
+from trading_bot.risk import Position
+
+
+class GClient:
+    """Fake-Binance. Hat ABSICHTLICH keine Kauf-Methode: ein Kaufversuch würde sofort scheitern."""
+    api_key = "k"
+
+    def __init__(self, series, balances, trades=None, oco=None):
+        self.series, self._b, self._t, self.oco = series, balances, trades or {}, oco
+        self.placed, self.cancelled, self.sold = [], [], []
+
+    def balances(self): return self._b
+    def all_prices(self): return {s: float(v[-1]) for s, v in self.series.items()}
+    def my_trades(self, sym, limit=1000): return self._t.get(sym, [])
+    def ticker_24h(self, s): return {"price": float(self.series[s][-1]), "change_pct": 0, "quote_volume": 1e9}
+    def round_qty(self, s, q): return int(q * 1e5) / 1e5
+    def min_notional(self, s): return 5.0
+
+    def klines(self, s, i, n):
+        c = np.array(self.series[s], dtype=float)
+        return pd.DataFrame({"open_time": np.arange(len(c)) * 3_600_000 + 1_000, "open": c,
+                             "high": c * 1.001, "low": c * 0.999, "close": c})
+
+    def place_oco_sell(self, s, qty, tp, stop):
+        self.placed.append((s, qty, tp, stop)); return {"orderListId": 42}
+
+    def cancel_oco(self, s, lid): self.cancelled.append(lid)
+    def oco_result(self, s, lid): return self.oco
+
+    def market_sell(self, s, qty):
+        self.sold.append((s, qty)); p = self.series[s][-1]
+        return {"executedQty": str(qty), "cummulativeQuoteQty": str(qty * p)}
+
+
+def _cfg(tmp_path, **kw):
+    kw.setdefault("dry_run", False)
+    return Config(state_file=str(tmp_path / "g.json"), journal_file=str(tmp_path / "t.csv"),
+                  stop_file=str(tmp_path / "STOP"), holdings_file=str(tmp_path / "h.json"), **kw)
+
+
+UP = list((100 + np.arange(250) * 0.2 + 2 * np.sin(np.arange(250) / 3))[:244])
+DOWN = list(np.linspace(200, 120, 250))
+BUYTRADE = lambda p: {"AAAUSDT": [{"time": 10, "isBuyer": True, "qty": "1", "price": str(p), "commissionAsset": "BNB"}]}
+
+
+def test_guardian_protects_new_holding_with_oco(tmp_path):
+    price = UP[-1]
+    cl = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(price))
+    g = Guardian(_cfg(tmp_path), cl)
+    g.run_once()
+    assert cl.placed and cl.placed[0][0] == "AAAUSDT" and cl.sold == []
+    s, qty, tp, stop = cl.placed[0]
+    assert stop < price < tp and g.state["AAAUSDT"]["oco_id"] == 42
+
+
+def test_guardian_dry_run_places_nothing(tmp_path):
+    cl = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(UP[-1]))
+    Guardian(_cfg(tmp_path, dry_run=True), cl).run_once()
+    assert cl.placed == [] and cl.sold == [] and cl.cancelled == []
+
+
+def test_guardian_sells_on_sell_signal_and_cancels_oco(tmp_path):
+    cl = GClient({"AAAUSDT": DOWN}, {"AAA": 1.0}, BUYTRADE(150))
+    g = Guardian(_cfg(tmp_path), cl)
+    g.state["AAAUSDT"] = {"oco_id": 7, "oco_stop": 100.0, "oco_tp": 300.0, "high": 150, "last_check": 10}
+    g.run_once()
+    assert cl.cancelled == [7] and cl.sold == [("AAAUSDT", 1.0)] and "AAAUSDT" not in g.state
+    assert "Verkaufssignal" in open(tmp_path / "t.csv").read()
+
+
+def test_auto_sell_can_be_disabled(tmp_path):
+    cl = GClient({"AAAUSDT": DOWN}, {"AAA": 1.0}, BUYTRADE(150))
+    Guardian(_cfg(tmp_path, auto_sell_on_signal=False), cl).run_once()
+    assert cl.sold == [] and cl.placed             # nur absichern, nicht verkaufen
+
+
+def test_guardian_records_exchange_fill_and_forgets_manual_sale(tmp_path):
+    cl = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(UP[-1]),
+                 oco={"filled": True, "qty": 1.0, "price": 999.0, "kind": "Take-Profit"})
+    g = Guardian(_cfg(tmp_path), cl)
+    g.state["AAAUSDT"] = {"oco_id": 7, "oco_stop": 1.0, "oco_tp": 2.0, "high": 1, "last_check": 10}
+    g.state["GONEUSDT"] = {"oco_id": 8, "oco_stop": 1.0, "oco_tp": 2.0, "high": 1, "last_check": 10}
+    g.run_once()
+    assert "AAAUSDT" not in g.state and "GONEUSDT" not in g.state
+    assert "Take-Profit (Börse)" in open(tmp_path / "t.csv").read()
+    assert 8 in cl.cancelled                        # Rest-Auftrag nach manuellem Verkauf entfernt
+
+
+def test_trailing_stop_is_raised(tmp_path):
+    cl = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(UP[-1] * 0.9))
+    g = Guardian(_cfg(tmp_path), cl)
+    g.state["AAAUSDT"] = {"oco_id": 7, "oco_stop": 1.0, "oco_tp": 500.0, "high": UP[-1], "last_check": 10}
+    cl.oco = None
+    g.run_once()
+    assert cl.cancelled == [7] and cl.placed[-1][3] > 1.0
+
+
+def test_emergency_stop_for_old_losing_position(tmp_path):
+    cfg = Config()
+    pos = Position("X", 1, entry=200, high=200)          # gekauft bei 200, jetzt 120 -> Stop (197) läge über dem Kurs
+    lv = compute_levels(pos, 120, cfg)
+    assert lv.emergency and abs(lv.stop - 120 * (1 - cfg.stop_loss_pct / 100)) < 1e-9 and lv.tp > 120
+
+
+def test_ignored_and_stop_file_respected(tmp_path):
+    cl = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(UP[-1]))
+    Guardian(_cfg(tmp_path, ignore_assets=["AAA"]), cl).run_once()
+    assert cl.placed == []
+    open(tmp_path / "STOP", "w").close()
+    Guardian(_cfg(tmp_path), cl).run_once()
+    assert cl.placed == []
+
+
+def test_guardian_has_no_buy_capability():
+    import trading_bot.client as c, trading_bot.guardian as g
+    src = open(c.__file__).read() + open(g.__file__).read()
+    assert "market_buy" not in src and '"side": "BUY"' not in src and "side='BUY'" not in src

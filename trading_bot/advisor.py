@@ -50,14 +50,14 @@ class Advisor:
         self.cfg = cfg
         self.client = client or BinanceClient()
         self.notes: list = []
-        self.usdt_free: float | None = None   # nur bekannt, wenn Bestände von Binance gelesen werden
+        self.eur_rate: float | None = None    # USDT pro EUR (für die Anzeige in Euro)
         self.source = "manuell (data/holdings.json)"
 
     def load_holdings(self) -> dict:
         c = self.cfg
         if c.use_exchange_holdings and getattr(self.client, "api_key", ""):
             try:
-                held, self.usdt_free, self.notes = hold.from_exchange(
+                held, _usdt, self.notes = hold.from_exchange(
                     self.client, set(c.ignore_assets), c.min_holding_usdt)
                 self.source = "automatisch von Binance gelesen"
                 return held
@@ -101,10 +101,13 @@ class Advisor:
                 advices.append(a); invested += a.qty * a.price
             except BinanceError:
                 continue
-        capital = c.max_capital_usdt
+        try:
+            self.eur_rate = float(self.client.price("EURUSDT"))
+        except Exception:
+            self.eur_rate = None
+        # Du zahlst per Apple Pay direkt beim Kauf -> kein Guthaben nötig; das Budget kommt aus der Config
+        capital = c.budget_eur * self.eur_rate if (c.budget_eur and self.eur_rate) else c.max_capital_usdt
         free = max(0.0, capital - invested)
-        if self.usdt_free is not None:
-            free = min(free, self.usdt_free)      # nie mehr vorschlagen, als wirklich an USDT da ist
 
         suggestions, overview = [], []
         for sym in c.symbols:
@@ -141,8 +144,13 @@ class Advisor:
         return suggestions, advices, overview
 
 
-def format_report(suggestions, advices, overview, cfg: Config, source: str = "manuell", notes: list | None = None) -> str:
-    L = [f"=== Krypto-Berater ({cfg.interval}-Kerzen, Budget {cfg.max_capital_usdt:.0f} USDT) ===",
+def format_report(suggestions, advices, overview, cfg: Config, source: str = "manuell", notes: list | None = None,
+                  eur_rate: float | None = None) -> str:
+    def eur(usdt):
+        return f" (≈ {usdt / eur_rate:.2f} EUR)" if eur_rate else ""
+
+    budget = f"{cfg.budget_eur:.0f} EUR" if cfg.budget_eur else f"{cfg.max_capital_usdt:.0f} USDT"
+    L = [f"=== Krypto-Berater ({cfg.interval}-Kerzen, Budget {budget}) ===",
          f"Bestände: {source}", ""]
     for n in notes or []:
         L.append(f"  ! {n}")
@@ -157,10 +165,10 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
         L.append("KAUFVORSCHLÄGE")
         for s in suggestions:
             L += [f"  >> {s.symbol}  (Score {s.score})",
-                  f"     Kaufen:      ca. {s.size_usdt:.2f} USDT = {s.qty:g} {s.symbol[:-4]}, Limit-Order max. {s.entry_max:.4f} (aktuell {s.price:.4f})",
-                  f"     Stop-Loss:   {s.stop:.4f}  → max. Verlust ca. {s.risk_usdt:.2f} USDT",
+                  f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})",
+                  f"     Stop-Loss:   {s.stop:.4f}  → max. Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
                   f"     Take-Profit: {s.tp:.4f}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
-                  f"     Tipp: Beides als OCO-Order in der Binance-App setzen – schützt auch bei ausgeschaltetem PC.",
+                  f"     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
                   f"     Gründe: " + "; ".join(s.reasons)]
     else:
         L.append("KEINE KAUFVORSCHLÄGE – abwarten ist auch eine Entscheidung.")
