@@ -49,6 +49,12 @@ HELP = [
     ("li", "Einstellung „Langfrist-Modus“: automatisch (bei hoher Gebühr) · immer · nie. Zusätzlich kannst du Coins fest als Langfrist-Coins eintragen."),
     ("li", "Risiko: Der weite Stop kann pro Coin bis zu ca. 3 % deines Budgets kosten (einstellbar). Betrag = Budget × Risiko ÷ Stop, z. B. 100 € × 3 % ÷ 15 % = 20 €. Deshalb sind die Beträge je Coin kleiner als bei kurzen Trades."),
     ("li", "Du kannst Coins auch unter „Nie anfassen (Langzeit)“ eintragen – dann fasst der Wächter sie gar nicht an."),
+    ("h2", "Einen Coin verkaufen"),
+    ("p", "Im Programm gibt es keinen Verkaufen-Knopf. Verkauft wird entweder automatisch durch den Wächter (wenn er scharf geschaltet ist) oder von dir in der Binance-App."),
+    ("li", "Von Hand: In Binance unter „Offene Aufträge“ prüfen, ob ein Stop-/Ziel-Auftrag des Wächters läuft – er bindet die Coins und muss zuerst abgebrochen werden. Dann Trade → Spot → Paar (z. B. XRP/USDT) → Verkaufen → Market → 100 % → verkaufen (oder Convert). Danach im Programm „Jetzt aktualisieren“."),
+    ("warn", "Hast du den Stop-Auftrag abgebrochen, aber nicht verkauft, setzt der Wächter ihn beim nächsten Lauf (alle 5 Minuten) wieder. Gleich verkaufen oder den Wächter vorher in den Einstellungen ausschalten."),
+    ("li", "Automatisch: Scharf geschalteter Wächter legt Stop-Loss/Take-Profit bei Binance ab – wird einer erreicht, verkauft Binance selbst. Bei kurzfristigen Positionen verkauft er zusätzlich bei einem Verkaufssignal; bei Langfrist-Positionen nur über den weiten Stop. Alle Wächter-Verkäufe stehen im Protokoll."),
+    ("li", "Das Geld bleibt nach dem Verkauf als USDT/EUR bei Binance (nutzbar für Käufe ohne Kartengebühr) oder kann ausgezahlt werden – welche Wege angeboten werden, siehst du bei Binance. Verkäufe können steuerlich relevant sein (keine Steuerberatung)."),
     ("h2", "Der Wächter"),
     ("p", "Testlauf (Standard): zeigt im Protokoll, was er tun würde – es werden keine Orders gesendet. Scharf geschaltet: sichert deine Coins mit einem OCO-Auftrag (Stop-Loss + Take-Profit) bei Binance, zieht den Stop nach und verkauft bei Verkaufssignal. "
           "Er kauft nie. Coins aus „Ignorieren“ (Langzeit-Bestände) fasst er nie an."),
