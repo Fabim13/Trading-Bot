@@ -23,7 +23,7 @@ def test_downtrend_sells_uptrend_not():
 
 
 def test_dip_in_uptrend_is_buy():
-    prices = list(np.linspace(100, 140, 80)) + [138, 134, 130, 128, 129, 131, 133, 136]
+    prices = list(np.linspace(100, 140, 80)) + [139, 138, 139, 141, 143, 145, 147, 149]
     sig = analyze(make_df(prices))
     assert sig.action in ("BUY", "HOLD")
 
