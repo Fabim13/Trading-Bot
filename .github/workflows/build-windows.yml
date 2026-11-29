@@ -1,6 +1,11 @@
 name: Windows-Programm bauen
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release-Tag (z. B. v1.0.0) – leer lassen, um nur zu bauen"
+        required: false
+        default: ""
   push:
     tags: ["v*"]
 permissions:
@@ -38,10 +43,18 @@ jobs:
           path: |
             dist/KryptoAssistent-Setup.exe
             dist/KryptoAssistent.exe
-      - name: Release (nur bei Tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Release (bei Tag v* oder wenn ein Release-Tag angegeben wurde)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Krypto-Assistent ${{ inputs.release_tag || github.ref_name }}
+          body: |
+            Windows-Programm mit eigener Oberfläche.
+            - **KryptoAssistent-Setup.exe**: Installer (ohne Administratorrechte) – empfohlen
+            - **KryptoAssistent.exe**: einzelne Datei (portabel)
+            Anleitung: docs/INSTALLATION.md. Keine Anlageberatung – bitte zuerst im Testlauf starten.
           files: |
             dist/KryptoAssistent-Setup.exe
             dist/KryptoAssistent.exe
