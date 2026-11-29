@@ -18,7 +18,7 @@ from .helptext import HELP
 from .settings_view import SettingsView
 from .theme import C, font
 from .views import DetailDialog, LogView, MarketView, OverviewView, PositionsView
-from .widgets import badge
+from .widgets import badge, smooth_text
 
 APP_NAME = "Krypto-Assistent"
 
@@ -113,6 +113,7 @@ class MainWindow(tk.Tk):
         for tag, text in HELP:
             t.insert("end", text + "\n", tag)
         t.configure(state="disabled")
+        smooth_text(t)
         return f
 
     # ---------- Zustand ----------

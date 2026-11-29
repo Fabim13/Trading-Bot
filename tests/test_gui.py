@@ -81,3 +81,62 @@ def test_positions_tab_warns_when_account_unreadable_and_diagnosis_opens(tmp_pat
         d.destroy()
     finally:
         w.destroy()
+
+
+def _drain(w, ms=600):
+    import time
+    end = time.time() + ms / 1000
+    while time.time() < end:
+        w.update()
+        time.sleep(0.01)
+
+
+def test_smooth_wheel_scrolling_handles_small_deltas_and_child_widgets(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    import tkinter as tk
+    from krypto_ui.main import MainWindow
+    from krypto_ui.widgets import _on_wheel, _wheel_pixels
+    w = MainWindow(start_engine=False)
+    try:
+        w.geometry("900x600+0+0")
+        sf = w.overview.sf
+        for i in range(60):                                                  # genug Inhalt zum Scrollen
+            tk.Label(sf.inner, text=f"Zeile {i}", bg="#000", fg="#fff", height=2).pack(fill="x")
+        w.update(); w.update_idletasks()
+        assert sf.cv.yview()[0] == 0.0
+
+        class Ev:                                                            # Touchpad: viele kleine Deltas (früher: int(-30/120) == 0 -> NICHTS)
+            num, delta = 0, -30
+        assert _wheel_pixels(Ev) == 15.0
+        for _ in range(8):
+            sf.scroll_by(_wheel_pixels(Ev))
+        _drain(w)
+        moved = sf.cv.yview()[0]
+        assert moved > 0                                                     # kleine Schritte summieren sich jetzt
+        # pixelgenau: 8 × 15 px = 120 px
+        total = sf.inner.winfo_reqheight()
+        assert abs(moved * total - 120) < 8
+
+        # Rad über einem KIND-Element (früher: Scrollen fiel aus, sobald der Zeiger über einem Kind stand)
+        child = sf.inner.winfo_children()[-1]
+        w.nb.select(0)
+        w.update()
+        class E2:
+            num, delta = 0, -240
+            widget = child
+            x_root, y_root = child.winfo_rootx() + 5, child.winfo_rooty() + 5
+        before = sf.cv.yview()[0]
+        res = _on_wheel(E2)
+        _drain(w)
+        assert res == "break" or sf.cv.yview()[0] >= before
+        assert sf.cv.yview()[0] >= before
+
+        # Kein Scrollen, wenn der Inhalt in den Bereich passt
+        sf2 = w.market.tv                                                    # Treeview scrollt selbst -> Handler überlässt es ihm
+        class E3:
+            num, delta, widget = 0, -120, sf2
+            x_root, y_root = sf2.winfo_rootx() + 5, sf2.winfo_rooty() + 5
+        assert _on_wheel(E3) is None
+    finally:
+        w.destroy()

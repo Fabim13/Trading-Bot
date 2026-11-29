@@ -1,3 +1,4 @@
+import sys
 import tkinter as tk
 from tkinter import ttk
 
@@ -62,11 +63,85 @@ def levels(parent, stop, entry, price, tp, w=320):
     return cv
 
 
+_SCROLLERS: dict = {}          # Widget -> Scroller (ScrollFrame bzw. Text)
+_WHEEL_INSTALLED = False
+
+
+def _wheel_pixels(e) -> float:
+    """Mausrad-Ereignis -> Pixel (auch kleine Touchpad-/Präzisions-Deltas werden nicht mehr verworfen)."""
+    if getattr(e, "num", 0) == 4:                      # Linux: Button-4/5
+        return -60.0
+    if getattr(e, "num", 0) == 5:
+        return 60.0
+    if sys.platform == "darwin":
+        return -e.delta * 4.0
+    return -e.delta * 0.5                              # Windows: 120 pro Raste = 60 Pixel
+
+
+def _find_scroller(widget):
+    w = widget
+    while w is not None:
+        sc = _SCROLLERS.get(w)
+        if sc:
+            return sc
+        w = getattr(w, "master", None)
+    return None
+
+
+def _on_wheel(e):
+    try:
+        w = e.widget.winfo_containing(e.x_root, e.y_root) or e.widget
+    except (tk.TclError, KeyError, AttributeError):
+        return None
+    if w.winfo_class() in ("Treeview", "Listbox", "TCombobox", "TSpinbox"):
+        return None                                    # diese scrollen selbst
+    sc = _find_scroller(w)
+    if sc:
+        sc.scroll_by(_wheel_pixels(e))
+        return "break"
+    return None
+
+
+def _install_wheel(root):
+    global _WHEEL_INSTALLED
+    if _WHEEL_INSTALLED:
+        return
+    _WHEEL_INSTALLED = True
+    for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind_all(ev, _on_wheel, add="+")
+        root.bind_class("Text", ev, _on_wheel)         # Text-Felder (Hilfe, Protokoll) ebenfalls weich scrollen
+
+
+class _SmoothScroll:
+    """Gleitendes Scrollen: Mausrad-Pixel werden gesammelt und in kleinen Schritten abgearbeitet."""
+
+    def __init__(self, widget, apply):
+        self.widget, self.apply, self.pending, self.running = widget, apply, 0.0, False
+
+    def scroll_by(self, px: float):
+        self.pending = max(-2500.0, min(2500.0, self.pending + px))
+        if not self.running:
+            self.running = True
+            self.widget.after(0, self._tick)
+
+    def _tick(self):
+        try:
+            if abs(self.pending) < 1:
+                self.pending, self.running = 0.0, False
+                return
+            step = int(self.pending * 0.35) or (1 if self.pending > 0 else -1)
+            self.pending -= step
+            self.apply(step)
+            self.widget.after(12, self._tick)
+        except tk.TclError:                            # Fenster wurde inzwischen geschlossen
+            self.running = False
+
+
 class ScrollFrame(tk.Frame):
-    """Scrollbarer Bereich; `inner` nimmt die Inhalte auf."""
+    """Scrollbarer Bereich; `inner` nimmt die Inhalte auf. Mausrad: weich, pixelgenau, auch über Kind-Elementen."""
     def __init__(self, parent, bg=None):
         super().__init__(parent, bg=bg or C["bg"])
-        self.cv = tk.Canvas(self, bg=bg or C["bg"], highlightthickness=0)
+        self.cv = tk.Canvas(self, bg=bg or C["bg"], highlightthickness=0, yscrollincrement=1)   # 1 "Einheit" = 1 Pixel
         sb = ttk.Scrollbar(self, orient="vertical", command=self.cv.yview)
         self.inner = tk.Frame(self.cv, bg=bg or C["bg"])
         self._win = self.cv.create_window((0, 0), window=self.inner, anchor="nw")
@@ -75,22 +150,25 @@ class ScrollFrame(tk.Frame):
         sb.pack(side="right", fill="y")
         self.inner.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
         self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self._win, width=e.width))
-        for w in (self.cv, self.inner):
-            w.bind("<Enter>", self._bind_wheel)
-            w.bind("<Leave>", self._unbind_wheel)
+        self._smooth = _SmoothScroll(self, lambda n: self.cv.yview_scroll(n, "units"))
+        _SCROLLERS[self] = self
+        _install_wheel(self)
 
-    def _bind_wheel(self, _):
-        self.cv.bind_all("<MouseWheel>", lambda e: self.cv.yview_scroll(int(-e.delta / 120), "units"))
-        self.cv.bind_all("<Button-4>", lambda e: self.cv.yview_scroll(-3, "units"))
-        self.cv.bind_all("<Button-5>", lambda e: self.cv.yview_scroll(3, "units"))
-
-    def _unbind_wheel(self, _):
-        for s in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.cv.unbind_all(s)
+    def scroll_by(self, px: float):
+        if self.inner.winfo_reqheight() > self.cv.winfo_height():       # nur scrollen, wenn Inhalt größer als der Bereich ist
+            self._smooth.scroll_by(px)
 
     def clear(self):
         for c in self.inner.winfo_children():
             c.destroy()
+
+
+def smooth_text(text: tk.Text):
+    """Registriert ein Text-Feld für weiches Mausrad-Scrollen."""
+    sm = _SmoothScroll(text, lambda n: text.yview_scroll(n, "pixels"))
+    sm.scroll = sm.scroll_by
+    _SCROLLERS[text] = type("T", (), {"scroll_by": staticmethod(sm.scroll_by)})()
+    _install_wheel(text)
 
 
 class CardGrid(tk.Frame):

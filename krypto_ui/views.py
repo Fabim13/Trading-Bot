@@ -6,7 +6,7 @@ from tkinter import messagebox, ttk
 from trading_bot import holdings as hold
 
 from .theme import C, blend, font
-from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, kv_row, levels, signed_color, spark
+from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, kv_row, levels, signed_color, smooth_text, spark
 
 SIGNAL_TXT = {"KAUFEN": "KAUFEN", "BUY-Signal": "Kauf (Limit)", "HOLD": "abwarten", "SELL": "meiden/verkaufen", "FEHLER": "Fehler"}
 
@@ -409,6 +409,7 @@ class LogView(tk.Frame):
         self.text.tag_configure("WARNING", foreground=C["warn"])
         self.text.tag_configure("ERROR", foreground=C["neg"])
         self.text.tag_configure("INFO", foreground=C["text"])
+        smooth_text(self.text)
 
     def add(self, level, ts, msg):
         self.text.configure(state="normal")
