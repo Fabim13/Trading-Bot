@@ -228,3 +228,57 @@ def test_no_buy_below_ema200():
     prices += [95, 90, 85, 90, 95, 100, 105, 110]  # kurzer Rebound
     sig = analyze(make_df(prices), min_buy_score=1)
     assert sig.action != "BUY"
+
+
+# ---------- Berater-Modus ----------
+class AdvisorClient:
+    def __init__(self, series):
+        self.series = series
+
+    def klines(self, s, i, n):
+        c = np.array(self.series[s], dtype=float)
+        return pd.DataFrame({"open_time": np.arange(len(c)) * 3_600_000 + 1_000, "open": c,
+                             "high": c * 1.002, "low": c * 0.998, "close": c})
+
+    def ticker_24h(self, s):
+        return {"price": float(self.series[s][-1]), "change_pct": 1.0, "quote_volume": 1e9}
+
+    def round_qty(self, s, q):
+        return int(q * 1e5) / 1e5   # abrunden wie die Börse
+
+    def min_notional(self, s):
+        return 5.0
+
+
+def test_advisor_suggests_buy_with_risk_limits(tmp_path):
+    from trading_bot.advisor import Advisor, format_report
+    up = list((100 + np.arange(250) * 0.2 + 2 * np.sin(np.arange(250) / 3))[:244])
+    down = list(np.linspace(160, 100, 250))
+    cfg = Config(symbols=["UPUSDT", "DOWNUSDT"], min_buy_score=1, holdings_file=str(tmp_path / "h.json"))
+    sug, adv, ov = Advisor(cfg, AdvisorClient({"UPUSDT": up, "DOWNUSDT": down})).scan()
+    assert [s.symbol for s in sug] == ["UPUSDT"] and ov[0].symbol == "DOWNUSDT" and ov[0].action != "BUY"
+    s = sug[0]
+    assert s.size_usdt <= cfg.trade_usdt and s.stop < s.price < s.tp
+    assert abs(s.risk_usdt - s.size_usdt * cfg.stop_loss_pct / 100) < 1e-6
+    assert "Stop-Loss" in format_report(sug, adv, ov, cfg)
+
+
+def test_advisor_holding_advice_and_no_double_suggestion(tmp_path):
+    from trading_bot import holdings as hold
+    from trading_bot.advisor import Advisor
+    up = list((100 + np.arange(250) * 0.2 + 2 * np.sin(np.arange(250) / 3))[:244])
+    cfg = Config(symbols=["UPUSDT"], min_buy_score=1, holdings_file=str(tmp_path / "h.json"))
+    hold.add(cfg.holdings_file, "UPUSDT", float(up[-1]), 0.1, ts_ms=1_000 + 243 * 3_600_000)
+    sug, adv, _ = Advisor(cfg, AdvisorClient({"UPUSDT": up})).scan()
+    assert sug == [] and adv[0].symbol == "UPUSDT"          # bereits gehalten -> kein neuer Kauf
+    assert adv[0].action in ("HALTEN", "VERKAUFEN")
+
+
+def test_advisor_flags_stop_hit_while_offline(tmp_path):
+    from trading_bot import holdings as hold
+    from trading_bot.advisor import Advisor
+    crash = [100.0] * 250 + [95.0]
+    cfg = Config(symbols=[], holdings_file=str(tmp_path / "h.json"))
+    hold.add(cfg.holdings_file, "XUSDT", 100.0, 0.5, ts_ms=1_000 + 100 * 3_600_000)
+    _, adv, _ = Advisor(cfg, AdvisorClient({"XUSDT": crash})).scan()
+    assert adv[0].action == "VERKAUFEN" and "Stop-Loss" in adv[0].note

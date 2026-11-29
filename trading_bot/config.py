@@ -49,6 +49,7 @@ class Config:
     telegram_chat_id: str = ""
     journal_file: str = "data/trades.csv"
     protect_with_oco: bool = True
+    holdings_file: str = "data/holdings.json"
     stop_file: str = "data/STOP"
     state_file: str = "data/state.json"
 

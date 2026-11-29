@@ -48,3 +48,12 @@ def intrabar_exit(pos: Position, o: float, h: float, l: float, sl_pct, tp_pct, t
     if exit_reason(pos, h, sl_pct, tp_pct, trail_pct) == "Take-Profit":
         return "Take-Profit", max(o, pos.entry * (1 + tp_pct / 100))
     return None
+
+
+def size_usdt(capital: float, exposure: float, free: float, cfg) -> float:
+    """Minimal-Risiko-Positionsgröße (gemeinsam für Bot und Berater).
+    capital: einsetzbares Kapital (<= MAX_CAPITAL), exposure: bereits investiert, free: frei verfügbar."""
+    capital = min(capital, cfg.max_capital_usdt)
+    by_risk = capital * cfg.risk_per_trade_pct / 100 / (cfg.stop_loss_pct / 100)
+    room = capital * cfg.max_exposure_pct / 100 - exposure
+    return max(0.0, min(by_risk, capital * cfg.max_position_pct / 100, cfg.trade_usdt, room, free))

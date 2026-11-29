@@ -1,5 +1,19 @@
 # Krypto-Trading-Bot für Binance (Spot)
 
+## Empfohlen: Berater-Modus (du kaufst selbst)
+Der Berater prüft den Markt und sagt dir, **was du kaufen könntest** – inklusive Betrag, Limit-Preis, Stop-Loss und Take-Profit. Er sendet **keine Orders** und braucht **keinen API-Key**.
+```bash
+python advise.py                                  # Markt prüfen -> Vorschläge
+python advise.py --bought BTCUSDT 65000 0.0003    # nach deinem Kauf eintragen
+python advise.py                                  # zeigt nun auch: HALTEN / VERKAUFEN + Stop nachziehen
+python advise.py --sold BTCUSDT                   # nach Verkauf austragen
+python advise.py --notify                         # Bericht zusätzlich per Telegram
+```
+Beim nächsten Lauf bewertet er deine eingetragenen Positionen (auch die Zeit, in der der PC aus war: wurde Stop-Loss/Take-Profit zwischenzeitlich erreicht?). Setze Stop-Loss und Take-Profit als OCO-Order direkt in der Binance-App – das schützt dich auch bei ausgeschaltetem PC. Alle Risiko-Limits (Budget, Positionsgröße, Max. Positionen, EMA200-Filter) gelten auch für die Vorschläge.
+
+Der automatische Handels-Bot (`main.py`) bleibt optional erhalten, ist aber nicht nötig.
+
+
 Holt pro Coin Marktdaten (Kerzen + 24h-Ticker), bewertet sie mit EMA, MACD, RSI und Bollinger-Bändern und kauft/verkauft automatisch.
 
 ## Ablauf pro Coin

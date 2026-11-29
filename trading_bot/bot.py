@@ -10,7 +10,7 @@ from .client import BinanceClient, BinanceError
 from .config import Config
 from .journal import log_trade
 from .notify import Notifier
-from .risk import Position, exit_reason, intrabar_exit, stop_level
+from .risk import Position, exit_reason, intrabar_exit, size_usdt, stop_level
 from .strategy import analyze
 
 log = logging.getLogger("bot")
@@ -110,14 +110,8 @@ class TradingBot:
         return not self.halted
 
     def position_size(self, prices: dict) -> float:
-        """Minimal-Risiko-Größe: begrenzt durch Risiko pro Trade, Max-Position, Max-Exposure und freies USDT."""
-        c = self.cfg
-        capital = min(self.equity(prices), c.max_capital_usdt)
-        by_risk = capital * c.risk_per_trade_pct / 100 / (c.stop_loss_pct / 100)
         exposure = sum(p.qty * prices.get(s, p.entry) for s, p in self.positions.items())
-        room = capital * c.max_exposure_pct / 100 - exposure
-        size = min(by_risk, capital * c.max_position_pct / 100, c.trade_usdt, room, self.broker.free_usdt())
-        return max(0.0, size)
+        return size_usdt(self.equity(prices), exposure, self.broker.free_usdt(), self.cfg)
 
     # ---- Börsen-seitiger Schutz (OCO) ----
     def protect(self, pos: Position):

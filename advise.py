@@ -1,0 +1,41 @@
+"""Berater-Modus (keine Orders, keine API-Keys nötig).
+
+  python advise.py                          Markt prüfen, Vorschläge anzeigen
+  python advise.py --bought BTCUSDT 65000 0.0003   gekauften Coin eintragen (Preis, Menge)
+  python advise.py --sold BTCUSDT           Position austragen
+  python advise.py --holdings               eigene Positionen anzeigen
+  python advise.py --notify                 Bericht zusätzlich per Telegram senden
+"""
+import argparse
+import os
+
+from trading_bot import holdings as hold
+from trading_bot.advisor import Advisor, format_report
+from trading_bot.config import Config
+from trading_bot.notify import Notifier
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bought", nargs=3, metavar=("SYMBOL", "PREIS", "MENGE"))
+    ap.add_argument("--sold", metavar="SYMBOL")
+    ap.add_argument("--holdings", action="store_true")
+    ap.add_argument("--notify", action="store_true")
+    a = ap.parse_args()
+    cfg = Config.from_env()
+
+    if a.bought:
+        hold.add(cfg.holdings_file, a.bought[0], float(a.bought[1]), float(a.bought[2]))
+        print(f"Eingetragen: {a.bought[0].upper()} {a.bought[2]} @ {a.bought[1]}")
+    elif a.sold:
+        print("Ausgetragen." if hold.remove(cfg.holdings_file, a.sold) else "Nicht gefunden.")
+    elif a.holdings:
+        for s, h in hold.load(cfg.holdings_file).items():
+            print(f"{s}: {h['qty']} @ {h['entry']}")
+    else:
+        report = format_report(*Advisor(cfg).scan(), cfg)
+        print(report)
+        os.makedirs("data", exist_ok=True)
+        with open("data/last_advice.txt", "w", encoding="utf-8") as f:
+            f.write(report)
+        if a.notify:
+            Notifier(cfg.telegram_token, cfg.telegram_chat_id).send(report)
