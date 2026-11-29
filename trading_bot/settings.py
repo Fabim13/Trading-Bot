@@ -21,7 +21,7 @@ DEFAULTS = {
     "min_position_eur": 15.0,       # typischer Kaufbetrag pro Coin
     "max_position_eur": 50.0,
     "buy_route": "apple pay / karte",
-    "buy_fee_pct": 2.0,             # Gebühr beim Kauf in % (Karte/Apple Pay oft 1,5–3,5 %)
+    "buy_fee_pct": 3.9,             # Gebühr beim Kauf in % (bei dir: Apple Pay 3,6–4,1 %)
     "guardian_on": True,
     "dry_run": True,                # Wächter nur anzeigen (Testlauf), bis du ihn scharf schaltest
     "auto_sell_on_signal": True,
@@ -42,7 +42,7 @@ RISK_PROFILES = {
 }
 
 
-BUY_ROUTES = {"apple pay / karte": 2.0, "spot (einzahlung per überweisung)": 0.1, "eigene angabe": None}
+BUY_ROUTES = {"apple pay / karte": 3.9, "spot (einzahlung per überweisung)": 0.1, "eigene angabe": None}
 
 
 def app_dir() -> str:

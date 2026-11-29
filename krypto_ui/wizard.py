@@ -81,7 +81,7 @@ class Wizard(tk.Toplevel):
             f3.pack(anchor="w", padx=22, pady=(8, 0))
             tk.Label(f3, text="Kaufgebühr (%):", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
             ttk.Entry(f3, textvariable=self._var("buy_fee_pct"), width=6).pack(side="left", padx=10)
-            tk.Label(f3, text="Apple Pay/Karte ca. 2 %, Spot-Handel ca. 0,1 %", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
+            tk.Label(f3, text="Apple Pay/Karte bei dir ca. 3,9 %, Spot-Handel ca. 0,1 %", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
             tk.Label(b, text="Risikoprofil – bestimmt, wie viel du pro Trade höchstens verlierst:", font=font(10), fg=C["text"], bg=C["card"]).pack(anchor="w", padx=22, pady=(16, 4))
             v = self._var("risk_profile")
             self.pt = tk.Label(b, text=PROFILE_TXT[self.s["risk_profile"]], font=font(9), fg=C["acc"], bg=C["card"], wraplength=620, justify="left")

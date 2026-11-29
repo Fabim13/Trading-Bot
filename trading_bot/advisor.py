@@ -43,6 +43,7 @@ class Suggestion:
     eur_amount: float | None = None        # Kaufbetrag in ganzen Euro (Apple Pay)
     buy_fee_eur: float | None = None       # erwartete Kaufgebühr in EUR
     breakeven_pct: float = 0.0             # so viel Prozent muss der Kurs steigen, damit die Gebühren gedeckt sind
+    long_term_only: bool = False           # Gebühren ≥ Ziel: nur als langfristiger Kauf sinnvoll (kein Kurzfrist-Trade)
     topup_eur: float = 0.0                 # so viel EUR musst du vor dem Kauf noch aufs Konto einzahlen (Spot-Kauf vom Guthaben)
 
 
@@ -334,16 +335,23 @@ class Advisor:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark, sig.prob, sig.factors, **extra))
                 continue
             size = qty * t["price"]
+            lt_check = self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))
+            hurdle = self.fee_roundtrip()
+            long_only = hurdle >= dyn.take_profit_pct * 0.8
+            if long_only and lt_check.verdict != "Halten lohnt sich":
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
+                                         f"Gebühren {hurdle:.1f} % ≥ Ziel {dyn.take_profit_pct:.1f} % – kurzfristiger Kauf lohnt nicht", spark, sig.prob, sig.factors, **extra))
+                continue
             suggestions.append(Suggestion(
                 sym, t["price"], sig.score, t["price"] * 1.002,
                 t["price"] * (1 - dyn.stop_loss_pct / 100), t["price"] * (1 + dyn.take_profit_pct / 100),
                 size, qty, size * dyn.stop_loss_pct / 100, size * dyn.take_profit_pct / 100, sig.reasons, spark,
                 dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
-                self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful)),
+                lt_check,
                 self._edge(sym, df, dyn), eur_amount,
                 (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip(),
-                self._topup(size, committed)))
+                long_only, self._topup(size, committed)))
             committed += size
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         overview.sort(key=lambda o: -o.score)
@@ -381,6 +389,8 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                   "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
                 L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
+            if s.long_term_only:
+                L.append("     ⚠ Nur langfristig sinnvoll: Die Gebühren sind so hoch wie das kurzfristige Ziel – für einen kurzen Trade lohnt der Kauf nicht.")
             if s.topup_eur > 0.5:
                 L.append(f"     Konto aufladen: Es fehlen noch ca. {s.topup_eur:.0f} € Guthaben für diesen Kauf (Spot-Kauf vom Konto).")
             if s.breakeven_pct > 0.5:

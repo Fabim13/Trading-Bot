@@ -538,14 +538,14 @@ def test_settings_new_fields(tmp_path, monkeypatch):
     from trading_bot import settings
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     s = settings.load()
-    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 2.0)
+    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 50.0, 3.9)
     cfg = settings.to_config(s)
-    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
+    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 3.9 and cfg.max_open_positions >= 2
     assert cfg.max_position_pct >= 50 and cfg.max_exposure_pct >= cfg.max_position_pct       # 50-EUR-Kauf wird nicht von der 30-%-Regel gekappt
     assert cfg.buy_from_balance is False and settings.to_config(dict(s, buy_route="spot (einzahlung per überweisung)")).buy_from_balance is True
     assert settings.validate(dict(s, min_position_eur=3)) and settings.validate(dict(s, max_position_eur=10))
     assert settings.validate(dict(s, buy_fee_pct=25)) and settings.validate(s) == []
-    assert settings.BUY_ROUTES["apple pay / karte"] == 2.0 and settings.BUY_ROUTES["eigene angabe"] is None
+    assert settings.BUY_ROUTES["apple pay / karte"] == 3.9 and settings.BUY_ROUTES["eigene angabe"] is None
 
 
 # ---------- Kaufbetrag 15–50 € und Konto aufladen ----------
@@ -577,3 +577,30 @@ def test_cash_includes_eur_balance(tmp_path):
         def all_prices(self): return {"EURUSDT": 1.1}
     _, cash, _ = holdings.from_exchange(C(), set())
     assert abs(cash - 32.0) < 1e-9
+
+
+# ---------- Hohe Kartengebühr (3,6–4,1 %) ----------
+def test_high_card_fee_blocks_short_term_buys_unless_long_term_is_strong(tmp_path):
+    from trading_bot.advisor import Advisor
+
+    class Fee(EurClient):
+        strong_daily = False
+
+        def klines(self, s, i, n):
+            if i == "1d":
+                d = daily(400, drift=0.006 if self.strong_daily else -0.004, vol=0.01, seed=2)
+                k = 100.0 / d["close"].iloc[-1]                      # Serie endet beim Live-Kurs (100)
+                d[["close", "high", "low"]] *= k
+                return d.assign(open_time=np.arange(400))
+            return super().klines(s, i, n)
+    base = dict(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=100, min_position_eur=15, max_position_eur=50,
+                max_exposure_pct=100, max_position_pct=100, use_model=False, buy_fee_pct=3.9, holdings_file=str(tmp_path / "h.json"))
+    weak = Advisor(Config(**base), Fee({}))
+    sug, _, ov = weak.scan()
+    assert not sug and any("Gebühren" in o.note and "lohnt nicht" in o.note for o in ov)     # Gebühr 4,0 % >= 80 % von 3 % Ziel
+    strong_client = Fee({})
+    strong_client.strong_daily = True
+    sug2, _, _ = Advisor(Config(**base), strong_client).scan()
+    assert sug2 and sug2[0].long_term_only and sug2[0].lt.verdict == "Halten lohnt sich"      # nur als Langfrist-Kauf
+    cheap, _, _ = Advisor(Config(**dict(base, buy_fee_pct=0.1)), Fee({})).scan()
+    assert cheap and not cheap[0].long_term_only                                             # mit 0,1 % Gebühr normal

@@ -126,6 +126,9 @@ class OverviewView(tk.Frame):
         if s.prob is not None:
             kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
             kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        if s.long_term_only:
+            tk.Label(body, text="⚠ Nur langfristig sinnvoll – die Gebühren sind so hoch wie das kurzfristige Ziel.", font=font(9, "bold"), fg=C["warn"],
+                     bg=C["warnbg"], anchor="w", padx=8, pady=4, wraplength=340, justify="left").pack(fill="x", pady=(8, 0))
         if s.topup_eur > 0.5:
             kv_row(body, "Konto aufladen", f"noch ca. {s.topup_eur:.0f} € einzahlen", C["warn"], True)
         if s.breakeven_pct > 0.5:

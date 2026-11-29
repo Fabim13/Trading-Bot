@@ -40,7 +40,7 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 | **Budget (EUR)** | **ja** | 100 | Gesamtbetrag, den du einsetzen willst (mind. 10). Daraus werden alle Kaufbeträge berechnet. |
 | **Risikoprofil** | ja | vorsichtig | *sehr vorsichtig* 0,5 % / *vorsichtig* 1 % / *ausgewogen* 1,5 % Verlust pro Trade (vom Budget), 2–3 Positionen, Mindest-Score 4/3/3. |
 | **Kaufbetrag pro Coin** | ja | 15 bis 50 EUR | Vorschläge kommen in **ganzen Euro** in diesem Rahmen (mind. 5 EUR). Der Rahmen hebt die Prozent-Grenze pro Position automatisch an (bei 100 € Budget sind 50 € je Coin möglich); Risiko pro Trade (z. B. 1 % des Budgets), Budget und Gesamtinvestition bleiben begrenzt. Reicht das Budget/Risiko-Limit nicht für den Mindestbetrag, gibt es keinen Vorschlag. |
-| **Kaufgebühr (%)** | ja | 2,0 (Apple Pay/Karte) | Fließt in alle Gewinnchancen ein. Spot-Handel nach Überweisung: ca. 0,1 %. Die echte Gebühr zeigt Binance vor der Bestätigung. |
+| **Kaufgebühr (%)** | ja | 3,9 (Apple Pay/Karte, bei dir 3,6–4,1) | Fließt in alle Gewinnchancen ein. Spot-Handel nach Überweisung: ca. 0,1 %. Die echte Gebühr zeigt Binance vor der Bestätigung. |
 | Binance **API-Key** + **Secret** | optional, empfohlen | – | Damit liest das Programm deine Coins + Einkaufspreise selbst. Ohne Key trägst du Käufe im Reiter *Positionen* von Hand ein. Anleitung unten. |
 | **Coins** | ja | automatisch, Top 30 | *Automatisch*: liquideste Coins nach 24h-Volumen (Anzahl 5–100). Oder eigene Liste, z. B. `BTCUSDT, ETHUSDT, SOLUSDT`. |
 | Nie vorschlagen | nein | – | Coins, die nie vorgeschlagen werden, z. B. `DOGEUSDT`. |
@@ -53,9 +53,10 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 **Telegram einrichten (optional):** In Telegram den „BotFather“ öffnen → `/newbot` → Namen vergeben → du erhältst den **Token**. Schreibe deinem neuen Bot eine Nachricht. Die **Chat-ID** erfährst du vom Bot „userinfobot“ (`/start`).
 
 ### Bei Beträgen von 15–20 € zählen die Gebühren
-Beispiel: 18 € per Apple Pay mit 2 % Gebühr = ca. 0,36 € – der Kurs muss erst um ca. 2,1 % steigen (Kauf- plus Verkaufsgebühr), bevor du im Plus bist. Typische Ziele kurzfristiger Signale liegen bei 3–6 %. Deshalb:
+Beispiel: 18 € per Apple Pay mit 3,9 % Gebühr (bei dir 3,6–4,1 %) = ca. 0,70 € – der Kurs muss erst um ca. 4 % steigen (Kauf- plus Verkaufsgebühr), bevor du im Plus bist. Typische Ziele kurzfristiger Signale liegen bei 3–6 %, die Gebühr frisst sie also fast vollständig. Deshalb:
+- **Gebühr ≥ 80 % des Ziels:** Dann schlägt der Assistent **keinen kurzfristigen Kauf** vor (unter *Märkte* steht der Grund). Ausnahme: Der Halte-Check sagt „Halten lohnt sich“ – dann erscheint der Vorschlag mit dem Vermerk **„nur langfristig sinnvoll“**.
 - Der Assistent rechnet die Gebühr in „Chance“ und „Erwartungswert“ ein und zeigt sie auf der Karte als **Gebühren-Hürde**. Ist der Erwartungswert nach Gebühren negativ, rät das Modell vom Kauf ab.
-- **Günstiger – Konto vorher aufladen:** EUR per SEPA-Überweisung bei Binance einzahlen und im Spot-Markt kaufen (ca. 0,1 % statt ca. 2 %). Stelle dann unter *Wie kaufst du?* **„Spot (Einzahlung per Überweisung)“** ein.
+- **Günstiger – Konto vorher aufladen:** EUR per SEPA-Überweisung bei Binance einzahlen und im Spot-Markt kaufen (ca. 0,1 % statt ca. 3,9 % – bei 50 € sparst du rund 1,90 € pro Kauf). Stelle dann unter *Wie kaufst du?* **„Spot (Einzahlung per Überweisung)“** ein.
   - Das Programm liest (mit API-Key) dein **Guthaben im Konto** (USDT + EUR) und zeigt es als Kachel „Guthaben im Konto“.
   - Ist das Guthaben für einen Vorschlag zu klein, steht auf der Karte **„Konto aufladen: noch ca. X € einzahlen“**. Mehrere Vorschläge teilen sich das Guthaben – es wird nicht doppelt verplant.
   - Mit „Apple Pay / Karte“ wird das Guthaben nicht geprüft (du zahlst direkt beim Kauf).
