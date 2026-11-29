@@ -134,7 +134,7 @@ def test_longterm_mode_selection():
     assert not is_longterm(replace(card, longterm_mode="never"), "SOLUSDT", card)
     assert is_longterm(replace(cheap, longterm_mode="always"), "ETHUSDT", cheap)
     eff, lt = effective_cfg(df, card, "SOLUSDT")
-    assert lt and eff.stop_loss_pct == 15.0 and eff.take_profit_pct == 100.0 and eff.risk_per_trade_pct == 5.0
+    assert lt and eff.stop_loss_pct == 15.0 and eff.take_profit_pct == 100.0 and eff.risk_per_trade_pct == 3.0
 
 
 def test_guardian_longterm_uses_wide_stop_and_ignores_short_term_sell_signal(tmp_path):

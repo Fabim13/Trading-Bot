@@ -28,7 +28,7 @@ def shot(name, win=None):
 for i, name in enumerate(["uebersicht", "maerkte", "positionen", "protokoll", "einstellungen", "hilfe"]):
     w.nb.select(i)
     if name == "einstellungen":
-        w.update(); w.settingsv.sf.cv.yview_moveto(0.2)
+        w.update(); w.settingsv.sf.cv.yview_moveto(0.62)
     if name == "protokoll":
         w.logv.add("INFO", "17:12:03", "Aktualisierung abgeschlossen: 30 Coins geprüft")
         w.logv.add("WARNING", "17:12:04", "[DRY-RUN] ETHUSDT: würde OCO setzen: Stop 3010.0 / TP 3290.0")

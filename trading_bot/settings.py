@@ -28,6 +28,7 @@ DEFAULTS = {
     "longterm_mode": "automatisch",   # automatisch (bei hohen Gebühren) / immer / nie
     "longterm_assets": "",
     "longterm_stop_pct": 15.0,
+    "longterm_risk_pct": 3.0,         # max. Verlust beim weiten Stop in % des Budgets
     "ignore_assets": "",
     "refresh_minutes": 5,
     "use_extras": True,
@@ -120,6 +121,8 @@ def validate(s: dict) -> list:
     try:
         if not 5 <= float(s["longterm_stop_pct"]) <= 50:
             errs.append("Langfrist-Stop: bitte einen Wert zwischen 5 und 50 % angeben.")
+        if not 0.5 <= float(s["longterm_risk_pct"]) <= 10:
+            errs.append("Langfrist-Risiko: bitte einen Wert zwischen 0,5 und 10 % des Budgets angeben.")
     except (TypeError, ValueError):
         errs.append("Langfrist-Stop muss eine Zahl sein.")
     if s["coin_mode"] == "list" and not _list(s["symbols"]):
@@ -150,6 +153,7 @@ def to_config(s: dict) -> Config:
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
         longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),
         longterm_stop_pct=float(s["longterm_stop_pct"]), longterm_trail_pct=float(s["longterm_stop_pct"]),
+        longterm_risk_pct=float(s["longterm_risk_pct"]),
         telegram_token=s["telegram_token"].strip(), telegram_chat_id=s["telegram_chat_id"].strip(),
         journal_file=d("trades.csv"), holdings_file=d("holdings.json"), state_file=d("guardian.json"), stop_file=d("STOP"),
     )

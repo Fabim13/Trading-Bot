@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "min_position_eur", "max_position_eur", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct"):
+                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "min_position_eur", "max_position_eur", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
         self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
@@ -113,9 +113,9 @@ class SettingsView(tk.Frame):
         self._row(b, "Langfrist-Modus", lm, "automatisch = wenn die Kaufgebühr das kurzfristige Ziel auffrisst (bei Kartenkauf der Fall) · immer · nie")
         self._row(b, "Weiter Stop (%)", ttk.Entry(b, textvariable=self.v["longterm_stop_pct"], width=8), "Abstand zum Einstieg bzw. zum Höchstkurs (nach +Gewinn nachgezogen). Standard 15 %.")
         self._row(b, "Immer Langfrist für", ttk.Entry(b, textvariable=self.v["longterm_assets"], width=40), "Optional, z. B. SOL, ETH")
-        tk.Label(b, text="Risiko: Beim weiten Stop kann ein Kauf bis zu ca. 5 % deines Budgets kosten (eigenes Langfrist-Risikobudget). Die Kaufbeträge werden dafür automatisch kleiner gewählt.",
-                 font=font(9), fg=C["warn"], bg=C["card"], wraplength=820, justify="left").grid(row=b._r, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        b._r += 1
+        self._row(b, "Max. Verlust beim Stop (% vom Budget)", ttk.Entry(b, textvariable=self.v["longterm_risk_pct"], width=8),
+                  "Bestimmt die Kaufgröße: Betrag = Budget × Risiko ÷ Stop. Beispiel: 100 € × 3 % ÷ 15 % = 20 €. Mehr Risiko = größere Käufe (max. dein Kaufbetrag-Rahmen).")
+        b._r += 0
 
         b = self._sec(root, "Analyse")
         self._check(b, "use_extras", "Zusatzdaten nutzen", "Volumen, Trendstärke, übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding, Orderbuch")
@@ -143,7 +143,7 @@ class SettingsView(tk.Frame):
         for k, var in self.v.items():
             s[k] = var.get() if isinstance(var, tk.BooleanVar) else var.get().strip()
         try:
-            for k in ("budget_eur", "min_position_eur", "max_position_eur", "buy_fee_pct", "longterm_stop_pct"):
+            for k in ("budget_eur", "min_position_eur", "max_position_eur", "buy_fee_pct", "longterm_stop_pct", "longterm_risk_pct"):
                 s[k] = float(str(s[k]).replace(",", "."))
             s["top_coins"], s["refresh_minutes"] = int(float(s["top_coins"])), int(float(s["refresh_minutes"]))
         except ValueError:

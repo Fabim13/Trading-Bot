@@ -620,10 +620,24 @@ def test_longterm_suggestion_has_own_risk_budget_and_wide_stop(tmp_path):
                  max_position_pct=100, use_model=False, buy_fee_pct=3.9, holdings_file=str(tmp_path / "h.json"))
     s = Advisor(cfg, Strong({})).scan()[0][0]
     assert s.long_term_only and abs(s.sl_pct - 15.0) < 1e-9 and abs(s.stop - s.price * 0.85) < 1e-6
-    assert s.risk_usdt <= 100 * 1.10 * 0.05 + 1e-6                                   # Verlust beim Stop <= 5 % des Budgets
-    assert 15 <= s.eur_amount <= 50
+    assert s.risk_usdt <= 100 * 1.10 * 0.03 + 1e-6                                   # Verlust beim Stop <= 3 % des Budgets
+    assert 15 <= s.eur_amount <= 22                                                    # 100 € × 3 % ÷ 15 % = 20 €
     from trading_bot import settings
     st = settings.to_config(dict(settings.DEFAULTS))
     assert st.longterm_mode == "auto" and st.longterm_stop_pct == 15.0
     assert settings.to_config(dict(settings.DEFAULTS, longterm_mode="nie", longterm_assets="SOL, eth")).longterm_assets == ["SOL", "ETH"]
     assert settings.validate(dict(settings.DEFAULTS, longterm_stop_pct=2)) and not settings.validate(dict(settings.DEFAULTS))
+
+
+def test_longterm_risk_setting_scales_position_size(tmp_path):
+    from trading_bot import settings
+    base = dict(settings.DEFAULTS)
+    assert settings.to_config(base).longterm_risk_pct == 3.0
+    assert settings.to_config(dict(base, longterm_risk_pct=5)).longterm_risk_pct == 5.0
+    assert settings.validate(dict(base, longterm_risk_pct=0.1)) and settings.validate(dict(base, longterm_risk_pct=20))
+    from trading_bot.risk import size_usdt, longterm_cfg
+    cfg = settings.to_config(base)
+    lt = longterm_cfg(cfg, cfg)
+    assert abs(size_usdt(100.0, 0, 1000, lt) - 20.0) < 1e-6                              # 100 × 3 % ÷ 15 % = 20
+    lt5 = longterm_cfg(settings.to_config(dict(base, longterm_risk_pct=5)), settings.to_config(dict(base, longterm_risk_pct=5)))
+    assert size_usdt(100.0, 0, 1000, lt5) > 30
