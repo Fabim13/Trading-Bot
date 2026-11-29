@@ -57,6 +57,31 @@ class Engine:
         self.cfg, self.reload_flag = cfg, True
         self.refresh_ev.set()
 
+    def sell_now(self, symbol: str):
+        """Verkauft den Bestand von `symbol` auf Klick (läuft im Hintergrund, Ergebnis als Meldung)."""
+        def work():
+            from trading_bot import manual
+            try:
+                if self.adv is None:
+                    self._build()
+                state = self.guardian.state if self.guardian else manual.load_state(self.cfg.state_file)
+                res = manual.sell_all(self.adv.client, self.cfg, symbol, state)
+                if res.ok:
+                    (self.guardian._save() if self.guardian else manual.save_state(self.cfg.state_file, state))
+                    log.info("Manueller Verkauf %s: %s", symbol, res.message)
+                    try:
+                        from trading_bot.notify import Notifier
+                        Notifier(self.cfg.telegram_token, self.cfg.telegram_chat_id).send(f"VERKAUFT (manuell) {symbol}: {res.message}")
+                    except Exception:
+                        pass
+                else:
+                    log.warning("Manueller Verkauf %s fehlgeschlagen: %s", symbol, res.message)
+                self.q.put(("msg", "Verkauf erledigt" if res.ok else "Verkauf nicht ausgeführt", res.message))
+            except Exception as e:
+                self.q.put(("msg", "Verkauf nicht ausgeführt", f"Unerwarteter Fehler: {str(e)[:200]}"))
+            self.refresh()
+        threading.Thread(target=work, daemon=True).start()
+
     def stop(self):
         self.stop_ev.set()
         self.refresh_ev.set()

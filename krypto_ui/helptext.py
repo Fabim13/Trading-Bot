@@ -50,7 +50,7 @@ HELP = [
     ("li", "Risiko: Der weite Stop kann pro Coin bis zu ca. 3 % deines Budgets kosten (einstellbar). Betrag = Budget × Risiko ÷ Stop, z. B. 100 € × 3 % ÷ 15 % = 20 €. Deshalb sind die Beträge je Coin kleiner als bei kurzen Trades."),
     ("li", "Du kannst Coins auch unter „Nie anfassen (Langzeit)“ eintragen – dann fasst der Wächter sie gar nicht an."),
     ("h2", "Einen Coin verkaufen"),
-    ("p", "Im Programm gibt es keinen Verkaufen-Knopf. Verkauft wird entweder automatisch durch den Wächter (wenn er scharf geschaltet ist) oder von dir in der Binance-App."),
+    ("p", "Drei Wege: (1) im Programm unter „Positionen“: Coin anklicken → „Ausgewählte jetzt verkaufen …“ (mit Rückfrage, echte Marktorder, braucht das Recht „Spot-Handel“; ein Stop-Auftrag des Wächters wird dabei automatisch abgebrochen), (2) von Hand in der Binance-App, (3) automatisch durch den Wächter, wenn er scharf geschaltet ist."),
     ("li", "Von Hand: In Binance unter „Offene Aufträge“ prüfen, ob ein Stop-/Ziel-Auftrag des Wächters läuft – er bindet die Coins und muss zuerst abgebrochen werden. Dann Trade → Spot → Paar (z. B. XRP/USDT) → Verkaufen → Market → 100 % → verkaufen (oder Convert). Danach im Programm „Jetzt aktualisieren“."),
     ("warn", "Hast du den Stop-Auftrag abgebrochen, aber nicht verkauft, setzt der Wächter ihn beim nächsten Lauf (alle 5 Minuten) wieder. Gleich verkaufen oder den Wächter vorher in den Einstellungen ausschalten."),
     ("li", "Automatisch: Scharf geschalteter Wächter legt Stop-Loss/Take-Profit bei Binance ab – wird einer erreicht, verkauft Binance selbst. Bei kurzfristigen Positionen verkauft er zusätzlich bei einem Verkaufssignal; bei Langfrist-Positionen nur über den weiten Stop. Alle Wächter-Verkäufe stehen im Protokoll."),

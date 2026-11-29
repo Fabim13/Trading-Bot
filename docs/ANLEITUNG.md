@@ -1,6 +1,6 @@
 # Anleitung: So benutzt du den Krypto-Assistenten – und so verkaufst du einen Coin
 
-Der Assistent **schlägt vor, überwacht und sichert ab** – **gekauft wird immer von dir** in der Binance-App. Verkaufen geht entweder **automatisch** (Wächter, nur wenn scharf geschaltet) oder **von Hand** in der Binance-App. Einen „Verkaufen“-Knopf im Programm gibt es bewusst nicht.
+Der Assistent **schlägt vor, überwacht und sichert ab** – **gekauft wird immer von dir** in der Binance-App. Verkaufen geht entweder **automatisch** (Wächter, nur wenn scharf geschaltet) oder **von Hand** in der Binance-App. Zusätzlich gibt es **Positionen → „Ausgewählte jetzt verkaufen …“** (mit Rückfrage, braucht das Recht „Spot-Handel“).
 
 ## 1. Einmalig einrichten
 1. `KryptoAssistent-Setup.exe` installieren und starten (Windows-Warnung: „Weitere Informationen → Trotzdem ausführen“).
@@ -23,13 +23,20 @@ Der Assistent **schlägt vor, überwacht und sichert ab** – **gekauft wird imm
 - Der Halte-Check sagt **„Eher verkaufen“** (nur ein Hinweis, kein Zwang).
 - Du willst Gewinn mitnehmen oder das Geld brauchen.
 
-### Weg A – von Hand in der Binance-App (immer möglich)
+### Weg A – im Programm: „Jetzt verkaufen“ (am einfachsten)
+1. Voraussetzung: API-Key mit **„Lesen“ + „Spot-Handel“** (ohne Auszahlung), Coin liegt im **Spot-Wallet**.
+2. *Positionen* öffnen, den Coin in der Liste **anklicken**, **„Ausgewählte jetzt verkaufen …“**.
+3. Die Rückfrage zeigt Menge, Wert (USDT und €), Ergebnis gegenüber deinem Einstieg und Gebühr. Mit **Ja** wird eine **echte Marktorder** gesendet (unabhängig davon, ob der Wächter im Testlauf ist).
+4. Das Programm **bricht vorher den Stop-/Ziel-Auftrag des Wächters für diesen Coin ab**, verkauft die komplette freie Menge, trägt den Verkauf im *Protokoll* ein und meldet das Ergebnis. Danach verschwindet die Position.
+5. Es verkauft nur, wenn der Key sicher ist (keine Auszahlungsrechte). Meldungen wie „Coins im Earn/Funding-Wallet“ oder „in einem anderen Auftrag gebunden“ bedeuten: erst in Binance ins Spot-Wallet übertragen bzw. den fremden Auftrag abbrechen.
+
+### Weg B – von Hand in der Binance-App (immer möglich)
 1. **Prüfe, ob offene Aufträge des Wächters laufen:** Binance → *Trade (Spot)* → *Offene Aufträge*. Ein OCO-Auftrag (Stop + Ziel) **bindet deine Coins** – verkaufen geht erst, wenn du ihn **abbrichst**.
 2. **Verkaufen:** *Trade → Spot* → Paar z. B. **XRP/USDT** → Reiter **Verkaufen** → **Market (Markt)** → Menge 100 % → *XRP verkaufen*. Alternativ **Convert** (XRP → USDT oder EUR; ohne Gebühr, aber mit Preisaufschlag – Angebot vor Bestätigung ansehen).
 3. **Sofort danach** im Programm „Jetzt aktualisieren“ – die Position verschwindet, der Wächter räumt seinen Eintrag auf.
 4. ⚠ **Hast du den Stop-Auftrag abgebrochen, aber nicht verkauft**, setzt der Wächter ihn beim nächsten Lauf (alle 5 Min) wieder. Entweder gleich verkaufen oder den Wächter vorher unter *Einstellungen → Wächter* ausschalten.
 
-### Weg B – automatisch durch den Wächter
+### Weg C – automatisch durch den Wächter
 - **Scharf schalten:** *Einstellungen → Wächter*: Testlauf abwählen → *Speichern & anwenden* → Sicherheitsabfrage bestätigen. Voraussetzung: API-Key mit „Spot-Handel“ (ohne Auszahlung), die Coins liegen im **Spot-Wallet** (nicht in Earn/Funding).
 - **Was er dann tut:** Er legt Stop-Loss + Take-Profit bei Binance ab; wird einer erreicht, verkauft **Binance** selbst. Bei **kurzfristigen** Positionen verkauft er zusätzlich per Marktorder, wenn das Verkaufssignal erscheint. Bei **Langfrist**-Positionen (weiter Stop, Standard 15 %) verkauft er nur über den Stop.
 - Jeder Wächter-Verkauf steht im *Protokoll* (Reiter oben) mit Grund und Ergebnis.

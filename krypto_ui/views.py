@@ -262,6 +262,8 @@ class PositionsView(tk.Frame):
         top = tk.Frame(self, bg=C["bg"])
         top.pack(fill="x", padx=16, pady=(14, 6))
         ttk.Button(top, text="Konto-Diagnose", command=self._diagnose).pack(side="right")
+        self.sell_btn = ttk.Button(top, text="Ausgewählte jetzt verkaufen …", style="Danger.TButton", command=self._sell)
+        self.sell_btn.pack(side="right", padx=8)
         self.info = tk.Label(top, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=900)
         self.info.pack(side="left", fill="x", expand=True)
         self.snap = None
@@ -269,7 +271,7 @@ class PositionsView(tk.Frame):
         wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
         cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90),
                 ("action", "Empfehlung", 110), ("hold", "Halte-Check", 190), ("stop", "Stop", 100), ("note", "Hinweis", 330)]
-        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse")
+        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse", height=6)
         for k, t, w in cols:
             self.tv.heading(k, text=t)
             self.tv.column(k, width=w, anchor="w" if k in ("coin", "note", "action", "hold") else "e", stretch=(k == "note"))
@@ -313,6 +315,29 @@ class PositionsView(tk.Frame):
         for w in self.form.winfo_children():
             if isinstance(w, (ttk.Entry, ttk.Button)):
                 w.state(["disabled"] if auto else ["!disabled"])
+
+    def _sell(self):
+        sel = self.tv.selection()
+        if not sel or self.snap is None:
+            messagebox.showinfo("Verkaufen", "Bitte zuerst oben in der Liste eine Position auswählen.")
+            return
+        sym = sel[0]
+        a = next((x for x in self.snap.advices if x.symbol == sym), None)
+        cfg = self.app.cfg
+        if not (cfg.api_key and cfg.api_secret):
+            messagebox.showinfo("Verkaufen", "Zum Verkaufen aus dem Programm braucht es einen API-Key mit dem Recht „Spot-Handel“ (Einstellungen → Binance-Zugang).\n\nAlternativ verkaufst du in der Binance-App (siehe Hilfe).")
+            return
+        if a is None:
+            return
+        value = a.qty * a.price
+        eur = f" (≈ {value / self.snap.eur_rate:,.2f} €)" if self.snap.eur_rate else ""
+        if not messagebox.askyesno(
+                f"{sym[:-4]} jetzt verkaufen?",
+                f"ECHTE ORDER bei Binance:\n\n• Verkauf von {a.qty:g} {sym[:-4]} zum aktuellen Marktpreis\n• Wert ca. {value:,.2f} USDT{eur}\n• Ergebnis vs. Einstieg: {(a.price - a.entry) * a.qty:+,.2f} USDT ({a.pnl_pct:+.1f} %)\n"
+                f"• Ein Stop-/Ziel-Auftrag des Wächters für diesen Coin wird vorher abgebrochen\n• Gebühr ca. 0,1 %\n\nDas lässt sich nicht rückgängig machen. Jetzt verkaufen?", icon="warning"):
+            return
+        self.app.set_status(f"Verkaufe {sym[:-4]} …")
+        self.app.engine.sell_now(sym)
 
     def _fix_entry(self, reset=False):
         sel = self.tv.selection()

@@ -140,3 +140,33 @@ def test_smooth_wheel_scrolling_handles_small_deltas_and_child_widgets(tmp_path,
         assert _on_wheel(E3) is None
     finally:
         w.destroy()
+
+
+def test_sell_button_asks_confirmation_and_calls_engine(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from dataclasses import replace
+    from krypto_ui import views
+    from krypto_ui.demo import demo_snapshot
+    from krypto_ui.main import MainWindow
+    w = MainWindow(start_engine=False)
+    try:
+        calls, asked = [], []
+        w.engine.sell_now = lambda s: calls.append(s)
+        monkeypatch.setattr(views.messagebox, "askyesno", lambda t, m, **k: (asked.append(m) or True))
+        monkeypatch.setattr(views.messagebox, "showinfo", lambda *a, **k: None)
+        w.apply_snapshot(demo_snapshot())
+        w.update()
+        w.positions._sell()                                                       # nichts ausgewählt -> kein Verkauf
+        assert calls == []
+        w.positions.tv.selection_set("XRPUSDT")
+        w.positions._sell()                                                       # ohne API-Key -> kein Verkauf
+        assert calls == []
+        w.cfg = replace(w.cfg, api_key="K" * 64, api_secret="S" * 64)
+        w.positions._sell()
+        assert calls == ["XRPUSDT"] and "ECHTE ORDER" in asked[-1] and "9 XRP" in asked[-1]       # Rückfrage mit Details, dann Verkauf
+        monkeypatch.setattr(views.messagebox, "askyesno", lambda t, m, **k: False)
+        w.positions._sell()
+        assert calls == ["XRPUSDT"]                                               # "Nein" -> kein zweiter Verkauf
+    finally:
+        w.destroy()

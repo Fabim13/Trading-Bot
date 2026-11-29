@@ -117,8 +117,8 @@ def test_ignored_and_stop_file_respected(tmp_path):
 
 
 def test_guardian_has_no_buy_capability():
-    import trading_bot.client as c, trading_bot.guardian as g
-    src = open(c.__file__).read() + open(g.__file__).read()
+    import trading_bot.client as c, trading_bot.guardian as g, trading_bot.manual as m
+    src = open(c.__file__).read() + open(g.__file__).read() + open(m.__file__).read()
     assert "market_buy" not in src and '"side": "BUY"' not in src and "side='BUY'" not in src
 
 

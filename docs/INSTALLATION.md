@@ -70,7 +70,25 @@ Weil ein kurzer Trade bei ca. 4 % Gebühr nicht lohnt, kauft man mit der Karte s
 - **Risiko:** Ein weiter Stop kann pro Coin bis zu ca. **3 % deines Budgets** kosten (einstellbar unter *Langfrist-Modus*). Kaufbetrag = Budget × Risiko ÷ Stop, z. B. 100 € × 3 % ÷ 15 % = **ca. 20 €** – passend zu deinem üblichen Betrag. Ein höheres Risiko (z. B. 5 % ⇒ ca. 33 €) erlaubt größere Käufe; 15 € Mindestbetrag brauchen mindestens 2,25 % bei 100 € Budget.
 - Das Urteil des Halte-Checks beruht auf vergangenen Kursen; auch langfristig sind Verluste bis zum Totalverlust möglich.
 
-## 4. Binance-API-Key anlegen (Schritt für Schritt)
+## 4. API-Einstellungen bei Binance – genau das musst du einstellen
+| Einstellung bei Binance | Wert | Warum |
+|---|---|---|
+| Schlüsseltyp | **„Vom System generiert“ (HMAC)** | Das Programm signiert mit HMAC. „Selbst generiert“ (Ed25519/RSA) funktioniert **nicht**. |
+| Name | frei, z. B. `Krypto-Assistent` | nur zur Übersicht |
+| **Lesen aktivieren** | ✔ **an** | Bestände, Guthaben, Trade-Historie, Preise |
+| **Spot- und Margin-Handel aktivieren** | ✔ **an** – nur für Wächter und „Jetzt verkaufen“ | Stop-/Ziel-Aufträge setzen, verkaufen. Nur zum Anschauen/Berater: **aus lassen**. |
+| **Auszahlungen aktivieren** | ✘ **AUS – niemals** | Das Programm lehnt Keys mit Auszahlungsrecht ab (Wächter und Verkauf). |
+| Futures, Margin-Kredit, Universal-Transfer, Internal Transfer, Optionen usw. | ✘ aus | werden nicht gebraucht |
+| IP-Zugriff | **„Nur vertrauenswürdige IPs“** + deine öffentliche IP | schützt den Key, falls er gestohlen wird. Ändert sich deine IP, muss sie bei Binance nachgetragen werden (sonst Fehler -2015). |
+
+**Im Programm eintragen** (*Einstellungen → Binance-Zugang*): API-Key und Secret (Secret wird nur einmal bei Binance angezeigt), dann **„Verbindung testen“**. Erscheint „Verbindung OK … Key-Rechte sind unbedenklich (keine Auszahlung)“, passt alles.
+
+**Was welches Recht kann:**
+- *Nur „Lesen“*: Berater, Konto-Diagnose, Halte-Check, Positionen/Guthaben automatisch – kein Absichern, kein Verkaufen.
+- *„Lesen“ + „Spot-Handel“*: zusätzlich Wächter (Stop-Loss/Take-Profit, automatischer Verkauf) und der Knopf **„Jetzt verkaufen“**.
+- Gekauft wird **nie** vom Programm – auch mit „Spot-Handel“ nicht.
+
+## 5. Binance-API-Key anlegen (Schritt für Schritt)
 Die Beschriftungen bei Binance können leicht abweichen.
 
 1. Bei **binance.com** anmelden (im Browser, z. B. Firefox) → Profil-Symbol → **„API-Verwaltung“**.
@@ -87,7 +105,7 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 
 ![Einstellungen](img/einstellungen.png)
 
-## 5. So arbeitest du mit dem Programm
+## 6. So arbeitest du mit dem Programm
 **Übersicht:** Kennzahlen, **Kaufvorschläge** als Karten, deine **Positionen**. Die Seite aktualisiert sich selbst (Standard alle 5 Minuten; „Jetzt aktualisieren“ löst sofort aus). Bei einem neuen Kaufvorschlag ertönt ein Signal und der Fenstertitel zeigt `(!)`; optional kommt eine Telegram-Nachricht.
 
 **Halte-Check:** Bei jeder Position steht „Lohnt sich Halten?“ – *Halten lohnt sich / Eher halten / Neutral / Eher verkaufen* – auf Basis von Tages-Trend, 30/90-Tage-Entwicklung, Stärke gegenüber Bitcoin, Abstand zum Jahreshoch und Handelsinteresse. Kaufvorschläge zeigen denselben Check als „Langfrist-Check“. Im Detailfenster (*Details & Gründe*) siehst du jeden Faktor. Der Check ist eine Einschätzung und verkauft nie automatisch.
@@ -107,7 +125,7 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 
 ![Details](img/detail.png)
 
-## 6. Den Wächter scharf schalten – Checkliste
+## 7. Den Wächter scharf schalten – Checkliste
 1. API-Key mit „Lesen“ + „Spot-Handel“ (ohne Auszahlung) eingetragen, **„Verbindung testen“ = OK**.
 2. Mindestens einige Tage im **Testlauf** beobachtet (Reiter *Protokoll* zeigt, was er getan *hätte*).
 3. *Einstellungen → Wächter*: **„Testlauf“ abwählen** → *Speichern & anwenden* → Sicherheitsabfrage bestätigen.
@@ -115,14 +133,14 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 
 Notbremse: Lege die Datei `STOP` in `%APPDATA%\KryptoAssistent\data\` an – dann sendet der Wächter keine Orders mehr.
 
-## 7. Wo liegen meine Daten?
+## 8. Wo liegen meine Daten?
 `%APPDATA%\KryptoAssistent\` (Windows-Taste + R, Pfad eingeben):
 - `settings.json` – Einstellungen (Secret verschlüsselt)
 - `data\trades.csv` – Wächter-Trades, `data\app.log` – Protokoll
 
 Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erhalten; zum vollständigen Entfernen den Ordner löschen.
 
-## 8. Fehlerbehebung
+## 9. Fehlerbehebung
 | Meldung / Problem | Lösung |
 |---|---|
 | „Invalid API-key, IP, or permissions“ (-2015) | Berechtigung „Lesen“ aktiv? Richtige öffentliche IP bei Binance eingetragen? Key/Secret ohne Leerzeichen kopiert? |
@@ -135,13 +153,13 @@ Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erh
 | Programm startet nicht / „läuft bereits“ | Es läuft schon (Taskleiste prüfen) oder wurde vom Virenscanner blockiert → Ausnahme setzen. |
 | Alles zurücksetzen | Programm schließen, Ordner `%APPDATA%\KryptoAssistent` löschen. |
 
-## 9. Wichtige Hinweise
+## 10. Wichtige Hinweise
 - **Keine Anlageberatung.** Kurse lassen sich nicht sicher vorhersagen; Verluste bis zum Totalverlust sind möglich. Setze nur Geld ein, dessen Verlust du verkraftest, und beginne klein.
 - Die Strategie ist nicht an echten Marktdaten bewiesen. Prüfe sie vorab mit dem Backtest (`python backtest.py BTCUSDT 3000 --compare`, siehe README) und beobachte den Testlauf.
 - Bei sehr schnellen Kursstürzen kann ein Stop schlechter ausgeführt werden als eingestellt.
 - Erste Version: Die Windows-Oberfläche wurde automatisiert gebaut und getestet (Selbsttest im Build), aber noch nicht mit deinem echten Binance-Konto erprobt. Starte deshalb mit dem Testlauf.
 
-## 10. Für Entwickler
+## 11. Für Entwickler
 ```bash
 pip install -r requirements.txt
 python run_gui.py                 # Oberfläche starten (Python 3.12 mit Tk)
