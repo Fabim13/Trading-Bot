@@ -542,7 +542,7 @@ def test_settings_new_fields(tmp_path, monkeypatch):
     cfg = settings.to_config(s)
     assert cfg.min_position_eur == 15 and cfg.max_position_eur == 50 and cfg.buy_fee_pct == 3.9 and cfg.max_open_positions >= 2
     assert cfg.max_position_pct >= 50 and cfg.max_exposure_pct >= cfg.max_position_pct       # 50-EUR-Kauf wird nicht von der 30-%-Regel gekappt
-    assert cfg.buy_from_balance is False and settings.to_config(dict(s, buy_route="spot (einzahlung per überweisung)")).buy_from_balance is True
+    assert cfg.buy_from_balance is False and settings.to_config(dict(s, buy_route="spot (guthaben im konto)")).buy_from_balance is True
     assert settings.validate(dict(s, min_position_eur=3)) and settings.validate(dict(s, max_position_eur=10))
     assert settings.validate(dict(s, buy_fee_pct=25)) and settings.validate(s) == []
     assert settings.BUY_ROUTES["apple pay / karte"] == 3.9 and settings.BUY_ROUTES["eigene angabe"] is None
@@ -553,7 +553,7 @@ def test_range_up_to_50_eur_and_topup_hint(tmp_path):
     from trading_bot import settings
     from trading_bot.advisor import Advisor
     from dataclasses import replace
-    base = settings.to_config(dict(settings.DEFAULTS, budget_eur=100, buy_route="spot (einzahlung per überweisung)", buy_fee_pct=0.1,
+    base = settings.to_config(dict(settings.DEFAULTS, budget_eur=100, buy_route="spot (guthaben im konto)", buy_fee_pct=0.1,
                                    use_extras=False, use_model=False, coin_mode="list", symbols="ETHUSDT", dry_run=True))
     cfg = replace(base, min_buy_score=-9, holdings_file=str(tmp_path / "h.json"))
     adv = Advisor(cfg, EurClient({}))

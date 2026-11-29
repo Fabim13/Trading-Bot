@@ -42,7 +42,7 @@ RISK_PROFILES = {
 }
 
 
-BUY_ROUTES = {"apple pay / karte": 3.9, "spot (einzahlung per überweisung)": 0.1, "eigene angabe": None}
+BUY_ROUTES = {"apple pay / karte": 3.9, "spot (guthaben im konto)": 0.1, "eigene angabe": None}
 
 
 def app_dir() -> str:
