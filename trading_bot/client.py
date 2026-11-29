@@ -84,6 +84,9 @@ class BinanceClient:
             end = raw[0][0] - 1
         return pd.concat(frames[::-1]).drop_duplicates("open_time").tail(total).reset_index(drop=True)
 
+    def depth(self, symbol: str, limit: int = 100) -> dict:
+        return self._request("GET", self.data_url, "/api/v3/depth", {"symbol": symbol, "limit": limit})
+
     def clock_drift_ms(self) -> int:
         """Abweichung lokale Uhr vs. Binance-Server (signierte Requests brauchen < recvWindow)."""
         t0 = int(time.time() * 1000)

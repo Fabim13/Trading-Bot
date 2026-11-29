@@ -46,6 +46,16 @@ class Config:
     take_profit_pct: float = 3.0
     trailing_stop_pct: float = 1.0
     min_buy_score: int = 3
+    # --- Erweiterte Analyse ---
+    use_extras: bool = False             # Volumen, ADX, höherer Zeitrahmen, BTC-Trend, Fear&Greed, Funding, Orderbuch
+    use_model: bool = False              # statistisches Wahrscheinlichkeitsmodell als Filter
+    min_ev_pct: float = 0.0              # Modell: Mindest-Erwartungswert pro Trade (%)
+    use_atr_stops: bool = False          # Stops/Ziele nach Schwankung (ATR) statt fester Prozent
+    atr_stop_mult: float = 2.5
+    atr_sl_min: float = 1.0
+    atr_sl_max: float = 5.0
+    reward_risk: float = 2.0
+    forecast_horizon: int = 24           # Kerzen für die Prognose-Spanne und das Modell
     min_24h_quote_volume: float = 50_000_000
     fee_pct: float = 0.1
     blacklist: list = field(default_factory=list)
@@ -80,6 +90,11 @@ class Config:
             max_open_positions=int(g("MAX_OPEN_POSITIONS", "2")),
             stop_loss_pct=float(g("STOP_LOSS_PCT", "1.5")), take_profit_pct=float(g("TAKE_PROFIT_PCT", "3.0")),
             trailing_stop_pct=float(g("TRAILING_STOP_PCT", "1.0")), min_buy_score=int(g("MIN_BUY_SCORE", "3")),
+            use_extras=_bool("USE_EXTRAS", True), use_model=_bool("USE_MODEL", True),
+            min_ev_pct=float(g("MIN_EV_PCT", "0")), use_atr_stops=_bool("USE_ATR_STOPS", True),
+            atr_stop_mult=float(g("ATR_STOP_MULT", "2.5")), atr_sl_min=float(g("ATR_SL_MIN", "1.0")),
+            atr_sl_max=float(g("ATR_SL_MAX", "5.0")), reward_risk=float(g("REWARD_RISK", "2.0")),
+            forecast_horizon=int(g("FORECAST_HORIZON", "24")),
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "50000000")), blacklist=_list("BLACKLIST"),
             auto_sell_on_signal=_bool("AUTO_SELL_ON_SIGNAL", True),
             require_no_withdrawal_key=_bool("REQUIRE_NO_WITHDRAWAL_KEY", True),

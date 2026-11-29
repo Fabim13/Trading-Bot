@@ -5,7 +5,9 @@ from dataclasses import dataclass, field
 from . import holdings as hold
 from .client import BinanceClient, BinanceError
 from .config import Config
-from .risk import Position, exit_reason, intrabar_exit, size_usdt, stop_level
+from .market_data import ContextProvider
+from .model import ModelCache, train_model
+from .risk import Position, dynamic_cfg, exit_reason, intrabar_exit, size_usdt, stop_level
 from .strategy import analyze
 
 
@@ -23,6 +25,16 @@ class Suggestion:
     reward_usdt: float
     reasons: list = field(default_factory=list)
     spark: list = field(default_factory=list)   # letzte Schlusskurse für Mini-Chart
+    sl_pct: float = 0.0
+    tp_pct: float = 0.0
+    prob: float | None = None                   # Modell: P(Ziel vor Stop)
+    ev_pct: float | None = None                 # Modell: Erwartungswert pro Trade in %
+    model_note: str = ""
+    model_metrics: dict = field(default_factory=dict)
+    factors: list = field(default_factory=list)
+    range_low: float | None = None
+    range_high: float | None = None
+    atr_pct: float | None = None
 
 
 @dataclass
@@ -47,6 +59,8 @@ class Overview:
     score: int
     note: str
     spark: list = field(default_factory=list)
+    prob: float | None = None
+    factors: list = field(default_factory=list)
 
 
 class Advisor:
@@ -56,6 +70,9 @@ class Advisor:
         self.notes: list = []
         self.eur_rate: float | None = None    # USDT pro EUR (für die Anzeige in Euro)
         self.source = "manuell (data/holdings.json)"
+        self.ctx = ContextProvider(self.client, cfg.interval) if cfg.use_extras else None
+        self.models = ModelCache()
+        self.market: dict = {}               # Marktumfeld für die Kopfzeile (Fear&Greed, BTC-Trend)
 
     def load_holdings(self) -> dict:
         c = self.cfg
@@ -71,8 +88,8 @@ class Advisor:
 
     # ---- eigene Positionen bewerten ----
     def advise_holding(self, symbol: str, h: dict) -> HoldingAdvice:
-        c = self.cfg
-        df = self.client.klines(symbol, c.interval, 250)
+        df = self.client.klines(symbol, self.cfg.interval, 250)
+        c = dynamic_cfg(df, self.cfg)
         price = self.client.ticker_24h(symbol)["price"]
         pos = Position(symbol, h["qty"], h["entry"], h["entry"])
         spark = [float(x) for x in df["close"].tail(48)]
@@ -85,7 +102,7 @@ class Advisor:
                 return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100,
                                      "VERKAUFEN", note, hit[1], tp, spark)
         reason = exit_reason(pos, price, c.stop_loss_pct, c.take_profit_pct, c.trailing_stop_pct)
-        sig = analyze(df, None, 0, c.min_buy_score)
+        sig = analyze(df, None, 0, c.min_buy_score, use_extras=self.cfg.use_extras)
         stop = stop_level(pos, c.stop_loss_pct, c.trailing_stop_pct)
         if reason:
             action, note = "VERKAUFEN", f"{reason} erreicht"
@@ -95,6 +112,30 @@ class Advisor:
             action = "HALTEN"
             note = f"Stop-Loss bei Binance auf {stop:.4f} setzen/nachziehen"
         return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark)
+
+    # ---- Analyse eines Coins (Indikatoren + Zusatzdaten + Modell) ----
+    def evaluate(self, sym: str, t: dict):
+        c = self.cfg
+        hist = getattr(self.client, "history", None) if c.use_model else None
+        df = hist(sym, c.interval, 1500) if hist else self.client.klines(sym, c.interval, 250)
+        dyn = dynamic_cfg(df, c)
+        ctx = self.ctx.get(sym) if self.ctx else None
+        if ctx:
+            self.market.update(fear_greed=ctx.fear_greed)
+            if ctx.btc_up is not None:
+                self.market["btc_up"] = ctx.btc_up
+        model = prob = ev = None
+        if c.use_model:
+            try:
+                model = self.models.get(sym, lambda: train_model(df, dyn.take_profit_pct, dyn.stop_loss_pct, c.forecast_horizon))
+                if model:
+                    prob = model.predict(df)
+                    ev = model.ev_pct(prob, c.fee_pct * 2) if prob is not None else None
+            except Exception as e:           # Modellfehler darf die Analyse nie blockieren
+                self.notes.append(f"{sym}: Modell nicht verfügbar ({str(e)[:50]})")
+        sig = analyze(df, t, c.min_24h_quote_volume, c.min_buy_score, ctx=ctx, use_extras=c.use_extras, prob=prob,
+                      ev_pct=ev, model_useful=bool(model and model.useful), min_ev_pct=c.min_ev_pct, horizon=c.forecast_horizon)
+        return df, dyn, sig, model
 
     # ---- Hauptlauf ----
     def scan(self):
@@ -120,32 +161,33 @@ class Advisor:
             if sym in held or sym in c.blacklist:
                 continue
             try:
-                df = self.client.klines(sym, c.interval, 250)
                 t = self.client.ticker_24h(sym)
+                df, dyn, sig, model = self.evaluate(sym, t)
             except BinanceError as e:
                 overview.append(Overview(sym, 0, "FEHLER", 0, str(e)[:60])); continue
-            sig = analyze(df, t, c.min_24h_quote_volume, c.min_buy_score)
             spark = [float(x) for x in df["close"].tail(48)]
             if sig.action != "BUY":
-                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark))
+                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark, sig.prob, sig.factors))
                 continue
             if len(held) + len(suggestions) >= c.max_open_positions:
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark))
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors))
                 continue
-            size = size_usdt(capital, invested, free, c)
+            size = size_usdt(capital, invested, free, dyn)
             try:
                 qty = self.client.round_qty(sym, size / t["price"])
                 min_n = self.client.min_notional(sym)
             except BinanceError:
                 qty, min_n = size / t["price"], 5.0
             if qty * t["price"] < max(min_n, 5):
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark))
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark, sig.prob, sig.factors))
                 continue
             size = qty * t["price"]
             suggestions.append(Suggestion(
                 sym, t["price"], sig.score, t["price"] * 1.002,
-                t["price"] * (1 - c.stop_loss_pct / 100), t["price"] * (1 + c.take_profit_pct / 100),
-                size, qty, size * c.stop_loss_pct / 100, size * c.take_profit_pct / 100, sig.reasons, spark))
+                t["price"] * (1 - dyn.stop_loss_pct / 100), t["price"] * (1 + dyn.take_profit_pct / 100),
+                size, qty, size * dyn.stop_loss_pct / 100, size * dyn.take_profit_pct / 100, sig.reasons, spark,
+                dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
+                model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct))
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         suggestions.sort(key=lambda s: -s.score)
         return suggestions, advices, overview
@@ -177,6 +219,12 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                   f"     Take-Profit: {s.tp:.4f}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
                   f"     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
                   f"     Gründe: " + "; ".join(s.reasons)]
+            if s.prob is not None:
+                m = s.model_metrics
+                L.append(f"     Modell: {s.prob * 100:.0f}% Chance, Ziel vor Stop zu erreichen (Erwartungswert {s.ev_pct:+.2f}% pro Trade) – "
+                         f"Güte AUC {m.get('auc', '?')}, {s.model_note}")
+            if s.range_low:
+                L.append(f"     Statistische 1σ-Spanne ({cfg.forecast_horizon} Kerzen): {s.range_low:.4f} – {s.range_high:.4f}  (ATR {s.atr_pct:.2f}%, Stop {s.sl_pct:.1f}% / Ziel {s.tp_pct:.1f}%)")
     else:
         L.append("KEINE KAUFVORSCHLÄGE – abwarten ist auch eine Entscheidung.")
     if overview:

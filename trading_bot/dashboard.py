@@ -41,6 +41,32 @@ def _signed(v, suffix="", digits=2) -> str:
     return f'<span class="{cls}">{v:+,.{digits}f}{suffix}</span>'
 
 
+def _model_block(s, cfg) -> str:
+    out = ""
+    if s.sl_pct:
+        out += f'<div class="row"><span>Stop / Ziel (ATR {s.atr_pct or 0:.2f}%)</span><span class="num"><span class="neg">−{s.sl_pct:.1f}%</span> / <span class="pos">+{s.tp_pct:.1f}%</span></span></div>'
+    if s.prob is not None:
+        m = s.model_metrics or {}
+        cls = "pos" if (s.ev_pct or 0) > 0 else "neg"
+        out += (f'<div class="row"><span>Chance „Ziel vor Stop“</span><b class="num">{s.prob * 100:.0f} %</b></div>'
+                f'<div class="bar"><i style="width:{min(100, s.prob * 100):.0f}%"></i></div>'
+                f'<div class="row"><span>Erwartungswert / Trade</span><b class="num {cls}">{(s.ev_pct or 0):+.2f} %</b></div>'
+                f'<div class="note">Modell-Güte AUC {m.get("auc", "–")} (0,5 = Zufall) · {e(s.model_note)}</div>')
+    if s.range_low:
+        out += (f'<div class="row"><span>Statistische Spanne ({cfg.forecast_horizon} Kerzen, 1σ ≈ 68 %)</span>'
+                f'<span class="num">{s.range_low:,.4f} – {s.range_high:,.4f}</span></div>')
+    return out
+
+
+def _factor_details(factors) -> str:
+    if not factors:
+        return ""
+    rows = "".join(f'<div class="row"><span>{e(n)}</span><span class="num">{_score(p) if p else "±0"} <small class="sub">{e(t)}</small></span></div>'
+                   for n, p, t in factors)
+    total = sum(p for _, p, _ in factors)
+    return f'<details class="why"><summary>Warum? {len(factors)} Faktoren, Summe {total:+d}</summary>{rows}</details>'
+
+
 def _read_journal(path: str, n: int = 10):
     if not os.path.exists(path):
         return [], 0.0
@@ -84,13 +110,13 @@ h1{font-size:22px;margin:0;letter-spacing:-.01em}h2{font-size:13px;text-transfor
 table{width:100%;border-collapse:collapse;font-size:14px}th{font-size:12px;color:var(--mute);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
 td.nw,.nw{white-space:nowrap}td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}td.r,th.r{text-align:right}.tw{overflow-x:auto}
 .warnbox{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:13px;margin-top:8px}
-footer{margin-top:34px;color:var(--mute);font-size:12px}
+details.why{margin-top:10px;font-size:13px}details.why summary{cursor:pointer;color:var(--acc);font-weight:600}details.why .row{font-size:13px}footer{margin-top:34px;color:var(--mute);font-size:12px}
 @media(max-width:520px){.hs{display:none}td,th{padding:9px 6px}.kpi .val{font-size:22px}.grid{grid-template-columns:1fr}}
 """
 
 
 def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, eur_rate=None, now=None,
-                    live: bool = False, refresh_seconds: int = 0) -> str:
+                    live: bool = False, refresh_seconds: int = 0, market: dict | None = None) -> str:
     notes = notes or []
     eur = lambda usdt: f"≈ {usdt / eur_rate:,.2f} €" if eur_rate else ""
     state = {}
@@ -111,6 +137,13 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
     n_sell = sum(a.action == "VERKAUFEN" for a in advices)
 
     mode = ('<span class="badge warn">Testlauf (DRY-RUN)</span>' if cfg.dry_run else '<span class="badge pos">Wächter LIVE</span>')
+    mk = market or {}
+    if mk.get("fear_greed") is not None:
+        fg = mk["fear_greed"]
+        lab = "extreme Angst" if fg <= 20 else "Angst" if fg <= 40 else "neutral" if fg <= 60 else "Gier" if fg <= 80 else "extreme Gier"
+        mode += f'<span class="badge {"pos" if fg <= 40 else "neg" if fg > 60 else ""}" title="Fear &amp; Greed Index">Stimmung {fg}/100 · {lab}</span>'
+    if mk.get("btc_up") is not None:
+        mode += f'<span class="badge {"pos" if mk["btc_up"] else "neg"}">Bitcoin-Trend {"↑ aufwärts" if mk["btc_up"] else "↓ abwärts"}</span>'
     if paused:
         mode += '<span class="badge neg">PAUSIERT (STOP-Datei)</span>'
     ts = time.strftime("%d.%m.%Y %H:%M", time.localtime(now or time.time()))
@@ -153,7 +186,9 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
                 f'<div class="row"><span>Nur kaufen bis</span><b class="num">{s.entry_max:,.4f}</b></div>'
                 f'<div class="row"><span>Max. Verlust / Ziel</span><span class="num"><span class="neg">−{s.risk_usdt:,.2f}</span> / <span class="pos">+{s.reward_usdt:,.2f}</span> USDT</span></div>'
                 f'{_levels(s.stop, s.price, s.price, s.tp)}'
+                f'{_model_block(s, cfg)}'
                 f'<div class="chips">{"".join(f"<span class=chip>{e(r)}</span>" for r in s.reasons)}</div>'
+                f'{_factor_details(s.factors)}'
                 f'<div class="note">Nach deinem Kauf sichert der Wächter die Position automatisch ab.</div></div>')
         o.append('</div>')
     else:
@@ -182,14 +217,14 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
 
     # --- Markt ---
     o.append('<h2>Markt-Übersicht</h2><div class="card tw"><table><thead><tr><th>Coin</th><th class="r">Kurs</th><th class="hs">Verlauf</th>'
-             '<th>Signal</th><th class="r">Score</th><th class="hs">Hinweis</th></tr></thead><tbody>')
-    rows = list(overview) + [type("S", (), dict(symbol=s.symbol, price=s.price, action="KAUFEN", score=s.score, note="Siehe Kaufvorschlag", spark=s.spark))() for s in suggestions]
+             '<th>Signal</th><th class="r">Score</th><th class="r hs">Chance</th><th class="hs">Hinweis</th></tr></thead><tbody>')
+    rows = list(overview) + [type("S", (), dict(symbol=s.symbol, price=s.price, action="KAUFEN", score=s.score, note="Siehe Kaufvorschlag", spark=s.spark, prob=s.prob))() for s in suggestions]
     for r in sorted(rows, key=lambda r: -r.score):
         cls = "pos" if r.action == "KAUFEN" else "neg" if r.action == "SELL" else "mid"
         o.append(f'<tr><td><b>{e(r.symbol[:-4])}</b></td><td class="r num">{r.price:,.4f}</td><td class="hs">{_spark(r.spark, 110, 30)}</td>'
-                 f'<td class="{cls}"><b>{e(r.action)}</b></td><td class="r">{_score(r.score)}</td><td class="sub hs">{e(r.note)}</td></tr>')
+                 f'<td class="{cls}"><b>{e(r.action)}</b></td><td class="r">{_score(r.score)}</td><td class="r num hs">{f"{r.prob * 100:.0f} %" if getattr(r, "prob", None) is not None else "–"}</td><td class="sub hs">{e(r.note)}</td></tr>')
     if not rows:
-        o.append('<tr><td colspan="6" class="empty">Keine Daten.</td></tr>')
+        o.append('<tr><td colspan="7" class="empty">Keine Daten.</td></tr>')
     o.append('</tbody></table></div>')
 
     # --- Journal ---

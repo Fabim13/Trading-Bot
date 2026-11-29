@@ -17,7 +17,7 @@ from .client import BinanceClient, BinanceError
 from .config import Config
 from .journal import log_trade
 from .notify import Notifier
-from .risk import Position, stop_level
+from .risk import Position, dynamic_cfg, stop_level
 from .strategy import analyze
 
 log = logging.getLogger("guardian")
@@ -110,12 +110,12 @@ class Guardian:
                     return
                 st["oco_id"] = None                       # storniert -> neu absichern
 
-        sig = analyze(df, None, 0, c.min_buy_score)
+        sig = analyze(df, None, 0, c.min_buy_score, use_extras=c.use_extras)
         if c.auto_sell_on_signal and sig.action == "SELL":
             self._sell(sym, h, st, price, "Verkaufssignal: " + "; ".join(sig.reasons[:2]))
             return
 
-        lv = compute_levels(pos, price, c)
+        lv = compute_levels(pos, price, dynamic_cfg(df, c))   # ATR-basiert; Stop wird nur nachgezogen, nie gelockert
         st = self.state.setdefault(sym, {"oco_id": None, "oco_stop": 0.0, "oco_tp": 0.0})
         st.update(high=pos.high, last_check=now_ms())
         if lv.emergency and not st.get("oco_id"):

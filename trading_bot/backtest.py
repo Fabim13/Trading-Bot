@@ -6,13 +6,13 @@ Eröffnung von Kerze i+1 ausgeführt. SL/TP/Trailing werden pessimistisch über 
 import pandas as pd
 
 from .config import Config
-from .risk import Position, intrabar_exit
+from .risk import Position, dynamic_cfg, intrabar_exit
 from .strategy import analyze
 
 
 def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warmup: int = 60) -> dict:
     fee = cfg.fee_pct / 100
-    cash, pos, pending = start_usdt, None, None
+    cash, pos, pending, lv = start_usdt, None, None, cfg
     trades, equity = [], []
 
     def close(price, reason):
@@ -29,6 +29,7 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
             qty = cfg.trade_usdt * (1 - fee) / row.open
             cash -= cfg.trade_usdt
             pos = Position("BT", qty, row.open, row.open)
+            lv = dynamic_cfg(df.iloc[:i], cfg)          # ATR-Stops mit Daten bis zur Signalkerze
         elif pending == "SELL" and pos:
             close(row.open, "Verkaufssignal")
         pending = None
@@ -36,7 +37,7 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
         # 2) Risikoregeln intrabar (pessimistisch: erst Low, dann High)
         if pos:
             hit = intrabar_exit(pos, row.open, row.high, row.low,
-                                cfg.stop_loss_pct, cfg.take_profit_pct, cfg.trailing_stop_pct)
+                                lv.stop_loss_pct, lv.take_profit_pct, lv.trailing_stop_pct)
             if hit:
                 close(hit[1], hit[0])
 
@@ -44,7 +45,7 @@ def run_backtest(df: pd.DataFrame, cfg: Config, start_usdt: float = 1000.0, warm
 
         # 3) Signal aus der geschlossenen Kerze -> Order für nächste Eröffnung
         if i < len(df) - 1:
-            action = analyze(df.iloc[: i + 1], min_buy_score=cfg.min_buy_score).action
+            action = analyze(df.iloc[: i + 1], min_buy_score=cfg.min_buy_score, use_extras=cfg.use_extras).action
             if action == "BUY" and pos is None:
                 pending = "BUY"
             elif action == "SELL" and pos:

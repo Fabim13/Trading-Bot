@@ -231,3 +231,114 @@ def test_app_error_page_and_live_dashboard(tmp_path):
     html = build_dashboard(cfg, [], [], [], live=True, refresh_seconds=60)
     assert 'http-equiv="refresh" content="60"' in html and "/refresh" in html and "/quit" in html
     assert "http-equiv" not in build_dashboard(cfg, [], [], [])
+
+
+# ---------- Erweiterte Analyse ----------
+def ohlcv(n=300, drift=0.001, vol=0.004, seed=5):
+    rng = np.random.default_rng(seed)
+    c = 100 * np.exp(np.cumsum(rng.normal(drift, vol, n)))
+    return pd.DataFrame({"open": c, "close": c, "high": c * (1 + abs(rng.normal(0, .002, n))),
+                         "low": c * (1 - abs(rng.normal(0, .002, n))), "volume": rng.uniform(80, 120, n)})
+
+
+def test_extras_off_is_backward_compatible_and_on_adds_factors():
+    from trading_bot.market_data import Context
+    df = ohlcv()
+    base = analyze(df, min_buy_score=1)
+    same = analyze(df, min_buy_score=1, ctx=Context(fear_greed=10, btc_up=False), use_extras=False)
+    assert base.score == same.score                                   # ohne use_extras ändert sich nichts
+    ext = analyze(df, min_buy_score=1, ctx=Context(fear_greed=90, funding=0.001, ob_ratio=0.5, htf_up=False), use_extras=True)
+    names = [n for n, _, _ in ext.factors]
+    assert {"Stimmung", "Funding", "Orderbuch", "Übergeordneter Trend"} <= set(names)
+    assert ext.score < base.score and ext.range_low < ext.price < ext.range_high and ext.atr_pct > 0
+
+
+def test_btc_downtrend_blocks_buys_and_model_veto():
+    from trading_bot.market_data import Context
+    prices = list(np.linspace(100, 160, 240)) + [150, 147, 146, 148, 152, 156, 158, 160]
+    df = pd.DataFrame({"close": prices})
+    ok = analyze(df, min_buy_score=1)
+    if ok.action == "BUY":                                            # nur prüfen, wenn der Kern kaufen würde
+        assert analyze(df, min_buy_score=1, ctx=Context(btc_up=False), use_extras=True).action == "HOLD"
+        veto = analyze(df, min_buy_score=1, prob=0.2, ev_pct=-0.5, model_useful=True)
+        assert veto.action == "HOLD" and "Modell" in veto.reasons[-1]
+        ignored = analyze(df, min_buy_score=1, prob=0.2, ev_pct=-0.5, model_useful=False)
+        assert ignored.action == "BUY" and "ohne nachweisbare" in ignored.model_note   # unnützes Modell wird ignoriert
+
+
+def test_model_detects_skill_and_noise():
+    from trading_bot.model import label_barriers, train_model
+    rng = np.random.default_rng(3)
+
+    def make(mom, n=1800):
+        r = np.zeros(n)
+        for i in range(1, n):
+            r[i] = mom * r[i - 1] + rng.normal(0, 0.004)
+        c = 100 * np.exp(np.cumsum(r))
+        return pd.DataFrame({"close": c, "high": c * (1 + abs(rng.normal(0, .002, n))),
+                             "low": c * (1 - abs(rng.normal(0, .002, n))), "volume": rng.uniform(50, 150, n)})
+    noise, skill = train_model(make(0.0), 1.0, 0.6, 12), train_model(make(0.35), 1.0, 0.6, 12)
+    assert not noise.useful and skill.useful and skill.metrics["auc"] > noise.metrics["auc"]
+    p = skill.predict(make(0.35))
+    assert 0 < p < 1 and skill.ev_pct(0.9) > skill.ev_pct(0.2)
+    # Pessimistisch: Stop und Ziel in derselben Kerze -> Stop gewinnt
+    d = pd.DataFrame({"close": [100.0, 100, 100], "high": [100.0, 105, 100], "low": [100.0, 95, 100]})
+    assert label_barriers(d, 3, 3, 1)[0] == 0.0
+
+
+def test_atr_stops_scale_with_volatility_and_are_clamped():
+    from trading_bot.risk import dynamic_cfg
+    calm, wild = ohlcv(vol=0.001), ohlcv(vol=0.02)
+    cfg = Config(use_atr_stops=True)
+    a, b = dynamic_cfg(calm, cfg), dynamic_cfg(wild, cfg)
+    assert a.stop_loss_pct == cfg.atr_sl_min and b.stop_loss_pct > a.stop_loss_pct and b.stop_loss_pct <= cfg.atr_sl_max
+    assert abs(b.take_profit_pct - b.stop_loss_pct * cfg.reward_risk) < 0.02
+    assert dynamic_cfg(wild, Config()) is not None and dynamic_cfg(wild, Config()).stop_loss_pct == Config().stop_loss_pct
+
+
+def test_context_provider_degrades_gracefully(monkeypatch):
+    import requests
+    from trading_bot.market_data import ContextProvider
+
+    def boom(*a, **k):
+        raise requests.ConnectionError("offline")
+    monkeypatch.setattr(requests, "get", boom)
+
+    class C:
+        def depth(self, s, n):
+            return {"bids": [["99.5", "10"], ["99", "5"]], "asks": [["100.5", "4"], ["101", "2"]]}
+
+        def klines(self, s, i, n):
+            return ohlcv(250)
+    ctx = ContextProvider(C(), "1h").get("ETHUSDT")
+    assert ctx.fear_greed is None and ctx.funding is None          # Quellen offline -> einfach übersprungen
+    assert ctx.ob_ratio and ctx.ob_ratio > 1 and ctx.btc_up in (True, False) and ctx.htf_up in (True, False)
+    assert ContextProvider(C(), "1h").get("BTCUSDT").btc_up is None
+
+
+def test_advisor_evaluate_with_extras_and_model(tmp_path):
+    from trading_bot.advisor import Advisor
+    from trading_bot.dashboard import build_dashboard
+    from trading_bot.market_data import Context
+
+    class Cl(AdvisorClient):
+        def history(self, s, i, n):
+            return ohlcv(1500, drift=0.0005)
+
+        def ticker_24h(self, s):
+            return {"price": float(ohlcv(1500, drift=0.0005)["close"].iloc[-1]), "change_pct": 1, "quote_volume": 1e9}
+
+    class FakeCtx:
+        def get(self, s):
+            return Context(fear_greed=15, funding=0.0, ob_ratio=1.5, btc_up=True, htf_up=True)
+    cfg = Config(symbols=["ETHUSDT"], use_extras=True, use_model=True, use_atr_stops=True, min_buy_score=1,
+                 holdings_file=str(tmp_path / "h.json"), journal_file=str(tmp_path / "t.csv"),
+                 state_file=str(tmp_path / "s.json"), stop_file=str(tmp_path / "S"))
+    adv = Advisor(cfg, Cl({}))
+    adv.ctx = FakeCtx()
+    t = adv.client.ticker_24h("ETHUSDT")
+    df, dyn, sig, model = adv.evaluate("ETHUSDT", t)
+    assert model is not None and sig.prob is not None and sig.ev_pct is not None and sig.factors
+    assert adv.market["fear_greed"] == 15 and dyn.stop_loss_pct >= cfg.atr_sl_min
+    html = build_dashboard(cfg, [], [], [], market=adv.market)
+    assert "Stimmung 15/100" in html and "Bitcoin-Trend" in html

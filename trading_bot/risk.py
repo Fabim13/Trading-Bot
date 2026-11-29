@@ -57,3 +57,16 @@ def size_usdt(capital: float, exposure: float, free: float, cfg) -> float:
     by_risk = capital * cfg.risk_per_trade_pct / 100 / (cfg.stop_loss_pct / 100)
     room = capital * cfg.max_exposure_pct / 100 - exposure
     return max(0.0, min(by_risk, capital * cfg.max_position_pct / 100, cfg.trade_usdt, room, free))
+
+
+def dynamic_cfg(df, cfg):
+    """ATR-basierte Stop-/Ziel-Abstände: volatile Coins bekommen weitere Stops (und dank risikobasierter
+    Positionsgröße kleinere Positionen), ruhige Coins engere. Ohne USE_ATR_STOPS: feste Prozentwerte."""
+    if not getattr(cfg, "use_atr_stops", False) or not {"high", "low"} <= set(df.columns) or len(df) < 30:
+        return cfg
+    from dataclasses import replace
+    from . import indicators as ind
+    atr_pct = float(ind.atr(df).iloc[-1] / df["close"].iloc[-1] * 100)
+    sl = min(max(atr_pct * cfg.atr_stop_mult, cfg.atr_sl_min), cfg.atr_sl_max)
+    return replace(cfg, stop_loss_pct=round(sl, 2), take_profit_pct=round(sl * cfg.reward_risk, 2),
+                   trailing_stop_pct=round(sl * 0.7, 2))

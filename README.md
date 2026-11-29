@@ -8,6 +8,9 @@
 | **Wächter** | `python main.py` | Sichert deine Coins mit Stop-Loss + Take-Profit (OCO) bei Binance, zieht Stop nach, **verkauft** bei Verkaufssignal | *Lesen + Spot-Handel*, nie Auszahlung |
 | Backtest | `python backtest.py BTCUSDT` | Strategie an historischen Daten testen | keiner |
 
+## Wie die Signale entstehen
+Technische Indikatoren (EMA, MACD, RSI, Bollinger) **plus** Volumen, Trendstärke (ADX), übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding-Rate und Orderbuch, ATR-basierte Stops und ein selbstprüfendes Wahrscheinlichkeitsmodell. Jeder Faktor ist im Dashboard unter „Warum?“ aufgeschlüsselt. Details und Grenzen: [docs/STRATEGIE.md](docs/STRATEGIE.md). Prüfen, ob die Erweiterungen wirklich helfen: `python backtest.py BTCUSDT 3000 --compare` und `--model`.
+
 ## Windows-Programm (empfohlen)
 `KryptoAssistent.exe` per Doppelklick: eigenes Fenster, Dashboard **lädt sich selbst neu**, Wächter läuft mit – siehe [docs/WINDOWS_APP.md](docs/WINDOWS_APP.md). Unter Linux/Mac: `python app.py`.
 

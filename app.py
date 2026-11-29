@@ -121,7 +121,7 @@ def build_scan_fn(cfg):
         adv = Advisor(cfg, client)
         result = adv.scan()
         return build_dashboard(cfg, *result, source=adv.source, notes=adv.notes, eur_rate=adv.eur_rate,
-                               live=True, refresh_seconds=60)
+                               live=True, refresh_seconds=60, market=adv.market)
     return scan
 
 

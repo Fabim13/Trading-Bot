@@ -51,7 +51,7 @@ if __name__ == "__main__":
             f.write(report)
         page = os.path.abspath("data/dashboard.html")
         with open(page, "w", encoding="utf-8") as f:
-            f.write(build_dashboard(cfg, *result, source=adv.source, notes=adv.notes, eur_rate=adv.eur_rate))
+            f.write(build_dashboard(cfg, *result, source=adv.source, notes=adv.notes, eur_rate=adv.eur_rate, market=adv.market))
         print(f"\nDashboard: {page}")
         if a.open:
             webbrowser.open("file://" + page)
