@@ -126,7 +126,7 @@ Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erh
 |---|---|
 | „Invalid API-key, IP, or permissions“ (-2015) | Berechtigung „Lesen“ aktiv? Richtige öffentliche IP bei Binance eingetragen? Key/Secret ohne Leerzeichen kopiert? |
 | „Daten gerade nicht abrufbar“ | Internet/VPN prüfen. In manchen Ländern ist Binance gesperrt. Das Programm versucht es automatisch erneut. |
-| Zeitfehler (-1021) | Windows-Uhr synchronisieren: Einstellungen → Zeit & Sprache → „Jetzt synchronisieren“. |
+| Zeitfehler (-1021, „Timestamp ahead of server time“) | Ab Version 1.1.2 gleicht das Programm die Abweichung der Windows-Uhr automatisch aus. In älteren Versionen: Windows-Uhr synchronisieren (Einstellungen → Zeit & Sprache → „Jetzt synchronisieren“) oder die neueste Version installieren. |
 | „WÄCHTER DEAKTIVIERT: API-Key erlaubt Auszahlungen“ | Neuen Key **ohne** Auszahlungsrecht anlegen. |
 | Keine Kaufvorschläge | Normal: nur starke Signale werden vorgeschlagen. Unter *Märkte* siehst du, warum ein Coin keins hat. |
 | Programm startet nicht / „läuft bereits“ | Es läuft schon (Taskleiste prüfen) oder wurde vom Virenscanner blockiert → Ausnahme setzen. |

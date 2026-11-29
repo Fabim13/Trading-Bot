@@ -186,5 +186,5 @@ class SettingsView(tk.Frame):
                     msg += "\nKey-Rechte sind unbedenklich (keine Auszahlung)."
                 self.app.q.put(("msg", "Verbindung testen", msg))
             except Exception as e:
-                self.app.q.put(("msg", "Verbindung fehlgeschlagen", f"{str(e)[:300]}\n\nTipp: IP-Beschränkung, Berechtigung „Lesen“ und Windows-Uhr prüfen (siehe Hilfe)."))
+                self.app.q.put(("msg", "Verbindung fehlgeschlagen", f"{str(e)[:300]}\n\nTipp: IP-Beschränkung und Berechtigung „Lesen“ prüfen (siehe Hilfe). Zeitabweichungen gleicht das Programm selbst aus; sollte die Windows-Uhr stark abweichen, bitte trotzdem synchronisieren."))
         threading.Thread(target=work, daemon=True).start()

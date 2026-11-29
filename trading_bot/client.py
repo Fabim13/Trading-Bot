@@ -27,29 +27,56 @@ class BinanceClient:
         if api_key:
             self.session.headers["X-MBX-APIKEY"] = api_key
         self._filters: dict = {}
+        self._offset: int | None = None       # Serverzeit − lokale Zeit (ms), wird beim ersten signierten Aufruf gemessen
+
+    # ---- Zeit-Abgleich: Eine falsch gehende PC-Uhr darf signierte Anfragen nicht scheitern lassen (Fehler -1021) ----
+    def _sync_time(self) -> int:
+        """Misst die Abweichung zwischen Binance-Serverzeit und lokaler Uhr (ms) und merkt sie sich."""
+        try:
+            t0 = time.time() * 1000
+            srv = self.session.get(self.data_url + "/api/v3/time", timeout=self.timeout).json()["serverTime"]
+            t1 = time.time() * 1000
+            self._offset = int(srv - (t0 + t1) / 2)
+        except Exception:
+            self._offset = getattr(self, "_offset", 0) or 0
+        return self._offset
+
+    def _signed_params(self, params: dict) -> dict:
+        if getattr(self, "_offset", None) is None:
+            self._sync_time()
+        p = dict(params)
+        p["timestamp"] = int(time.time() * 1000) + self._offset - 250      # kleine Sicherheitsreserve: lieber etwas zu früh als zu spät
+        p["recvWindow"] = 10000
+        query = urlencode(p)
+        p["signature"] = hmac.new(self.api_secret.encode(), query.encode(), hashlib.sha256).hexdigest()
+        return p
 
     # ---- Low-level ----
     def _request(self, method: str, base: str, path: str, params: dict | None = None, signed: bool = False):
-        params = dict(params or {})
-        if signed:
-            if not self.api_key or not self.api_secret:
-                raise BinanceError("API-Key/Secret fehlen")
-            params["timestamp"] = int(time.time() * 1000)
-            params["recvWindow"] = 5000
-            query = urlencode(params)
-            params["signature"] = hmac.new(self.api_secret.encode(), query.encode(), hashlib.sha256).hexdigest()
+        base_params = dict(params or {})
+        if signed and (not self.api_key or not self.api_secret):
+            raise BinanceError("API-Key/Secret fehlen")
+        resynced = False
         # Retry mit Backoff nur für idempotente GETs (nie Orders doppelt senden!)
         attempts = 4 if method == "GET" else 1
-        for i in range(attempts):
+        i = 0
+        while i < attempts:
+            p = self._signed_params(base_params) if signed else base_params
             try:
-                r = self.session.request(method, base + path, params=params, timeout=self.timeout)
+                r = self.session.request(method, base + path, params=p, timeout=self.timeout)
             except requests.RequestException as e:
                 if i == attempts - 1:
                     raise BinanceError(f"Netzwerkfehler: {e}")
                 time.sleep(2 ** i)
+                i += 1
+                continue
+            if signed and r.status_code == 400 and '"code":-1021' in r.text.replace(" ", "") and not resynced:
+                self._sync_time()                      # Uhr weicht ab -> Offset neu messen und GENAU EINMAL wiederholen
+                resynced = True                        # (-1021 = Anfrage wurde abgelehnt, nichts ausgeführt -> Wiederholen ist sicher)
                 continue
             if r.status_code in (418, 429, 500, 502, 503) and i < attempts - 1:
                 time.sleep(int(r.headers.get("Retry-After", 2 ** (i + 1))))
+                i += 1
                 continue
             if r.status_code != 200:
                 raise BinanceError(f"{r.status_code} {r.text}")

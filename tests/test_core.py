@@ -641,3 +641,59 @@ def test_longterm_risk_setting_scales_position_size(tmp_path):
     assert abs(size_usdt(100.0, 0, 1000, lt) - 20.0) < 1e-6                              # 100 × 3 % ÷ 15 % = 20
     lt5 = longterm_cfg(settings.to_config(dict(base, longterm_risk_pct=5)), settings.to_config(dict(base, longterm_risk_pct=5)))
     assert size_usdt(100.0, 0, 1000, lt5) > 30
+
+
+# ---------- Zeit-Abgleich (Fehler -1021) ----------
+class _Resp:
+    def __init__(self, code, body, headers=None):
+        self.status_code, self._b, self.headers, self.text = code, body, headers or {}, __import__("json").dumps(body)
+
+    def json(self):
+        return self._b
+
+
+def test_signed_requests_use_server_time_and_retry_once_on_1021():
+    import time as _t
+    from trading_bot.client import BinanceClient, BinanceError
+
+    class Sess:
+        def __init__(self, drift_ms):
+            self.headers, self.calls, self.drift = {}, [], drift_ms      # drift: lokale Uhr geht so viel VOR
+
+        def server_now(self):
+            return _t.time() * 1000 - self.drift
+
+        def get(self, url, timeout=None):
+            return _Resp(200, {"serverTime": int(self.server_now())})
+
+        def request(self, method, url, params=None, timeout=None):
+            self.calls.append(dict(params))
+            if "timestamp" in params and params["timestamp"] > self.server_now() + 1000:
+                return _Resp(400, {"code": -1021, "msg": "Timestamp for this request was 1000ms ahead of the server's time."})
+            return _Resp(200, {"balances": []})
+    c = BinanceClient("k" * 64, "s" * 64, testnet=False)
+    c.session = Sess(drift_ms=5000)                                     # Windows-Uhr 5 s vorgestellt
+    assert c._request("GET", c.trade_url, "/api/v3/account", signed=True) == {"balances": []}
+    ts = c.session.calls[-1]["timestamp"]
+    assert abs(ts - c.session.server_now()) < 800                       # Zeitstempel richtet sich nach der SERVER-Uhr
+    assert len(c.session.calls) == 1                                    # sofort richtig – kein Fehler, kein Wiederholen
+
+    # Nachträgliche Abweichung: erster Versuch -1021, dann Neu-Messung und GENAU EIN Wiederholen
+    c2 = BinanceClient("k" * 64, "s" * 64, testnet=False)
+    c2.session = Sess(drift_ms=0)
+    c2._offset = 6000                                                    # veralteter Offset (Uhr sprang zurück)
+    assert c2._request("POST", c2.trade_url, "/api/v3/order", {"symbol": "X"}, signed=True) == {"balances": []}
+    assert len(c2.session.calls) == 2 and "signature" in c2.session.calls[1]
+
+    # Hartnäckiger Fehler: nicht endlos wiederholen
+    class Bad(Sess):
+        def request(self, method, url, params=None, timeout=None):
+            self.calls.append(dict(params))
+            return _Resp(400, {"code": -1021, "msg": "x"})
+    c3 = BinanceClient("k" * 64, "s" * 64, testnet=False)
+    c3.session = Bad(0)
+    try:
+        c3._request("POST", c3.trade_url, "/api/v3/order", {}, signed=True)
+        raise AssertionError("sollte fehlschlagen")
+    except BinanceError as e:
+        assert "-1021" in str(e) and len(c3.session.calls) == 2         # 1 Versuch + 1 Wiederholung

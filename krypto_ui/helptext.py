@@ -59,7 +59,7 @@ HELP = [
     ("h2", "Fehlerbehebung"),
     ("li", "„Invalid API-key, IP, or permissions“ (-2015): IP-Beschränkung oder Berechtigung prüfen (Lesen aktiv? richtige IP eingetragen?)."),
     ("li", "„Daten gerade nicht abrufbar“: Internet/VPN prüfen. In manchen Ländern ist Binance gesperrt oder per VPN blockiert."),
-    ("li", "Zeitfehler (-1021): Windows-Uhr synchronisieren (Einstellungen → Zeit & Sprache → Jetzt synchronisieren)."),
+    ("li", "Zeitfehler (-1021, „Timestamp ahead of server time“): Das Programm gleicht die Abweichung deiner Windows-Uhr zur Binance-Zeit automatisch aus. Tritt der Fehler in einer älteren Version auf: Windows-Uhr synchronisieren (Einstellungen → Zeit & Sprache → Jetzt synchronisieren) oder die neueste Version installieren."),
     ("li", "Windows-Warnung „Der Computer wurde geschützt“: „Weitere Informationen“ → „Trotzdem ausführen“ (Programm ist nicht signiert)."),
     ("li", "Deine Daten liegen in %APPDATA%\\KryptoAssistent (Einstellungen, Protokolle). Zum Zurücksetzen diesen Ordner löschen."),
 ]
