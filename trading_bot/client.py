@@ -39,20 +39,56 @@ class BinanceClient:
             params["recvWindow"] = 5000
             query = urlencode(params)
             params["signature"] = hmac.new(self.api_secret.encode(), query.encode(), hashlib.sha256).hexdigest()
-        r = self.session.request(method, base + path, params=params, timeout=self.timeout)
-        if r.status_code != 200:
-            raise BinanceError(f"{r.status_code} {r.text}")
-        return r.json()
+        # Retry mit Backoff nur für idempotente GETs (nie Orders doppelt senden!)
+        attempts = 4 if method == "GET" else 1
+        for i in range(attempts):
+            try:
+                r = self.session.request(method, base + path, params=params, timeout=self.timeout)
+            except requests.RequestException as e:
+                if i == attempts - 1:
+                    raise BinanceError(f"Netzwerkfehler: {e}")
+                time.sleep(2 ** i)
+                continue
+            if r.status_code in (418, 429, 500, 502, 503) and i < attempts - 1:
+                time.sleep(int(r.headers.get("Retry-After", 2 ** (i + 1))))
+                continue
+            if r.status_code != 200:
+                raise BinanceError(f"{r.status_code} {r.text}")
+            return r.json()
 
     # ---- Marktdaten ----
     def klines(self, symbol: str, interval: str, limit: int = 200) -> pd.DataFrame:
         raw = self._request("GET", self.data_url, "/api/v3/klines",
                             {"symbol": symbol, "interval": interval, "limit": limit})
+        return self._to_df(raw)
+
+    @staticmethod
+    def _to_df(raw) -> pd.DataFrame:
         df = pd.DataFrame(raw, columns=["open_time", "open", "high", "low", "close", "volume",
                                         "close_time", "quote_volume", "trades", "tb_base", "tb_quote", "ignore"])
         for c in ("open", "high", "low", "close", "volume", "quote_volume"):
             df[c] = df[c].astype(float)
         return df
+
+    def history(self, symbol: str, interval: str, total: int = 3000) -> pd.DataFrame:
+        """Lädt mehr als 1000 Kerzen per Paging (für Backtests)."""
+        frames, end = [], None
+        while sum(len(f) for f in frames) < total:
+            params = {"symbol": symbol, "interval": interval, "limit": 1000}
+            if end:
+                params["endTime"] = end
+            raw = self._request("GET", self.data_url, "/api/v3/klines", params)
+            if not raw:
+                break
+            frames.append(self._to_df(raw))
+            end = raw[0][0] - 1
+        return pd.concat(frames[::-1]).drop_duplicates("open_time").tail(total).reset_index(drop=True)
+
+    def clock_drift_ms(self) -> int:
+        """Abweichung lokale Uhr vs. Binance-Server (signierte Requests brauchen < recvWindow)."""
+        t0 = int(time.time() * 1000)
+        srv = self._request("GET", self.data_url, "/api/v3/time")["serverTime"]
+        return abs(srv - t0)
 
     def ticker_24h(self, symbol: str) -> dict:
         t = self._request("GET", self.data_url, "/api/v3/ticker/24hr", {"symbol": symbol})

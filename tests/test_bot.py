@@ -65,3 +65,27 @@ def test_bot_buy_then_stop_loss(tmp_path):
     bot.step("BTCUSDT")  # Preis 100, Downtrend -> Verkaufssignal
     assert "BTCUSDT" not in bot.positions
     assert bot.broker.usdt > 1000
+
+
+def test_backtest_runs_and_is_consistent():
+    from trading_bot.backtest import run_backtest
+    rng = np.random.default_rng(1)
+    c = 100 + np.cumsum(rng.normal(0, 1, 600))
+    df = pd.DataFrame({"open": c, "high": c + 1, "low": c - 1, "close": c})
+    res = run_backtest(df, Config())
+    assert res["trades"] >= 0 and res["max_drawdown_pct"] <= 0
+    assert abs(res["return_pct"] - res["total_pnl"] / 10) < 0.5  # 1000 USDT Start
+
+
+def test_kill_switch_and_blacklist(tmp_path):
+    from trading_bot.broker import PaperBroker
+    cfg = Config(state_file=str(tmp_path / "s.json"), stop_file=str(tmp_path / "STOP"),
+                 journal_file=str(tmp_path / "t.csv"))
+    client = FakeClient([100])
+    bot = TradingBot(cfg, client, PaperBroker(client, 1000))
+    assert bot.entries_allowed({}) is True
+    bot.broker.usdt = 900  # -10% > 5% Limit
+    assert bot.entries_allowed({}) is False
+    bot.halted = False; bot.day_start_equity = 900
+    open(cfg.stop_file, "w").close()
+    assert bot.entries_allowed({}) is False

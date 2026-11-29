@@ -34,6 +34,13 @@ class Config:
     min_24h_quote_volume: float = 10_000_000
     paper_start_usdt: float = 1000.0
     fee_pct: float = 0.1
+    cooldown_minutes: int = 60
+    max_daily_loss_pct: float = 5.0
+    blacklist: list = field(default_factory=list)
+    telegram_token: str = ""
+    telegram_chat_id: str = ""
+    journal_file: str = "data/trades.csv"
+    stop_file: str = "data/STOP"
     state_file: str = "data/state.json"
 
     @classmethod
@@ -55,4 +62,9 @@ class Config:
             trailing_stop_pct=float(g("TRAILING_STOP_PCT", "1.5")),
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "10000000")),
             paper_start_usdt=float(g("PAPER_START_USDT", "1000")),
+            cooldown_minutes=int(g("COOLDOWN_MINUTES", "60")),
+            max_daily_loss_pct=float(g("MAX_DAILY_LOSS_PCT", "5.0")),
+            blacklist=[x.strip().upper() for x in g("BLACKLIST", "").split(",") if x.strip()],
+            telegram_token=g("TELEGRAM_TOKEN", ""),
+            telegram_chat_id=g("TELEGRAM_CHAT_ID", ""),
         )

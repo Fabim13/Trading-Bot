@@ -16,6 +16,18 @@ python main.py
 pytest                   # Tests
 ```
 
+## Backtest
+```bash
+python backtest.py BTCUSDT 3000   # 3000 Kerzen historisch testen
+```
+Zeigt Trades, Trefferquote, Rendite vs. Buy&Hold und Max-Drawdown. Vergleich mit Freqtrade, Hummingbot & Co.: siehe [docs/VERGLEICH.md](docs/VERGLEICH.md).
+
+## Schutzmechanismen
+- Tagesverlust-Limit (`MAX_DAILY_LOSS_PCT`) → keine neuen Käufe mehr
+- Notbremse: Datei `data/STOP` anlegen
+- Cooldown nach Verkauf, Blacklist, Stop-Loss/Take-Profit/Trailing
+- Optional Telegram-Meldungen, CSV-Journal `data/trades.csv`
+
 ## Modi (Sicherheit zuerst!)
 | DRY_RUN | USE_TESTNET | Wirkung |
 |---|---|---|
