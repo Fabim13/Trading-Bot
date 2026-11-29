@@ -1,0 +1,104 @@
+"""Hintergrund-Motor: Markt prüfen, Wächter ausführen – ohne die Oberfläche zu blockieren."""
+import logging
+import queue
+import threading
+import time
+from dataclasses import dataclass, field
+
+log = logging.getLogger("engine")
+
+
+@dataclass
+class Snapshot:
+    ts: float = 0.0
+    suggestions: list = field(default_factory=list)
+    advices: list = field(default_factory=list)
+    overview: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+    source: str = ""
+    eur_rate: float | None = None
+    market: dict = field(default_factory=dict)
+    scanned: int = 0
+    error: str = ""
+    guardian: str = ""          # Statuszeile des Wächters
+
+
+class QueueLogHandler(logging.Handler):
+    def __init__(self, q):
+        super().__init__(logging.INFO)
+        self.q = q
+
+    def emit(self, record):
+        self.q.put(("log", record.levelname, time.strftime("%H:%M:%S"), record.getMessage()))
+
+
+class Engine:
+    def __init__(self, cfg, q: queue.Queue):
+        self.cfg, self.q = cfg, q
+        self.stop_ev, self.refresh_ev = threading.Event(), threading.Event()
+        self.reload_flag = True
+        self.next_run = 0.0
+        self.guardian = None
+        self.guard_msg = ""
+        self.adv = None
+        self.thread = None
+
+    # ---- Steuerung (aus der Oberfläche) ----
+    def start(self):
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def refresh(self):
+        self.refresh_ev.set()
+
+    def reload(self, cfg):
+        self.cfg, self.reload_flag = cfg, True
+        self.refresh_ev.set()
+
+    def stop(self):
+        self.stop_ev.set()
+        self.refresh_ev.set()
+
+    # ---- intern ----
+    def _build(self):
+        from trading_bot.advisor import Advisor
+        from trading_bot.client import BinanceClient
+        from trading_bot.guardian import Guardian
+        c = self.cfg
+        client = BinanceClient(c.api_key, c.api_secret, testnet=False)
+        self.adv = Advisor(c, client)
+        self.adv.progress = lambda d, t, x: self.q.put(("progress", d, t, x))
+        self.guardian, self.guard_msg = None, "Wächter aus (kein API-Key)" if not c.api_key else "Wächter ausgeschaltet"
+        if c.run_guardian and c.api_key:
+            w = client.withdrawals_enabled()
+            if w is None or w:
+                self.guard_msg = "WÄCHTER DEAKTIVIERT: API-Key erlaubt Auszahlungen oder ist nicht prüfbar"
+                log.error(self.guard_msg)
+            else:
+                self.guardian = Guardian(c, client)
+                self.guard_msg = "Wächter: Testlauf (keine Orders)" if c.dry_run else "Wächter: LIVE (sichert & verkauft, kauft nie)"
+        self.reload_flag = False
+
+    def _loop(self):
+        while not self.stop_ev.is_set():
+            snap = Snapshot(ts=time.time())
+            try:
+                if self.reload_flag:
+                    self._build()
+                snap_res = self.adv.scan()
+                snap.suggestions, snap.advices, snap.overview = snap_res
+                snap.notes, snap.source, snap.eur_rate = list(self.adv.notes), self.adv.source, self.adv.eur_rate
+                snap.market, snap.scanned = dict(self.adv.market), self.adv.scanned
+            except Exception as e:
+                log.warning("Aktualisierung fehlgeschlagen: %s", str(e)[:200])
+                snap.error = str(e)[:300]
+            if self.guardian:
+                try:
+                    self.guardian.run_once()
+                except Exception as e:
+                    log.error("Wächter-Fehler: %s", str(e)[:200])
+            snap.guardian = self.guard_msg
+            self.q.put(("snapshot", snap))
+            self.next_run = time.time() + self.cfg.refresh_minutes * 60
+            self.refresh_ev.wait(self.cfg.refresh_minutes * 60)
+            self.refresh_ev.clear()

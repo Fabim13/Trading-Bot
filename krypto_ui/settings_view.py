@@ -1,0 +1,164 @@
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from trading_bot import settings as st
+
+from .theme import C, font
+from .widgets import Card, ScrollFrame
+
+PROFILE_TXT = {
+    "sehr vorsichtig": "Max. 0,5 % deines Budgets Verlust pro Trade · höchstens 2 Positionen · nur sehr starke Signale (Score ≥ 4)",
+    "vorsichtig": "Max. 1 % Verlust pro Trade · höchstens 2 Positionen · starke Signale (Score ≥ 3)  – Standard",
+    "ausgewogen": "Max. 1,5 % Verlust pro Trade · bis zu 3 Positionen · starke Signale (Score ≥ 3)",
+}
+
+
+class SettingsView(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=C["bg"])
+        self.app = app
+        self.sf = ScrollFrame(self)
+        self.sf.pack(fill="both", expand=True)
+        self.v = {}
+        self._build(self.sf.inner)
+
+    # ---- Bausteine ----
+    def _sec(self, root, title, sub=""):
+        tk.Label(root, text=title.upper(), font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(20, 4))
+        card = Card(root)
+        card.pack(fill="x", padx=14)
+        body = tk.Frame(card, bg=C["card"])
+        body.pack(fill="x", padx=16, pady=12)
+        body.columnconfigure(1, weight=1)
+        body._r = 0
+        if sub:
+            tk.Label(body, text=sub, font=font(9), fg=C["mute"], bg=C["card"], wraplength=820, justify="left").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+            body._r = 1
+        return body
+
+    def _row(self, body, text, widget, hint=""):
+        r = body._r
+        tk.Label(body, text=text, font=font(10), fg=C["text"], bg=C["card"]).grid(row=r, column=0, sticky="w", padx=(0, 16), pady=5)
+        widget.grid(row=r, column=1, sticky="w", pady=5)
+        if hint:
+            tk.Label(body, text=hint, font=font(9), fg=C["mute"], bg=C["card"], wraplength=520, justify="left").grid(row=r, column=2, sticky="w", padx=14)
+        body._r += 1
+
+    def _check(self, body, key, text, hint=""):
+        self.v[key] = tk.BooleanVar()
+        w = ttk.Checkbutton(body, text=text, variable=self.v[key])
+        r = body._r
+        w.grid(row=r, column=0, columnspan=2, sticky="w", pady=4)
+        if hint:
+            tk.Label(body, text=hint, font=font(9), fg=C["mute"], bg=C["card"], wraplength=520, justify="left").grid(row=r, column=2, sticky="w", padx=14)
+        body._r += 1
+
+    def _build(self, root):
+        for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
+                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode"):
+            self.v[k] = tk.StringVar()
+        b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
+        self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
+        cb = ttk.Combobox(b, textvariable=self.v["risk_profile"], values=list(st.RISK_PROFILES), state="readonly", width=18)
+        self._row(b, "Risikoprofil", cb)
+        self.prof = tk.Label(b, text="", font=font(9), fg=C["acc"], bg=C["card"], wraplength=800, justify="left")
+        self.prof.grid(row=b._r, column=0, columnspan=3, sticky="w")
+        b._r += 1
+        cb.bind("<<ComboboxSelected>>", lambda e: self.prof.configure(text=PROFILE_TXT.get(self.v["risk_profile"].get(), "")))
+
+        b = self._sec(root, "Binance-Zugang", "Optional, aber empfohlen: damit liest der Assistent deine Coins und Einkaufspreise selbst. Anleitung: Reiter „Hilfe“. Key NUR mit „Lesen“ (+ „Spot-Handel“ für den Wächter), NIE mit Auszahlung.")
+        self._row(b, "API-Key", ttk.Entry(b, textvariable=self.v["api_key"], width=58))
+        self.secret = ttk.Entry(b, textvariable=self.v["api_secret"], width=58, show="•")
+        self._row(b, "API-Secret", self.secret, "Wird verschlüsselt gespeichert.")
+        row = tk.Frame(b, bg=C["card"])
+        self.show = tk.BooleanVar()
+        ttk.Checkbutton(row, text="Secret anzeigen", variable=self.show, command=lambda: self.secret.configure(show="" if self.show.get() else "•")).pack(side="left")
+        ttk.Button(row, text="Verbindung testen", command=self._test).pack(side="left", padx=14)
+        self._row(b, "", row)
+
+        b = self._sec(root, "Welche Coins werden geprüft?")
+        r1 = tk.Frame(b, bg=C["card"])
+        ttk.Radiobutton(r1, text="Automatisch: die liquidesten Coins von Binance", variable=self.v["coin_mode"], value="auto").pack(anchor="w")
+        ttk.Radiobutton(r1, text="Eigene Liste", variable=self.v["coin_mode"], value="list").pack(anchor="w")
+        self._row(b, "Auswahl", r1)
+        self._row(b, "Anzahl (automatisch)", ttk.Spinbox(b, from_=5, to=100, increment=5, textvariable=self.v["top_coins"], width=8), "z. B. 30 = Top 30 nach 24h-Handelsvolumen")
+        self._row(b, "Eigene Liste", ttk.Entry(b, textvariable=self.v["symbols"], width=58), "Kommagetrennt, z. B. BTCUSDT, ETHUSDT, SOLUSDT")
+        self._row(b, "Nie vorschlagen", ttk.Entry(b, textvariable=self.v["blacklist"], width=58), "z. B. DOGEUSDT")
+        self._row(b, "Nie anfassen (Langzeit)", ttk.Entry(b, textvariable=self.v["ignore_assets"], width=58), "z. B. BTC, ETH – dafür gibt es weder Verkaufstipps noch automatischen Verkauf")
+
+        b = self._sec(root, "Wächter (sichert & verkauft – kauft nie)", "Braucht einen API-Key mit „Lesen“ + „Spot-Handel“ (ohne Auszahlung).")
+        self._check(b, "guardian_on", "Wächter einschalten", "Setzt Stop-Loss + Take-Profit bei Binance für deine Coins.")
+        self._check(b, "dry_run", "Testlauf: nur anzeigen, KEINE Orders senden", "Erst nach einer Testphase ausschalten!")
+        self._check(b, "auto_sell_on_signal", "Bei Verkaufssignal selbst verkaufen", "Aus = nur Stop-Loss/Take-Profit bei Binance.")
+
+        b = self._sec(root, "Analyse")
+        self._check(b, "use_extras", "Zusatzdaten nutzen", "Volumen, Trendstärke, übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding, Orderbuch")
+        self._check(b, "use_model", "Wahrscheinlichkeitsmodell nutzen", "Prüft sich selbst und wird bei fehlender Güte ignoriert.")
+        self._check(b, "use_atr_stops", "Stops nach Schwankung (ATR)", "Aus = feste Prozentwerte.")
+        self._row(b, "Aktualisierung (Minuten)", ttk.Spinbox(b, from_=1, to=60, textvariable=self.v["refresh_minutes"], width=8))
+
+        b = self._sec(root, "Benachrichtigung per Telegram (optional)", "Meldung bei neuen Kaufvorschlägen und Wächter-Aktionen. Token bekommst du vom Telegram-„BotFather“, die Chat-ID über „userinfobot“.")
+        self._row(b, "Bot-Token", ttk.Entry(b, textvariable=self.v["telegram_token"], width=58, show="•"))
+        self._row(b, "Chat-ID", ttk.Entry(b, textvariable=self.v["telegram_chat_id"], width=24))
+
+        bar = tk.Frame(root, bg=C["bg"])
+        bar.pack(fill="x", padx=14, pady=24)
+        ttk.Button(bar, text="Speichern & anwenden", style="Accent.TButton", command=self._save).pack(side="left")
+        ttk.Button(bar, text="Änderungen verwerfen", command=lambda: self.load(self.app.settings)).pack(side="left", padx=10)
+
+    # ---- Laden/Speichern ----
+    def load(self, s):
+        for k, var in self.v.items():
+            var.set(s[k] if isinstance(var, tk.BooleanVar) else str(s[k]))
+        self.prof.configure(text=PROFILE_TXT.get(s["risk_profile"], ""))
+
+    def collect(self):
+        s = dict(self.app.settings)
+        for k, var in self.v.items():
+            s[k] = var.get() if isinstance(var, tk.BooleanVar) else var.get().strip()
+        try:
+            s["budget_eur"] = float(str(s["budget_eur"]).replace(",", "."))
+            s["top_coins"], s["refresh_minutes"] = int(float(s["top_coins"])), int(float(s["refresh_minutes"]))
+        except ValueError:
+            pass
+        return s
+
+    def _save(self):
+        s = self.collect()
+        errs = st.validate(s)
+        if errs:
+            messagebox.showwarning("Bitte prüfen", "\n".join("• " + e for e in errs))
+            return
+        if s["guardian_on"] and not s["dry_run"] and (self.app.settings["dry_run"] or not self.app.settings["guardian_on"]):
+            if not messagebox.askyesno("Wächter scharf schalten?",
+                                       "Der Wächter darf ab jetzt auf deinem ECHTEN Binance-Konto Stop-Loss/Take-Profit-Aufträge setzen und bei Verkaufssignal verkaufen.\n\n"
+                                       "Er kauft nie. Hast du den Testlauf ausreichend beobachtet?", icon="warning"):
+                return
+        self.app.apply_settings(s)
+        messagebox.showinfo("Gespeichert", "Einstellungen gespeichert und angewendet.")
+
+    def _test(self):
+        s = self.collect()
+        if not s["api_key"] or not s["api_secret"]:
+            messagebox.showinfo("Verbindung testen", "Bitte zuerst API-Key und Secret eintragen.")
+            return
+        self.app.set_status("Teste Verbindung …")
+
+        def work():
+            try:
+                from trading_bot.client import BinanceClient
+                c = BinanceClient(s["api_key"].strip(), s["api_secret"].strip(), testnet=False)
+                bal = c.balances()
+                w = c.withdrawals_enabled()
+                msg = f"Verbindung OK. {len(bal)} Coin-Bestände gefunden."
+                if w:
+                    msg += "\n\nACHTUNG: Dieser Key erlaubt AUSZAHLUNGEN. Der Assistent lehnt ihn ab. Erstelle einen neuen Key ohne dieses Recht."
+                elif w is None:
+                    msg += "\n\nHinweis: Rechte konnten nicht geprüft werden."
+                else:
+                    msg += "\nKey-Rechte sind unbedenklich (keine Auszahlung)."
+                self.app.q.put(("msg", "Verbindung testen", msg))
+            except Exception as e:
+                self.app.q.put(("msg", "Verbindung fehlgeschlagen", f"{str(e)[:300]}\n\nTipp: IP-Beschränkung, Berechtigung „Lesen“ und Windows-Uhr prüfen (siehe Hilfe)."))
+        threading.Thread(target=work, daemon=True).start()

@@ -1,0 +1,40 @@
+"""Erfundene Beispieldaten (für Selbsttest und Bildschirmfotos der Oberfläche)."""
+import math
+import time
+
+from trading_bot.advisor import HoldingAdvice, Overview, Suggestion
+from .engine import Snapshot
+
+
+def series(start, drift, amp, n=48, phase=0.0):
+    return [start * (1 + drift * i / n + amp * math.sin(i / 4 + phase)) for i in range(n)]
+
+
+def demo_snapshot() -> Snapshot:
+    sol, eth, btc, xrp, ada, doge = (series(150, .03, .012, phase=2), series(3120, .02, .006), series(98000, -.01, .004, phase=1),
+                                     series(2.4, -.03, .01), series(0.9, .015, .02, phase=3), series(0.31, -.01, .03, phase=4))
+    sug = [Suggestion("SOLUSDT", sol[-1], 4, sol[-1] * 1.002, sol[-1] * .979, sol[-1] * 1.042, 24.8, 0.164, .52, 1.04,
+                      ["EMA9>EMA21 (Aufwärtstrend)", "MACD-Momentum steigt", "RSI 33 überverkauft"], sol, 2.1, 4.2, 0.46, 0.62,
+                      "Modell bestätigt", {"auc": 0.583, "base_rate": 0.34},
+                      [("Trend", 1, "EMA9>EMA21 (Aufwärtstrend)"), ("Momentum", 1, "MACD-Momentum steigt"), ("RSI", 1, "RSI 33 überverkauft"),
+                       ("Volumen", 1, "Volumen 2.1× Durchschnitt bei steigender Kerze"),
+                       ("Übergeordneter Trend", 1, "Übergeordneter Trend (höherer Zeitrahmen) aufwärts"),
+                       ("Funding", -1, "Funding-Rate 0.062% (viele gehebelte Longs)")],
+                      sol[-1] * .955, sol[-1] * 1.05, 1.05),
+           Suggestion("ADAUSDT", ada[-1], 3, ada[-1] * 1.002, ada[-1] * .97, ada[-1] * 1.06, 19.5, 21.0, .59, 1.17,
+                      ["EMA9>EMA21 (Aufwärtstrend)", "ADX 31: starker Aufwärtstrend"], ada, 3.0, 6.0, 0.41, 0.18,
+                      "Modell bestätigt", {"auc": 0.561, "base_rate": 0.33}, [("Trend", 1, "EMA9>EMA21"), ("Trendstärke", 1, "ADX 31")],
+                      ada[-1] * .94, ada[-1] * 1.06, 1.5)]
+    adv = [HoldingAdvice("ETHUSDT", 3085.0, eth[-1], 0.0072, (eth[-1] / 3085 - 1) * 100, "HALTEN",
+                         "Stop-Loss bei Binance auf 3010 setzen/nachziehen", 3010.0, 3290.0, eth),
+           HoldingAdvice("XRPUSDT", 2.55, xrp[-1], 9.0, (xrp[-1] / 2.55 - 1) * 100, "VERKAUFEN",
+                         "Verkaufssignal: EMA9<EMA21 (Abwärtstrend)", 2.51, 2.63, xrp)]
+    names = [("BTCUSDT", btc, "HOLD", -1, "RSI 72 überkauft", .31, -0.8, 9e9), ("DOGEUSDT", doge, "SELL", -2, "EMA9<EMA21 (Abwärtstrend)", None, -3.4, 8e8),
+             ("BNBUSDT", series(620, .004, .004), "HOLD", 1, "Kurs unter EMA200", None, 0.4, 7e8),
+             ("AVAXUSDT", series(38, .01, .015, phase=5), "HOLD", 2, "Modell rät vom Kauf ab", .22, 2.2, 3e8),
+             ("LINKUSDT", series(17, -.02, .02, phase=6), "SELL", -2, "EMA9<EMA21 (Abwärtstrend)", None, -2.1, 2e8)]
+    ov = [Overview(s, v[-1], a, sc, n, v, p, [], ch, vol) for s, v, a, sc, n, p, ch, vol in names]
+    ov.insert(0, Overview("SOLUSDT", sol[-1], "KAUFEN", 4, "Siehe Kaufvorschlag", sol, .46, [], 5.2, 1.2e9))
+    return Snapshot(ts=time.time(), suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
+                    eur_rate=1.08, market={"fear_greed": 28, "btc_up": True}, scanned=30,
+                    notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)")

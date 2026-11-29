@@ -2,6 +2,9 @@
 
 **Kein Programm kann Kurse exakt vorhersagen.** Der Bot schätzt *Wahrscheinlichkeiten* und *Schwankungsbreiten* und kauft nur, wenn viele unabhängige Hinweise zusammenpassen und die Rechnung nach Gebühren positiv ausfällt. Alle Zahlen sind Schätzungen, keine Zusagen.
 
+## 0. Welche Coins?
+Standard: automatisch die liquidesten USDT-Paare (Top 30 nach 24h-Volumen, ohne Stablecoins/Sondertoken). **Zweistufig:** Alle Coins bekommen eine schnelle Vorprüfung (Kerzen + Kern-Indikatoren, parallel); nur die aussichtsreichsten (Standard 8) werden tief analysiert – Zusatzdaten, Wahrscheinlichkeitsmodell, ATR-Stops. Die Vorschläge werden nach Erwartungswert und Score gereiht; die Positionsgröße richtet sich nach dem Risikoprofil.
+
 ## 1. Datenquellen (alle kostenlos, alle optional außer Kerzen)
 | Daten | Quelle | Aussage |
 |---|---|---|

@@ -1,0 +1,125 @@
+# Krypto-Assistent – Installation & Einführung (Windows)
+
+Ein eigenständiges Windows-Programm mit **eigener Oberfläche**. Es braucht **keinen Browser** (auch nicht Firefox) und kein Python – du installierst es wie jedes andere Programm.
+
+![Übersicht](img/uebersicht.png)
+
+## Was das Programm macht
+- Prüft laufend **viele Coins** bei Binance (standardmäßig die 30 liquidesten USDT-Paare, nicht nur Bitcoin) und schlägt dir **Käufe** vor: Betrag, Höchstpreis, Stop-Loss, Ziel, Gewinnchance und alle Gründe.
+- Liest (mit API-Key) deine **Bestände** und sagt dir, ob du halten oder verkaufen solltest.
+- Optional: der **Wächter** sichert deine Coins bei Binance mit Stop-Loss/Take-Profit ab und darf verkaufen.
+- **Du kaufst immer selbst** (z. B. per Apple Pay). Das Programm kann nicht kaufen – im Code gibt es keine Kauf-Funktion.
+
+## 1. Voraussetzungen
+| Was | Details |
+|---|---|
+| Windows | 10 oder 11, 64 Bit |
+| Internet | dauerhaft, solange das Programm läuft |
+| Binance-Konto | Pflicht für Käufe; der API-Key ist optional (siehe unten) |
+| Browser | Firefox o. ä. nur, um bei Binance den API-Key anzulegen – das Programm selbst nutzt keinen |
+
+## 2. Installieren
+1. Installationsdatei **`KryptoAssistent-Setup.exe`** herunterladen: GitHub-Projekt → **Releases** (oder → **Actions** → „Windows-Programm bauen“ → letzter grüner Lauf → unten *Artifacts* → `KryptoAssistent-Windows`, entpacken).
+2. Doppelklick auf die Setup-Datei. Es sind **keine Administratorrechte** nötig (Installation in deinen Benutzerordner).
+3. **Windows-Warnung „Der Computer wurde geschützt“?** Das Programm ist nicht digital signiert. Klicke auf **„Weitere Informationen“ → „Trotzdem ausführen“**. (Firefox/Edge können beim Download ebenfalls warnen: „Behalten“ wählen.)
+4. Im Setup optional ankreuzen:
+   - **Symbol auf dem Desktop**
+   - **Mit Windows starten** – empfohlen, wenn der Wächter regelmäßig laufen soll.
+5. „Fertigstellen“ → das Programm startet.
+
+Ohne Installer: `KryptoAssistent.exe` einzeln ablegen und per Doppelklick starten (portable Variante).
+
+## 3. Erster Start: der Einrichtungsassistent
+Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung (alles später änderbar im Reiter **Einstellungen**).
+
+![Einrichtung](img/wizard2.png)
+
+### Alle Angaben im Überblick
+| Angabe | Pflicht? | Beispiel / Standard | Bedeutung |
+|---|---|---|---|
+| **Budget (EUR)** | **ja** | 100 | Gesamtbetrag, den du einsetzen willst (mind. 10). Daraus werden alle Kaufbeträge berechnet. |
+| **Risikoprofil** | ja | vorsichtig | *sehr vorsichtig* 0,5 % / *vorsichtig* 1 % / *ausgewogen* 1,5 % Verlust pro Trade (vom Budget), 2–3 Positionen, Mindest-Score 4/3/3. |
+| Binance **API-Key** + **Secret** | optional, empfohlen | – | Damit liest das Programm deine Coins + Einkaufspreise selbst. Ohne Key trägst du Käufe im Reiter *Positionen* von Hand ein. Anleitung unten. |
+| **Coins** | ja | automatisch, Top 30 | *Automatisch*: liquideste Coins nach 24h-Volumen (Anzahl 5–100). Oder eigene Liste, z. B. `BTCUSDT, ETHUSDT, SOLUSDT`. |
+| Nie vorschlagen | nein | – | Coins, die nie vorgeschlagen werden, z. B. `DOGEUSDT`. |
+| Nie anfassen (Langzeit) | nein | – | z. B. `BTC, ETH`: für diese Coins gibt es weder Verkaufstipps noch automatische Verkäufe. |
+| **Wächter** an / Testlauf / Verkauf bei Signal | nein | an, **Testlauf**, an | Testlauf = es werden **keine Orders** gesendet. Scharf schalten erst nach einer Testphase. |
+| Zusatzdaten / Modell / ATR-Stops | nein | alle an | Erweiterte Analyse (siehe Hilfe-Reiter). |
+| Aktualisierung (Minuten) | nein | 5 | Wie oft Markt und Wächter laufen. |
+| Telegram Bot-Token + Chat-ID | nein | – | Benachrichtigung aufs Handy bei neuen Kaufvorschlägen. |
+
+**Telegram einrichten (optional):** In Telegram den „BotFather“ öffnen → `/newbot` → Namen vergeben → du erhältst den **Token**. Schreibe deinem neuen Bot eine Nachricht. Die **Chat-ID** erfährst du vom Bot „userinfobot“ (`/start`).
+
+## 4. Binance-API-Key anlegen (Schritt für Schritt)
+Die Beschriftungen bei Binance können leicht abweichen.
+
+1. Bei **binance.com** anmelden (im Browser, z. B. Firefox) → Profil-Symbol → **„API-Verwaltung“**.
+2. **„API erstellen“** → **„Vom System generiert“** → Namen vergeben (z. B. `Krypto-Assistent`) → mit 2FA bestätigen.
+3. **Berechtigungen:**
+   - ✔ **„Lesen aktivieren“** – immer.
+   - ✔ **„Spot- und Margin-Handel aktivieren“** – **nur**, wenn der Wächter für dich Stop-Loss/Take-Profit setzen und verkaufen soll.
+   - ✘ **„Auszahlungen aktivieren“ – NIEMALS.** Das Programm lehnt Schlüssel mit Auszahlungsrecht ab.
+4. **„IP-Zugriff beschränken“ → „Nur vertrauenswürdige IPs“** und deine öffentliche IP eintragen (im Browser „wie ist meine IP“ suchen). Ändert dein Anbieter die IP, musst du sie bei Binance aktualisieren.
+5. **API-Key** und **Secret** kopieren – das Secret wird **nur einmal** angezeigt.
+6. Im Programm: *Einstellungen → Binance-Zugang* einfügen → **„Verbindung testen“**. Erscheint „Verbindung OK“, passt alles.
+
+Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (nur dein Windows-Benutzer kann es lesen).
+
+![Einstellungen](img/einstellungen.png)
+
+## 5. So arbeitest du mit dem Programm
+**Übersicht:** Kennzahlen, **Kaufvorschläge** als Karten, deine **Positionen**. Die Seite aktualisiert sich selbst (Standard alle 5 Minuten; „Jetzt aktualisieren“ löst sofort aus). Bei einem neuen Kaufvorschlag ertönt ein Signal und der Fenstertitel zeigt `(!)`; optional kommt eine Telegram-Nachricht.
+
+**Märkte:** alle geprüften Coins mit Signal, Score, Gewinnchance. Spalten anklicken = sortieren, **Doppelklick = Details** (Kursverlauf und jede einzelne Begründung).
+
+![Märkte](img/maerkte.png)
+
+**Einen Vorschlag umsetzen:**
+1. Auf der Karte prüfen: *Kaufbetrag*, *Nur kaufen bis*, *Stop*, *Ziel*, *Chance „Ziel vor Stop“*, *Erwartungswert*.
+2. In der **Binance-App kaufen** (z. B. per Apple Pay oder im Spot-Handel). Der Coin landet im Spot-Wallet.
+3. Mit API-Key erkennt das Programm den neuen Bestand automatisch. Ist der Wächter an, setzt er sofort Stop-Loss + Take-Profit bei Binance – das wirkt **auch bei ausgeschaltetem PC**.
+
+> **Achtung Gebühren:** Käufe per Karte/Apple Pay sind bei Binance deutlich teurer als Spot-Handel (oft mehrere Prozent). Das kann den kleinen Vorteil eines Signals auffressen. Prüfe die Gebühr vor der Bestätigung.
+
+![Details](img/detail.png)
+
+## 6. Den Wächter scharf schalten – Checkliste
+1. API-Key mit „Lesen“ + „Spot-Handel“ (ohne Auszahlung) eingetragen, **„Verbindung testen“ = OK**.
+2. Mindestens einige Tage im **Testlauf** beobachtet (Reiter *Protokoll* zeigt, was er getan *hätte*).
+3. *Einstellungen → Wächter*: **„Testlauf“ abwählen** → *Speichern & anwenden* → Sicherheitsabfrage bestätigen.
+4. Schließt du das Programm, **bleiben die Stop-Aufträge bei Binance aktiv**. Neue Bestände sichert er aber nur ab, solange das Programm läuft.
+
+Notbremse: Lege die Datei `STOP` in `%APPDATA%\KryptoAssistent\data\` an – dann sendet der Wächter keine Orders mehr.
+
+## 7. Wo liegen meine Daten?
+`%APPDATA%\KryptoAssistent\` (Windows-Taste + R, Pfad eingeben):
+- `settings.json` – Einstellungen (Secret verschlüsselt)
+- `data\trades.csv` – Wächter-Trades, `data\app.log` – Protokoll
+
+Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erhalten; zum vollständigen Entfernen den Ordner löschen.
+
+## 8. Fehlerbehebung
+| Meldung / Problem | Lösung |
+|---|---|
+| „Invalid API-key, IP, or permissions“ (-2015) | Berechtigung „Lesen“ aktiv? Richtige öffentliche IP bei Binance eingetragen? Key/Secret ohne Leerzeichen kopiert? |
+| „Daten gerade nicht abrufbar“ | Internet/VPN prüfen. In manchen Ländern ist Binance gesperrt. Das Programm versucht es automatisch erneut. |
+| Zeitfehler (-1021) | Windows-Uhr synchronisieren: Einstellungen → Zeit & Sprache → „Jetzt synchronisieren“. |
+| „WÄCHTER DEAKTIVIERT: API-Key erlaubt Auszahlungen“ | Neuen Key **ohne** Auszahlungsrecht anlegen. |
+| Keine Kaufvorschläge | Normal: nur starke Signale werden vorgeschlagen. Unter *Märkte* siehst du, warum ein Coin keins hat. |
+| Programm startet nicht / „läuft bereits“ | Es läuft schon (Taskleiste prüfen) oder wurde vom Virenscanner blockiert → Ausnahme setzen. |
+| Alles zurücksetzen | Programm schließen, Ordner `%APPDATA%\KryptoAssistent` löschen. |
+
+## 9. Wichtige Hinweise
+- **Keine Anlageberatung.** Kurse lassen sich nicht sicher vorhersagen; Verluste bis zum Totalverlust sind möglich. Setze nur Geld ein, dessen Verlust du verkraftest, und beginne klein.
+- Die Strategie ist nicht an echten Marktdaten bewiesen. Prüfe sie vorab mit dem Backtest (`python backtest.py BTCUSDT 3000 --compare`, siehe README) und beobachte den Testlauf.
+- Bei sehr schnellen Kursstürzen kann ein Stop schlechter ausgeführt werden als eingestellt.
+- Erste Version: Die Windows-Oberfläche wurde automatisiert gebaut und getestet (Selbsttest im Build), aber noch nicht mit deinem echten Binance-Konto erprobt. Starte deshalb mit dem Testlauf.
+
+## 10. Für Entwickler
+```bash
+pip install -r requirements.txt
+python run_gui.py                 # Oberfläche starten (Python 3.12 mit Tk)
+python run_gui.py --selftest      # Oberfläche mit Demo-Daten aufbauen und beenden
+python backtest.py BTCUSDT 3000 --compare
+```
+Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).

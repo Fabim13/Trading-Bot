@@ -1,0 +1,269 @@
+import logging
+import logging.handlers
+import os
+import queue
+import socket
+import sys
+import threading
+import time
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from trading_bot import settings as st
+from trading_bot.notify import Notifier
+
+from . import theme
+from .engine import Engine, QueueLogHandler, Snapshot
+from .helptext import HELP
+from .settings_view import SettingsView
+from .theme import C, font
+from .views import DetailDialog, LogView, MarketView, OverviewView, PositionsView
+from .widgets import ScrollFrame, badge
+
+APP_NAME = "Krypto-Assistent"
+
+
+def resource(path: str) -> str:
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(base, path)
+
+
+class MainWindow(tk.Tk):
+    def __init__(self, start_engine: bool = True):
+        super().__init__()
+        theme.setup(self)
+        self.title(APP_NAME)
+        self.geometry("1200x820")
+        self.minsize(980, 640)
+        try:
+            self.iconbitmap(resource("assets/icon.ico"))
+        except Exception:
+            pass
+        self.q: queue.Queue = queue.Queue()
+        self.settings = st.load()
+        self.cfg = st.to_config(self.settings)
+        self.engine = Engine(self.cfg, self.q)
+        self.snap: Snapshot | None = None
+        self.known_buys, self._first = set(), True
+        self.details: dict = {}
+        self._build()
+        self.settingsv.load(self.settings)
+        self.after(300, self._poll)
+        self.after(1000, self._tick)
+        self.protocol("WM_DELETE_WINDOW", self._close)
+        if start_engine:
+            if not self.settings["first_run_done"]:
+                self.after(400, self._wizard)
+            else:
+                self.engine.start()
+
+    # ---------- Aufbau ----------
+    def _build(self):
+        head = tk.Frame(self, bg=C["bg"])
+        head.pack(fill="x", padx=20, pady=(14, 4))
+        left = tk.Frame(head, bg=C["bg"])
+        left.pack(side="left")
+        tk.Label(left, text=APP_NAME, font=font(18, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w")
+        self.sub = tk.Label(left, text="Starte …", font=font(9), fg=C["mute"], bg=C["bg"])
+        self.sub.pack(anchor="w")
+        self.badges = tk.Frame(left, bg=C["bg"])
+        self.badges.pack(anchor="w", pady=(6, 0))
+        ttk.Button(head, text="Jetzt aktualisieren", style="Accent.TButton", command=self._refresh).pack(side="right", anchor="n", pady=4)
+        self.prog = ttk.Progressbar(self, mode="determinate", maximum=100)
+        self.prog.pack(fill="x", padx=20, pady=(2, 6))
+        foot = tk.Frame(self, bg=C["card"])
+        foot.pack(fill="x", side="bottom")
+        self.foot_l = tk.Label(foot, text="", font=font(9), fg=C["mute"], bg=C["card"], padx=16, pady=6)
+        self.foot_l.pack(side="left")
+        self.foot_r = tk.Label(foot, text="", font=font(9), fg=C["mute"], bg=C["card"], padx=16)
+        self.foot_r.pack(side="right")
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, padx=14, pady=(0, 6))
+        self.overview, self.market = OverviewView(self.nb, self), MarketView(self.nb, self)
+        self.positions, self.logv, self.settingsv = PositionsView(self.nb, self), LogView(self.nb, self), SettingsView(self.nb, self)
+        self.helpv = self._help_view(self.nb)
+        for w, t in ((self.overview, "Übersicht"), (self.market, "Märkte"), (self.positions, "Positionen"), (self.logv, "Protokoll"),
+                     (self.settingsv, "Einstellungen"), (self.helpv, "Hilfe")):
+            self.nb.add(w, text="  " + t + "  ")
+        self._badges()
+        root = logging.getLogger()
+        root.setLevel(logging.INFO)
+        root.addHandler(QueueLogHandler(self.q))
+        try:
+            fh = logging.handlers.RotatingFileHandler(os.path.join(st.app_dir(), "data", "app.log"), maxBytes=500_000, backupCount=2, encoding="utf-8")
+            fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+            root.addHandler(fh)
+        except OSError:
+            pass
+
+    def _help_view(self, parent):
+        f = tk.Frame(parent, bg=C["bg"])
+        box = tk.Frame(f, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        box.pack(fill="both", expand=True, padx=14, pady=14)
+        t = tk.Text(box, bg=C["card"], fg=C["text"], bd=0, padx=26, pady=18, wrap="word", font=font(10), cursor="arrow", spacing3=4)
+        sb = ttk.Scrollbar(box, command=t.yview)
+        t.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        t.pack(side="left", fill="both", expand=True)
+        t.tag_configure("h1", font=font(18, "bold"), spacing1=4, spacing3=10)
+        t.tag_configure("h2", font=font(12, "bold"), foreground=C["acc"], spacing1=18, spacing3=6)
+        t.tag_configure("p", spacing3=6)
+        t.tag_configure("li", lmargin1=18, lmargin2=34, spacing3=3)
+        t.tag_configure("warn", lmargin1=18, lmargin2=34, foreground=C["warn"], spacing3=4)
+        for tag, text in HELP:
+            t.insert("end", text + "\n", tag)
+        t.configure(state="disabled")
+        return f
+
+    # ---------- Zustand ----------
+    def _badges(self):
+        for w in self.badges.winfo_children():
+            w.destroy()
+        c = self.cfg
+        badge(self.badges, "Du kaufst selbst", "acc").pack(side="left", padx=(0, 6))
+        if c.api_key and c.run_guardian:
+            badge(self.badges, "Wächter: Testlauf" if c.dry_run else "Wächter: LIVE", "warn" if c.dry_run else "pos").pack(side="left", padx=3)
+        elif not c.api_key:
+            badge(self.badges, "ohne Binance-Konto", "mute").pack(side="left", padx=3)
+        if self.snap and self.snap.market.get("fear_greed") is not None:
+            fg = self.snap.market["fear_greed"]
+            badge(self.badges, f"Stimmung {fg}/100", "pos" if fg <= 40 else "neg" if fg > 60 else "mute").pack(side="left", padx=3)
+        if self.snap and self.snap.market.get("btc_up") is not None:
+            up = self.snap.market["btc_up"]
+            badge(self.badges, "Bitcoin ↑" if up else "Bitcoin ↓", "pos" if up else "neg").pack(side="left", padx=3)
+
+    def set_status(self, text):
+        self.foot_l.configure(text=text)
+
+    def apply_settings(self, s):
+        st.save(s)
+        self.settings, self.cfg = s, st.to_config(s)
+        self.settingsv.load(s)
+        self._badges()
+        if self.engine.thread is None:
+            self.engine.cfg = self.cfg
+            self.engine.start()
+        else:
+            self.engine.reload(self.cfg)
+
+    def _refresh(self):
+        if self.engine.thread is None:
+            return
+        self.set_status("Aktualisiere …")
+        self.engine.refresh()
+
+    def show_detail(self, symbol):
+        d = self.details.get(symbol)
+        if d:
+            DetailDialog(self, d)
+
+    def _wizard(self):
+        from .wizard import Wizard
+        Wizard(self, lambda s: self.apply_settings(s))
+
+    # ---------- Datenfluss ----------
+    def _poll(self):
+        try:
+            while True:
+                m = self.q.get_nowait()
+                if m[0] == "snapshot":
+                    self.apply_snapshot(m[1])
+                elif m[0] == "progress":
+                    _, d, t, txt = m
+                    self.prog["value"] = (d / t * 100) if t else 0
+                    self.set_status(f"{txt} {d}/{t}")
+                elif m[0] == "log":
+                    self.logv.add(m[1], m[2], m[3])
+                elif m[0] == "msg":
+                    messagebox.showinfo(m[1], m[2])
+                    self.set_status("")
+        except queue.Empty:
+            pass
+        self.after(250, self._poll)
+
+    def apply_snapshot(self, snap: Snapshot):
+        self.snap = snap
+        self.prog["value"] = 0
+        self._build_details(snap)
+        self.overview.render(snap, self.cfg)
+        self.market.render(snap)
+        self.positions.render(snap, self.cfg)
+        self.logv.render_trades(self.cfg)
+        self._badges()
+        self.sub.configure(text=f"Stand {time.strftime('%d.%m.%Y %H:%M', time.localtime(snap.ts))}  ·  {snap.scanned} Coins geprüft  ·  Bestände: {snap.source or 'manuell'}")
+        self.set_status(snap.guardian)
+        new = {s.symbol for s in snap.suggestions} - self.known_buys
+        if new and not self._first:
+            self.bell()
+            self.title(f"(!) {APP_NAME} – neuer Kaufvorschlag")
+            c = self.cfg
+            msg = "Neuer Kaufvorschlag: " + ", ".join(sorted(x[:-4] for x in new))
+            threading.Thread(target=Notifier(c.telegram_token, c.telegram_chat_id).send, args=(msg,), daemon=True).start()
+        elif not new:
+            self.title(APP_NAME)
+        self.known_buys, self._first = {s.symbol for s in snap.suggestions}, False
+
+    def _build_details(self, snap):
+        d = {}
+        for o in snap.overview:
+            d[o.symbol] = dict(symbol=o.symbol, price=o.price, signal=o.action, score=o.score, spark=o.spark, factors=o.factors,
+                               prob=o.prob, ev=o.ev_pct, change=o.change_pct if o.price else None, volume=o.volume)
+        for s in snap.suggestions:
+            d[s.symbol] = dict(symbol=s.symbol, price=s.price, signal="KAUFEN", score=s.score, spark=s.spark, factors=s.factors, prob=s.prob,
+                               ev=s.ev_pct, model=s.model_metrics, range=(s.range_low, s.range_high) if s.range_low else None)
+        for a in snap.advices:
+            d[a.symbol] = dict(symbol=a.symbol, price=a.price, signal=a.action, score=0, spark=a.spark, factors=[])
+        self.details = d
+
+    def _tick(self):
+        t = self.engine.next_run
+        if t and self.engine.thread:
+            left = max(0, int(t - time.time()))
+            self.foot_r.configure(text=f"nächste Aktualisierung in {left // 60}:{left % 60:02d}")
+        self.after(1000, self._tick)
+
+    def _close(self):
+        c = self.cfg
+        live = c.api_key and c.run_guardian and not c.dry_run
+        msg = ("Beenden? Der Wächter stoppt dann. Bereits bei Binance hinterlegte Stop-Loss/Take-Profit-Aufträge bleiben aktiv."
+               if live else "Krypto-Assistent beenden?")
+        if messagebox.askyesno(APP_NAME, msg):
+            self.engine.stop()
+            self.destroy()
+
+
+def _single_instance():
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", 48765))
+        s.listen(1)
+        return s
+    except OSError:
+        return None
+
+
+def run(argv=None):
+    argv = argv if argv is not None else sys.argv[1:]
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            pass
+    if "--selftest" in argv:                      # Oberfläche aufbauen, Demo-Daten rendern, beenden (für CI)
+        from .demo import demo_snapshot
+        w = MainWindow(start_engine=False)
+        w.apply_snapshot(demo_snapshot())
+        w.update_idletasks()
+        w.update()
+        ok = bool(w.market.tv.get_children()) and bool(w.details)
+        w.destroy()
+        print("SELFTEST OK" if ok else "SELFTEST FEHLER")
+        return 0 if ok else 1
+    lock = _single_instance()
+    if lock is None:
+        r = tk.Tk(); r.withdraw()
+        messagebox.showinfo(APP_NAME, "Der Krypto-Assistent läuft bereits.")
+        return 0
+    MainWindow().mainloop()
+    return 0

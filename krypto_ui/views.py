@@ -1,0 +1,371 @@
+import csv
+import os
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from trading_bot import holdings as hold
+
+from .theme import C, blend, font
+from .widgets import (Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, kv_row, label, levels, signed_color, spark)
+
+SIGNAL_TXT = {"KAUFEN": "KAUFEN", "BUY-Signal": "Kauf (Limit)", "HOLD": "abwarten", "SELL": "meiden/verkaufen", "FEHLER": "Fehler"}
+
+
+def section(parent, text, count=None):
+    f = tk.Frame(parent, bg=C["bg"])
+    f.pack(fill="x", padx=14, pady=(22, 2))
+    tk.Label(f, text=text.upper(), font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(side="left")
+    if count is not None:
+        badge(f, str(count), "mute").pack(side="left", padx=8)
+
+
+# ------------------------------------------------------------------ Übersicht
+class OverviewView(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=C["bg"])
+        self.app = app
+        self.sf = ScrollFrame(self)
+        self.sf.pack(fill="both", expand=True)
+
+    def render(self, snap, cfg):
+        y = self.sf.cv.yview()[0]
+        sf = self.sf
+        sf.clear()
+        root = sf.inner
+        for n in snap.notes:
+            tk.Label(root, text="⚠  " + n, font=font(9), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=12, pady=6,
+                     wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        if snap.error:
+            tk.Label(root, text="Daten gerade nicht abrufbar: " + snap.error + "  – nächster Versuch automatisch.",
+                     font=font(10), fg=C["neg"], bg=C["negbg"], anchor="w", padx=12, pady=8, wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        eur = lambda usdt: f"≈ {usdt / snap.eur_rate:,.2f} €" if snap.eur_rate else ""
+        value = sum(a.qty * a.price for a in snap.advices)
+        cost = sum(a.qty * a.entry for a in snap.advices)
+        pnl = value - cost
+        budget = cfg.budget_eur * snap.eur_rate if (cfg.budget_eur and snap.eur_rate) else cfg.max_capital_usdt
+        used = min(100, value / budget * 100) if budget else 0
+        n_sell = sum(a.action == "VERKAUFEN" for a in snap.advices)
+
+        k = tk.Frame(root, bg=C["bg"])
+        k.pack(fill="x", padx=8, pady=(10, 0))
+        kpis = [("Positionswert", f"{value:,.2f} USDT", eur(value) + f" · {len(snap.advices)} Position(en)", C["text"]),
+                ("Offener Gewinn/Verlust", f"{pnl:+,.2f} USDT", f"{(pnl / cost * 100 if cost else 0):+.2f} % auf Einstand", signed_color(pnl)),
+                ("Budget genutzt", f"{used:.0f} %", f"von {budget:,.0f} USDT {eur(budget)}", C["text"]),
+                ("Signale", f"{len(snap.suggestions)} Kauf · {n_sell} Verkauf", f"{snap.scanned} Coins geprüft", C["pos"] if snap.suggestions else C["text"])]
+        for i, (t, v, h, col) in enumerate(kpis):
+            k.columnconfigure(i, weight=1, uniform="k")
+            c = Card(k)
+            c.grid(row=0, column=i, sticky="nsew", padx=6, pady=6)
+            tk.Label(c, text=t, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", padx=14, pady=(12, 0))
+            tk.Label(c, text=v, font=font(17, "bold"), fg=col, bg=C["card"]).pack(anchor="w", padx=14)
+            tk.Label(c, text=h, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", padx=14, pady=(0, 12))
+            if t == "Budget genutzt":
+                bar = tk.Canvas(c, height=5, bg=C["card"], highlightthickness=0)
+                bar.pack(fill="x", padx=14, pady=(0, 10))
+                bar.bind("<Configure>", lambda e, b=bar, u=used: (b.delete("all"), b.create_rectangle(0, 0, e.width, 5, fill=C["card2"], outline=""),
+                                                                     b.create_rectangle(0, 0, e.width * u / 100, 5, fill=C["acc"], outline="")))
+
+        section(root, "Kaufvorschläge", len(snap.suggestions))
+        if snap.suggestions:
+            g = CardGrid(root, 400)
+            g.pack(fill="x", padx=8)
+            for s in snap.suggestions:
+                g.add(self._suggestion_card(g, s, eur))
+            g.relayout(force=True)
+        else:
+            c = Card(root)
+            c.pack(fill="x", padx=14, pady=6)
+            tk.Label(c, text="Aktuell kein Kaufvorschlag", font=font(12, "bold"), bg=C["card"], fg=C["text"]).pack(pady=(18, 2))
+            tk.Label(c, text="Abwarten ist eine Entscheidung – es werden nur starke Signale vorgeschlagen.", font=font(10), fg=C["mute"], bg=C["card"]).pack(pady=(0, 18))
+
+        section(root, "Deine Positionen", len(snap.advices))
+        if snap.advices:
+            g = CardGrid(root, 400)
+            g.pack(fill="x", padx=8)
+            for a in snap.advices:
+                g.add(self._position_card(g, a))
+            g.relayout(force=True)
+        else:
+            tk.Label(root, text="Keine Positionen im Bestand.", font=font(10), fg=C["mute"], bg=C["bg"]).pack(padx=16, pady=8, anchor="w")
+        tk.Label(root, text="Keine Anlageberatung. Vorschläge gelten für die aktuelle Kerze; Gewinne sind nicht garantiert. Der Assistent kauft nie selbst – du entscheidest.",
+                 font=font(8), fg=C["mute"], bg=C["bg"], wraplength=900, justify="left").pack(anchor="w", padx=16, pady=(26, 22))
+        sf.update_idletasks()
+        sf.cv.yview_moveto(y)
+
+    def _suggestion_card(self, parent, s, eur):
+        c = Card(parent, accent=blend(C["pos"], C["card"], 0.6))
+        body = tk.Frame(c, bg=C["card"])
+        body.pack(fill="both", expand=True, padx=14, pady=12)
+        top = tk.Frame(body, bg=C["card"])
+        top.pack(fill="x")
+        l = tk.Frame(top, bg=C["card"])
+        l.pack(side="left")
+        tk.Label(l, text=s.symbol[:-4], font=font(16, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
+        tk.Label(l, text=" /USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left", pady=(5, 0))
+        badge(l, f"Score {s.score:+d}", "pos").pack(side="left", padx=8)
+        spark(top, s.spark, 120, 38).pack(side="right")
+        tk.Label(body, text=f"Kurs {fmt_price(s.price)} USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
+        kv_row(body, "Kaufbetrag", f"{s.size_usdt:,.2f} USDT  {eur(s.size_usdt)}", bold=True)
+        kv_row(body, "Menge", f"{s.qty:g} {s.symbol[:-4]}")
+        kv_row(body, "Nur kaufen bis", fmt_price(s.entry_max))
+        kv_row(body, "Max. Verlust / Ziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
+        levels(body, s.stop, s.price, s.price, s.tp, 340).pack(pady=(6, 0))
+        if s.prob is not None:
+            kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
+            kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
+        ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(s.symbol)).pack(anchor="w")
+        return c
+
+    def _position_card(self, parent, a):
+        sell = a.action == "VERKAUFEN"
+        c = Card(parent, accent=blend(C["neg"] if sell else C["pos"], C["card"], 0.6))
+        body = tk.Frame(c, bg=C["card"])
+        body.pack(fill="both", expand=True, padx=14, pady=12)
+        top = tk.Frame(body, bg=C["card"])
+        top.pack(fill="x")
+        l = tk.Frame(top, bg=C["card"])
+        l.pack(side="left")
+        tk.Label(l, text=a.symbol[:-4], font=font(16, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
+        badge(l, a.action, "neg" if sell else "pos").pack(side="left", padx=8)
+        spark(top, a.spark, 120, 38).pack(side="right")
+        tk.Label(body, text=f"{a.qty:g} Stück · Einstieg {fmt_price(a.entry)}", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
+        kv_row(body, "Aktuell", f"{fmt_price(a.price)}  ({a.pnl_pct:+.2f} %)", signed_color(a.pnl_pct), True)
+        kv_row(body, "Wert / Ergebnis", f"{a.qty * a.price:,.2f} USDT  ·  {(a.price - a.entry) * a.qty:+,.2f}")
+        levels(body, a.stop, a.entry, a.price, a.tp, 340).pack(pady=(6, 0))
+        tk.Label(body, text=a.note, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 0))
+        return c
+
+
+# ------------------------------------------------------------------ Märkte
+class MarketView(tk.Frame):
+    COLS = [("coin", "Coin", 90, "w"), ("price", "Kurs (USDT)", 120, "e"), ("chg", "24h", 80, "e"), ("signal", "Signal", 150, "w"),
+            ("score", "Score", 70, "e"), ("prob", "Chance", 80, "e"), ("ev", "Erw.wert", 80, "e"), ("note", "Hinweis", 380, "w")]
+
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=C["bg"])
+        self.app, self.rows, self.sort_key, self.sort_rev = app, [], "score", True
+        bar = tk.Frame(self, bg=C["bg"])
+        bar.pack(fill="x", padx=14, pady=(14, 8))
+        tk.Label(bar, text="Suche:", font=font(9), fg=C["mute"], bg=C["bg"]).pack(side="left")
+        self.q = tk.StringVar()
+        e = ttk.Entry(bar, textvariable=self.q, width=18)
+        e.pack(side="left", padx=8)
+        self.q.trace_add("write", lambda *_: self._fill())
+        self.count = tk.Label(bar, text="", font=font(9), fg=C["mute"], bg=C["bg"])
+        self.count.pack(side="right")
+        tk.Label(bar, text="Doppelklick auf einen Coin = Details", font=font(9), fg=C["mute"], bg=C["bg"]).pack(side="right", padx=16)
+        wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        wrap.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse")
+        for key, text, w, anchor in self.COLS:
+            self.tv.heading(key, text=text, command=lambda k=key: self._sort(k))
+            self.tv.column(key, width=w, anchor=anchor, stretch=(key == "note"))
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.tv.tag_configure("buy", foreground=C["pos"])
+        self.tv.tag_configure("sell", foreground=C["neg"])
+        self.tv.tag_configure("hold", foreground=C["text"])
+        self.tv.bind("<Double-1>", lambda e: self._open())
+
+    def render(self, snap):
+        rows = []
+        for s in snap.suggestions:
+            rows.append(dict(coin=s.symbol, price=s.price, chg=None, signal="KAUFEN", score=s.score, prob=s.prob, ev=s.ev_pct, note="Siehe Kaufvorschlag"))
+        seen = {r["coin"] for r in rows}
+        for o in snap.overview:
+            if o.symbol in seen:
+                continue
+            seen.add(o.symbol)
+            rows.append(dict(coin=o.symbol, price=o.price, chg=o.change_pct if o.price else None, signal=o.action, score=o.score, prob=o.prob, ev=o.ev_pct, note=o.note))
+        self.rows = rows
+        self._fill()
+
+    def _sort(self, key):
+        self.sort_rev = not self.sort_rev if key == self.sort_key else (key in ("score", "prob", "ev", "chg"))
+        self.sort_key = key
+        self._fill()
+
+    def _fill(self):
+        self.tv.delete(*self.tv.get_children())
+        q = self.q.get().strip().upper()
+        rows = [r for r in self.rows if q in r["coin"]]
+        k = self.sort_key
+        rows.sort(key=lambda r: (r[k] is None, r[k] if r[k] is not None else 0), reverse=self.sort_rev)
+        for r in rows:
+            tag = "buy" if r["signal"] in ("KAUFEN", "BUY-Signal") else "sell" if r["signal"] == "SELL" else "hold"
+            self.tv.insert("", "end", iid=r["coin"], tags=(tag,), values=(
+                r["coin"][:-4], fmt_price(r["price"]) if r["price"] else "–", f"{r['chg']:+.1f} %" if r["chg"] is not None else "–",
+                SIGNAL_TXT.get(r["signal"], r["signal"]), f"{r['score']:+d}", f"{r['prob'] * 100:.0f} %" if r["prob"] is not None else "–",
+                f"{r['ev']:+.2f} %" if r["ev"] is not None else "–", r["note"]))
+        self.count.configure(text=f"{len(rows)} von {len(self.rows)} Coins")
+
+    def _open(self):
+        sel = self.tv.selection()
+        if sel:
+            self.app.show_detail(sel[0])
+
+
+# ------------------------------------------------------------------ Positionen
+class PositionsView(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=C["bg"])
+        self.app = app
+        self.info = tk.Label(self, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=1000)
+        self.info.pack(fill="x", padx=16, pady=(14, 6))
+        wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90),
+                ("action", "Empfehlung", 110), ("stop", "Stop", 110), ("note", "Hinweis", 400)]
+        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse")
+        for k, t, w in cols:
+            self.tv.heading(k, text=t)
+            self.tv.column(k, width=w, anchor="w" if k in ("coin", "note", "action") else "e", stretch=(k == "note"))
+        self.tv.pack(fill="both", expand=True)
+        self.tv.tag_configure("sell", foreground=C["neg"])
+        self.tv.tag_configure("hold", foreground=C["pos"])
+        self.form = Card(self)
+        self.form.pack(fill="x", padx=14, pady=(0, 14))
+        tk.Label(self.form, text="Position manuell eintragen (nur nötig ohne API-Key)", font=font(10, "bold"), fg=C["text"], bg=C["card"]).grid(row=0, column=0, columnspan=8, sticky="w", padx=14, pady=(12, 6))
+        self.v = {k: tk.StringVar() for k in ("sym", "price", "qty")}
+        for i, (lab, key, w) in enumerate([("Coin (z. B. SOL)", "sym", 12), ("Einstiegspreis (USDT)", "price", 14), ("Menge", "qty", 14)]):
+            tk.Label(self.form, text=lab, font=font(9), fg=C["mute"], bg=C["card"]).grid(row=1, column=i * 2, sticky="w", padx=(14, 4))
+            ttk.Entry(self.form, textvariable=self.v[key], width=w).grid(row=2, column=i * 2, sticky="w", padx=(14, 4), pady=(0, 12))
+        ttk.Button(self.form, text="Hinzufügen", style="Accent.TButton", command=self._add).grid(row=2, column=6, padx=8, pady=(0, 12))
+        ttk.Button(self.form, text="Ausgewählte entfernen", command=self._remove).grid(row=2, column=7, padx=4, pady=(0, 12))
+
+    def render(self, snap, cfg):
+        self.tv.delete(*self.tv.get_children())
+        for a in snap.advices:
+            self.tv.insert("", "end", iid=a.symbol, tags=("sell" if a.action == "VERKAUFEN" else "hold",), values=(
+                a.symbol[:-4], f"{a.qty:g}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action, fmt_price(a.stop), a.note))
+        auto = bool(cfg.api_key and cfg.use_exchange_holdings)
+        self.info.configure(text=("Bestände werden automatisch von deinem Binance-Konto gelesen (" + snap.source + ")." if auto else
+                                  "Ohne API-Key kennt der Assistent deine Käufe nicht – trage sie unten ein, damit er Verkaufstipps geben kann."))
+        for w in self.form.winfo_children():
+            if isinstance(w, (ttk.Entry, ttk.Button)):
+                w.state(["disabled"] if auto else ["!disabled"])
+
+    def _add(self):
+        try:
+            sym = self.v["sym"].get().strip().upper()
+            sym = sym if sym.endswith("USDT") else sym + "USDT"
+            hold.add(self.app.cfg.holdings_file, sym, float(self.v["price"].get().replace(",", ".")), float(self.v["qty"].get().replace(",", ".")))
+        except ValueError:
+            messagebox.showwarning("Eingabe", "Bitte Einstiegspreis und Menge als Zahl eingeben.")
+            return
+        for k in self.v.values():
+            k.set("")
+        self.app.engine.refresh()
+
+    def _remove(self):
+        for iid in self.tv.selection():
+            hold.remove(self.app.cfg.holdings_file, iid)
+        self.app.engine.refresh()
+
+
+# ------------------------------------------------------------------ Protokoll
+class LogView(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=C["bg"])
+        self.app = app
+        tk.Label(self, text="WÄCHTER-TRADES", font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=16, pady=(14, 4))
+        wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        wrap.pack(fill="x", padx=14)
+        cols = [("time", "Zeit", 150), ("coin", "Coin", 80), ("qty", "Menge", 110), ("price", "Preis", 110), ("pnl", "Ergebnis (USDT)", 120), ("reason", "Grund", 400)]
+        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", height=6)
+        for k, t, w in cols:
+            self.tv.heading(k, text=t)
+            self.tv.column(k, width=w, anchor="w" if k in ("time", "coin", "reason") else "e", stretch=(k == "reason"))
+        self.tv.pack(fill="x")
+        self.tv.tag_configure("pos", foreground=C["pos"])
+        self.tv.tag_configure("neg", foreground=C["neg"])
+        tk.Label(self, text="PROGRAMM-PROTOKOLL", font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=16, pady=(16, 4))
+        box = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self.text = tk.Text(box, bg=C["card"], fg=C["text"], bd=0, padx=12, pady=10, wrap="word", font=("Consolas", 9) if os.name == "nt" else ("DejaVu Sans Mono", 9), state="disabled")
+        sb = ttk.Scrollbar(box, command=self.text.yview)
+        self.text.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.text.pack(side="left", fill="both", expand=True)
+        self.text.tag_configure("WARNING", foreground=C["warn"])
+        self.text.tag_configure("ERROR", foreground=C["neg"])
+        self.text.tag_configure("INFO", foreground=C["text"])
+
+    def add(self, level, ts, msg):
+        self.text.configure(state="normal")
+        self.text.insert("end", f"{ts}  {msg}\n", level)
+        if int(self.text.index("end-1c").split(".")[0]) > 600:
+            self.text.delete("1.0", "100.0")
+        self.text.configure(state="disabled")
+        self.text.see("end")
+
+    def render_trades(self, cfg):
+        self.tv.delete(*self.tv.get_children())
+        if not os.path.exists(cfg.journal_file):
+            return
+        with open(cfg.journal_file, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))[-30:][::-1]
+        for r in rows:
+            p = float(r.get("pnl_usdt") or 0)
+            self.tv.insert("", "end", tags=("pos" if p > 0 else "neg" if p < 0 else "",),
+                           values=(r["time"], r["symbol"][:-4], r["qty"], fmt_price(float(r["price"])), f"{p:+.2f}", r["reason"]))
+
+
+# ------------------------------------------------------------------ Detail-Fenster
+class DetailDialog(tk.Toplevel):
+    def __init__(self, app, d: dict):
+        super().__init__(app)
+        self.title(f"{d['symbol'][:-4]}/USDT – Details")
+        self.configure(bg=C["bg"])
+        self.geometry("660x780")
+        self.transient(app)
+        top = tk.Frame(self, bg=C["bg"])
+        top.pack(fill="x", padx=18, pady=(16, 4))
+        tk.Label(top, text=d["symbol"][:-4], font=font(20, "bold"), fg=C["text"], bg=C["bg"]).pack(side="left")
+        tk.Label(top, text=f"  {fmt_price(d['price'])} USDT", font=font(13), fg=C["mute"], bg=C["bg"]).pack(side="left", pady=(7, 0))
+        badge(top, SIGNAL_TXT.get(d["signal"], d["signal"]), "pos" if d["signal"] in ("KAUFEN", "BUY-Signal") else "neg" if d["signal"] == "SELL" else "mute").pack(side="right")
+        chart = Card(self)
+        chart.pack(fill="x", padx=18, pady=8)
+        cv = tk.Canvas(chart, width=592, height=150, bg=C["card"], highlightthickness=0)
+        cv.pack(padx=8, pady=8)
+        v = d["spark"]
+        if len(v) > 1:
+            draw_spark(cv, v, 592, 150, C["card"])
+            cv.create_text(8, 10, text=fmt_price(max(v)), anchor="w", fill=C["mute"], font=font(8))
+            cv.create_text(8, 140, text=fmt_price(min(v)), anchor="w", fill=C["mute"], font=font(8))
+            cv.create_text(584, 10, text="letzte 48 Kerzen", anchor="e", fill=C["mute"], font=font(8))
+        info = Card(self)
+        info.pack(fill="x", padx=18, pady=4)
+        body = tk.Frame(info, bg=C["card"])
+        body.pack(fill="x", padx=14, pady=8)
+        if d.get("change") is not None:
+            kv_row(body, "Änderung 24h", f"{d['change']:+.2f} %", signed_color(d["change"]))
+        if d.get("volume"):
+            kv_row(body, "Handelsvolumen 24h", f"{d['volume'] / 1e6:,.1f} Mio USDT")
+        kv_row(body, "Score", f"{d['score']:+d}")
+        if d.get("prob") is not None:
+            kv_row(body, "Chance „Ziel vor Stop“", f"{d['prob'] * 100:.0f} %", bold=True)
+        if d.get("ev") is not None:
+            kv_row(body, "Erwartungswert / Trade", f"{d['ev']:+.2f} %", signed_color(d["ev"]), True)
+        if d.get("model"):
+            kv_row(body, "Modell-Güte (AUC; 0,5 = Zufall)", str(d["model"].get("auc", "–")))
+        if d.get("range"):
+            kv_row(body, "Statistische Spanne (1σ)", f"{fmt_price(d['range'][0])} – {fmt_price(d['range'][1])}")
+        tk.Label(self, text="WARUM DIESES SIGNAL?", font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=20, pady=(12, 4))
+        wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        wrap.pack(fill="both", expand=True, padx=18, pady=(0, 6))
+        tv = ttk.Treeview(wrap, columns=("n", "p", "t"), show="headings", height=6)
+        for k, t, w in (("n", "Faktor", 175), ("p", "Punkte", 65), ("t", "Begründung", 360)):
+            tv.heading(k, text=t)
+            tv.column(k, width=w, anchor="w" if k != "p" else "e", stretch=(k == "t"))
+        tv.tag_configure("pos", foreground=C["pos"])
+        tv.tag_configure("neg", foreground=C["neg"])
+        for n, p, t in d["factors"] or []:
+            tv.insert("", "end", tags=("pos" if p > 0 else "neg" if p < 0 else "",), values=(n, f"{p:+d}", t))
+        if not d["factors"]:
+            tv.insert("", "end", values=("–", "", "Für diesen Coin wurde nur die schnelle Vorprüfung gemacht (kein aussichtsreiches Signal)."))
+        tv.pack(fill="both", expand=True)
+        ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(4, 14))

@@ -1,0 +1,124 @@
+"""Benutzer-Einstellungen der Windows-App (settings.json in %APPDATA%\\KryptoAssistent) -> Config."""
+import json
+import os
+import sys
+
+from .config import Config
+from .secure_store import protect, unprotect
+
+SECRET_FIELDS = ("api_secret", "telegram_token")
+
+DEFAULTS = {
+    "first_run_done": False,
+    "budget_eur": 100.0,
+    "api_key": "",
+    "api_secret": "",
+    "coin_mode": "auto",            # auto = liquideste Coins automatisch, list = eigene Liste
+    "top_coins": 30,
+    "symbols": "BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,BNBUSDT",
+    "blacklist": "",
+    "risk_profile": "vorsichtig",
+    "guardian_on": True,
+    "dry_run": True,                # Wächter nur anzeigen (Testlauf), bis du ihn scharf schaltest
+    "auto_sell_on_signal": True,
+    "ignore_assets": "",
+    "refresh_minutes": 5,
+    "use_extras": True,
+    "use_model": True,
+    "use_atr_stops": True,
+    "telegram_token": "",
+    "telegram_chat_id": "",
+}
+
+# Risikoprofile: (Risiko je Trade %, max. Anteil je Position %, max. investiert %, max. Positionen, Mindest-Score)
+RISK_PROFILES = {
+    "sehr vorsichtig": (0.5, 20, 40, 2, 4),
+    "vorsichtig": (1.0, 30, 60, 2, 3),
+    "ausgewogen": (1.5, 35, 70, 3, 3),
+}
+
+
+def app_dir() -> str:
+    if os.environ.get("KRYPTO_HOME"):
+        d = os.environ["KRYPTO_HOME"]
+    elif sys.platform == "win32":
+        d = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "KryptoAssistent")
+    else:
+        d = os.path.join(os.path.expanduser("~"), ".config", "KryptoAssistent")
+    os.makedirs(os.path.join(d, "data"), exist_ok=True)
+    return d
+
+
+def settings_path() -> str:
+    return os.path.join(app_dir(), "settings.json")
+
+
+def load() -> dict:
+    s = dict(DEFAULTS)
+    try:
+        with open(settings_path(), encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return s
+    for k, v in raw.items():
+        if k in SECRET_FIELDS:
+            try:
+                v = unprotect(v)
+            except Exception:
+                v = ""                      # anderer Windows-Benutzer/PC: Secret muss neu eingegeben werden
+        if k in DEFAULTS:
+            s[k] = v
+    return s
+
+
+def save(s: dict) -> None:
+    out = {k: (protect(v) if k in SECRET_FIELDS else v) for k, v in s.items() if k in DEFAULTS}
+    tmp = settings_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=2, ensure_ascii=False)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, settings_path())
+
+
+def _list(text: str) -> list:
+    return [x.strip().upper() for x in (text or "").replace(";", ",").split(",") if x.strip()]
+
+
+def validate(s: dict) -> list:
+    errs = []
+    try:
+        if float(s["budget_eur"]) < 10:
+            errs.append("Budget: mindestens 10 EUR (Binance verlangt ca. 5 USDT pro Order).")
+    except (TypeError, ValueError):
+        errs.append("Budget muss eine Zahl sein.")
+    if bool(s["api_key"]) != bool(s["api_secret"]):
+        errs.append("API-Key und API-Secret müssen beide ausgefüllt sein (oder beide leer).")
+    if s["api_key"] and len(s["api_key"]) < 40:
+        errs.append("Der API-Key wirkt zu kurz (Binance-Keys haben 64 Zeichen).")
+    if s["coin_mode"] == "list" and not _list(s["symbols"]):
+        errs.append("Coin-Liste ist leer.")
+    if s["telegram_token"] and not s["telegram_chat_id"]:
+        errs.append("Telegram: Chat-ID fehlt.")
+    return errs
+
+
+def to_config(s: dict) -> Config:
+    base = app_dir()
+    d = lambda name: os.path.join(base, "data", name)
+    risk, pos, expo, n_open, score = RISK_PROFILES.get(s["risk_profile"], RISK_PROFILES["vorsichtig"])
+    return Config(
+        api_key=s["api_key"].strip(), api_secret=s["api_secret"].strip(),
+        dry_run=bool(s["dry_run"]), use_testnet=False,
+        symbols=_list(s["symbols"]), auto_symbols=s["coin_mode"] == "auto", top_coins=int(s["top_coins"]),
+        refresh_minutes=max(1, int(s["refresh_minutes"])), run_guardian=bool(s["guardian_on"]),
+        budget_eur=float(s["budget_eur"]), risk_per_trade_pct=risk, max_position_pct=pos, max_exposure_pct=expo,
+        max_open_positions=n_open, min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
+        use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
+        blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
+        auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
+        telegram_token=s["telegram_token"].strip(), telegram_chat_id=s["telegram_chat_id"].strip(),
+        journal_file=d("trades.csv"), holdings_file=d("holdings.json"), state_file=d("guardian.json"), stop_file=d("STOP"),
+    )

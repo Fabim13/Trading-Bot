@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -11,21 +13,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt pyinstaller
-      - run: python -m pytest -q
-      - run: python -m PyInstaller --noconfirm --onefile --name KryptoAssistent --add-data ".env.example;." app.py
-      - name: Start-Test (Programm startet und beendet sich über /quit)
+      - run: python -m pip install -r requirements.txt pyinstaller pillow
+      - name: Tests
+        run: python -m pytest -q
+      - name: Programm bauen (eigene Oberfläche, kein Konsolenfenster)
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name KryptoAssistent --icon assets/icon.ico --add-data "assets/icon.ico;assets" run_gui.py
+      - name: Selbsttest der .exe (Oberfläche aufbauen, Demo-Daten anzeigen, beenden)
+        shell: pwsh
+        env:
+          KRYPTO_HOME: ${{ runner.temp }}\krypto-test
+        run: |
+          $p = Start-Process -FilePath dist\KryptoAssistent.exe -ArgumentList "--selftest" -PassThru -Wait
+          Write-Host "Exit-Code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Installer bauen (Inno Setup)
         shell: pwsh
         run: |
-          $env:PORT = "8791"
-          $p = Start-Process -FilePath dist\KryptoAssistent.exe -PassThru
-          Start-Sleep -Seconds 15
-          (Invoke-WebRequest http://127.0.0.1:8791/ -UseBasicParsing).StatusCode
-          Invoke-WebRequest http://127.0.0.1:8791/quit -UseBasicParsing | Out-Null
-          Start-Sleep -Seconds 3
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DVersion=1.0.0 installer\KryptoAssistent.iss
+          Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
           name: KryptoAssistent-Windows
           path: |
+            dist/KryptoAssistent-Setup.exe
             dist/KryptoAssistent.exe
-            .env.example
+      - name: Release (nur bei Tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/KryptoAssistent-Setup.exe
+            dist/KryptoAssistent.exe

@@ -199,40 +199,6 @@ def test_dashboard_renders_and_escapes(tmp_path):
     assert "keine Kaufvorschläge" in empty and "Keine Positionen" in empty        # Leerzustände
 
 
-def test_app_server_serves_refreshes_and_quits():
-    import threading, urllib.request
-    from http.server import ThreadingHTTPServer
-    import app
-    state = app.AppState()
-    calls = []
-
-    def scan():
-        calls.append(1); return f"<html>run {len(calls)}</html>"
-
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(state))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=app.worker, args=(state, scan, None, 3600), daemon=True).start()
-    base = f"http://127.0.0.1:{srv.server_address[1]}"
-    for _ in range(50):
-        if state.version: break
-        time.sleep(0.05)
-    assert "run 1" in urllib.request.urlopen(base + "/").read().decode()
-    assert "run 2" in urllib.request.urlopen(base + "/refresh").read().decode()   # Redirect -> neue Version
-    urllib.request.urlopen(base + "/quit").read()
-    assert state.stop.is_set()
-    srv.shutdown()
-
-
-def test_app_error_page_and_live_dashboard(tmp_path):
-    import app
-    from trading_bot.dashboard import build_dashboard
-    assert "&lt;b&gt;" in app.error_page("<b>x</b>") and "refresh" in app.error_page("x")
-    cfg = Config(journal_file=str(tmp_path / "t.csv"), state_file=str(tmp_path / "s.json"), stop_file=str(tmp_path / "S"))
-    html = build_dashboard(cfg, [], [], [], live=True, refresh_seconds=60)
-    assert 'http-equiv="refresh" content="60"' in html and "/refresh" in html and "/quit" in html
-    assert "http-equiv" not in build_dashboard(cfg, [], [], [])
-
-
 # ---------- Erweiterte Analyse ----------
 def ohlcv(n=300, drift=0.001, vol=0.004, seed=5):
     rng = np.random.default_rng(seed)
@@ -342,3 +308,69 @@ def test_advisor_evaluate_with_extras_and_model(tmp_path):
     assert adv.market["fear_greed"] == 15 and dyn.stop_loss_pct >= cfg.atr_sl_min
     html = build_dashboard(cfg, [], [], [], market=adv.market)
     assert "Stimmung 15/100" in html and "Bitcoin-Trend" in html
+
+
+# ---------- Viele Coins ----------
+def test_universe_filters_and_ranks():
+    from trading_bot.universe import build_universe
+    t = [{"symbol": s, "quote_volume": v} for s, v in
+         [("BTCUSDT", 9e9), ("USDCUSDT", 8e9), ("ETHUSDT", 5e9), ("DOGEUSDT", 3e8), ("TINYUSDT", 1e6),
+          ("ETHBTC", 7e9), ("SOLUSDT", 4e9), ("WBTCUSDT", 1e9), ("XRPUSDT", 2e9)]]
+    assert build_universe(t, top_n=4, min_quote_volume=5e7) == ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"]
+    assert build_universe(t, 10, 5e7, blacklist=["BTCUSDT"], always=["TINYUSDT"])[-1] == "TINYUSDT"
+    assert "USDCUSDT" not in build_universe(t, 10) and "WBTCUSDT" not in build_universe(t, 10)
+
+
+def test_scan_many_coins_two_stage(tmp_path):
+    from trading_bot.advisor import Advisor
+    coins = [f"C{i}USDT" for i in range(20)]
+
+    class Many(AdvisorClient):
+        def __init__(self):
+            self.calls = 0
+
+        def all_tickers_24h(self):
+            return [{"symbol": s, "price": 100.0, "change_pct": 1.0, "quote_volume": 1e9 - i * 1e6} for i, s in enumerate(coins)]
+
+        def klines(self, s, i, n):
+            self.calls += 1
+            x = np.arange(250)
+            c = 100 + x * 0.2 + 2 * np.sin(x / 3 + hash(s) % 7)
+            return pd.DataFrame({"open_time": x * 3_600_000 + 1_000, "open": c, "close": c, "high": c * 1.002, "low": c * .998,
+                                 "volume": np.full(250, 100.0)})
+    cfg = Config(auto_symbols=True, symbols=[], top_coins=12, min_buy_score=1, deep_candidates=3, holdings_file=str(tmp_path / "h.json"))
+    cl = Many()
+    adv = Advisor(cfg, cl)
+    seen = []
+    adv.progress = lambda d, t, x: seen.append((d, t))
+    sug, _, ov = adv.scan()
+    assert adv.scanned == 12 and len(sug) + len(ov) == 12            # nur die Top-12 nach Volumen
+    assert seen and seen[-1][0] == seen[-1][1]                       # Fortschritt läuft bis zum Ende
+    assert all(o.volume > 0 for o in ov if o.action != "FEHLER")
+
+
+# ---------- Einstellungen ----------
+def test_settings_roundtrip_with_protected_secret(tmp_path, monkeypatch):
+    import json
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    s = settings.load()
+    assert s["dry_run"] is True and s["coin_mode"] == "auto"            # sichere Standardwerte
+    s.update(api_key="K" * 64, api_secret="geheim-123", budget_eur=150, risk_profile="sehr vorsichtig")
+    settings.save(s)
+    raw = open(settings.settings_path(), encoding="utf-8").read()
+    assert "geheim-123" not in raw and json.loads(raw)["api_secret"].startswith(("dpapi:", "plain:"))
+    back = settings.load()
+    assert back["api_secret"] == "geheim-123" and back["budget_eur"] == 150
+    cfg = settings.to_config(back)
+    assert cfg.auto_symbols and cfg.dry_run and cfg.min_buy_score == 4 and cfg.risk_per_trade_pct == 0.5
+    assert cfg.journal_file.startswith(str(tmp_path)) and cfg.use_testnet is False
+
+
+def test_settings_validation():
+    from trading_bot import settings
+    ok = dict(settings.DEFAULTS)
+    assert settings.validate(ok) == []
+    bad = dict(ok, budget_eur=3, api_key="x" * 64, api_secret="", coin_mode="list", symbols="", telegram_token="t")
+    assert len(settings.validate(bad)) == 4
+    assert any("kurz" in e for e in settings.validate(dict(ok, api_key="abc", api_secret="def")))

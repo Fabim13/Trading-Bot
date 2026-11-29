@@ -28,6 +28,9 @@ class Config:
     dry_run: bool = True                 # Wächter: True = nur anzeigen, keine Verkaufs-/Schutz-Orders
     use_testnet: bool = False
     symbols: list = field(default_factory=lambda: ["BTCUSDT", "ETHUSDT"])
+    auto_symbols: bool = False           # True: automatisch die liquidesten USDT-Paare prüfen
+    top_coins: int = 30                  # wie viele (nach 24h-Volumen)
+    deep_candidates: int = 8             # so viele aussichtsreiche Coins werden tief analysiert (Modell, Zusatzdaten)
     interval: str = "1h"
     loop_seconds: int = 300
     refresh_minutes: int = 5              # App: so oft werden Markt + Wächter aktualisiert
@@ -81,7 +84,9 @@ class Config:
         return cls(
             api_key=g("BINANCE_API_KEY", ""), api_secret=g("BINANCE_API_SECRET", ""),
             dry_run=_bool("DRY_RUN", True), use_testnet=_bool("USE_TESTNET", False),
-            symbols=_list("SYMBOLS", "BTCUSDT,ETHUSDT"), interval=g("INTERVAL", "1h"),
+            symbols=[] if g("SYMBOLS", "AUTO").strip().upper() == "AUTO" else _list("SYMBOLS"),
+            auto_symbols=g("SYMBOLS", "AUTO").strip().upper() == "AUTO", top_coins=int(g("TOP_COINS", "30")),
+            deep_candidates=int(g("DEEP_CANDIDATES", "8")), interval=g("INTERVAL", "1h"),
             loop_seconds=int(g("LOOP_SECONDS", "300")), refresh_minutes=int(g("REFRESH_MINUTES", "5")),
             run_guardian=_bool("RUN_GUARDIAN", True), port=int(g("PORT", "8765")),
             budget_eur=float(g("BUDGET_EUR", "0")), max_capital_usdt=float(g("MAX_CAPITAL_USDT", "100")),

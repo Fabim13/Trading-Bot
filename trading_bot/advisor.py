@@ -6,6 +6,7 @@ from . import holdings as hold
 from .client import BinanceClient, BinanceError
 from .config import Config
 from .market_data import ContextProvider
+from .universe import build_universe
 from .model import ModelCache, train_model
 from .risk import Position, dynamic_cfg, exit_reason, intrabar_exit, size_usdt, stop_level
 from .strategy import analyze
@@ -61,6 +62,9 @@ class Overview:
     spark: list = field(default_factory=list)
     prob: float | None = None
     factors: list = field(default_factory=list)
+    change_pct: float = 0.0
+    volume: float = 0.0
+    ev_pct: float | None = None
 
 
 class Advisor:
@@ -72,6 +76,7 @@ class Advisor:
         self.source = "manuell (data/holdings.json)"
         self.ctx = ContextProvider(self.client, cfg.interval) if cfg.use_extras else None
         self.models = ModelCache()
+        self.scanned = 0
         self.market: dict = {}               # Marktumfeld für die Kopfzeile (Fear&Greed, BTC-Trend)
 
     def load_holdings(self) -> dict:
@@ -138,8 +143,35 @@ class Advisor:
         return df, dyn, sig, model
 
     # ---- Hauptlauf ----
+    # ---- Coin-Auswahl ----
+    def symbols_and_tickers(self):
+        c = self.cfg
+        bulk, tick, all_t = getattr(self.client, "all_tickers_24h", None), {}, None
+        if bulk:
+            try:
+                all_t = bulk()
+                tick = {t["symbol"]: t for t in all_t}
+            except Exception as e:
+                self.notes.append(f"Coin-Liste nicht ladbar ({str(e)[:60]}) – nutze feste Liste")
+        if c.auto_symbols and all_t:
+            return build_universe(all_t, c.top_coins, c.min_24h_quote_volume, c.blacklist, always=c.symbols), tick
+        return list(c.symbols), tick
+
+    def _quick(self, sym: str, tick: dict):
+        """Stufe 1 (schnell): nur Kerzen + Kern-Indikatoren."""
+        t = tick.get(sym) or self.client.ticker_24h(sym)
+        df = self.client.klines(sym, self.cfg.interval, 250)
+        return sym, t, df, analyze(df, t, self.cfg.min_24h_quote_volume, self.cfg.min_buy_score)
+
+    def _progress(self, done, total, text=""):
+        cb = getattr(self, "progress", None)
+        if cb:
+            cb(done, total, text)
+
+    # ---- Hauptlauf ----
     def scan(self):
         c = self.cfg
+        self.notes = [n for n in self.notes if "Binance-Konto" in n or "Einkaufspreis" in n or "kein USDT" in n]
         held = self.load_holdings()
         advices, invested = [], 0.0
         for sym, h in held.items():
@@ -156,21 +188,57 @@ class Advisor:
         capital = c.budget_eur * self.eur_rate if (c.budget_eur and self.eur_rate) else c.max_capital_usdt
         free = max(0.0, capital - invested)
 
-        suggestions, overview = [], []
-        for sym in c.symbols:
-            if sym in held or sym in c.blacklist:
-                continue
-            try:
-                t = self.client.ticker_24h(sym)
-                df, dyn, sig, model = self.evaluate(sym, t)
-            except BinanceError as e:
-                overview.append(Overview(sym, 0, "FEHLER", 0, str(e)[:60])); continue
+        symbols, tick = self.symbols_and_tickers()
+        symbols = [x for x in symbols if x not in held and x not in c.blacklist]
+        suggestions, overview, quick = [], [], []
+        self._progress(0, len(symbols), "Prüfe Coins …")
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futs = {ex.submit(self._quick, sym, tick): sym for sym in symbols}
+            for i, f in enumerate(as_completed(futs), 1):
+                try:
+                    quick.append(f.result())
+                except BinanceError as e:
+                    overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
+                except Exception as e:
+                    overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
+                self._progress(i, len(symbols), "Prüfe Coins …")
+
+        # Stufe 2: nur aussichtsreiche Coins bekommen die tiefe Analyse (Modell, Zusatzdaten)
+        deep_on = c.use_extras or c.use_model
+        floor = max(0, c.min_buy_score - 2) if deep_on else c.min_buy_score
+        cands = sorted([q for q in quick if q[3].action != "SELL" and q[3].score >= floor],
+                       key=lambda q: (-q[3].score, -q[1]["quote_volume"]))[:max(1, c.deep_candidates)]
+        cand_syms = {q[0] for q in cands}
+        for sym, t, df, sig in quick:
+            if sym not in cand_syms:
+                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1],
+                                         [float(x) for x in df["close"].tail(48)], None, sig.factors,
+                                         t.get("change_pct", 0.0), t.get("quote_volume", 0.0)))
+        deep = []
+        if deep_on:
+            self._progress(0, len(cands), "Tiefe Analyse …")
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                futs = {ex.submit(self.evaluate, q[0], q[1]): q for q in cands}
+                for i, f in enumerate(as_completed(futs), 1):
+                    q = futs[f]
+                    try:
+                        deep.append((q[0], q[1]) + f.result())
+                    except Exception:
+                        deep.append((q[0], q[1], q[2], dynamic_cfg(q[2], c), q[3], None))   # Rückfall: Kern-Signal
+                    self._progress(i, len(cands), "Tiefe Analyse …")
+        else:
+            deep = [(q[0], q[1], q[2], dynamic_cfg(q[2], c), q[3], None) for q in cands]
+
+        deep.sort(key=lambda d: (-(d[4].ev_pct if d[4].ev_pct is not None else 0.0), -d[4].score))
+        for sym, t, df, dyn, sig, model in deep:
             spark = [float(x) for x in df["close"].tail(48)]
+            extra = dict(change_pct=t.get("change_pct", 0.0), volume=t.get("quote_volume", 0.0), ev_pct=sig.ev_pct)
             if sig.action != "BUY":
-                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark, sig.prob, sig.factors))
+                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark, sig.prob, sig.factors, **extra))
                 continue
             if len(held) + len(suggestions) >= c.max_open_positions:
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors))
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors, **extra))
                 continue
             size = size_usdt(capital, invested, free, dyn)
             try:
@@ -179,7 +247,7 @@ class Advisor:
             except BinanceError:
                 qty, min_n = size / t["price"], 5.0
             if qty * t["price"] < max(min_n, 5):
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark, sig.prob, sig.factors))
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark, sig.prob, sig.factors, **extra))
                 continue
             size = qty * t["price"]
             suggestions.append(Suggestion(
@@ -189,7 +257,8 @@ class Advisor:
                 dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct))
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
-        suggestions.sort(key=lambda s: -s.score)
+        overview.sort(key=lambda o: -o.score)
+        self.scanned = len(symbols)
         return suggestions, advices, overview
 
 

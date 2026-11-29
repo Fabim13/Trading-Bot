@@ -103,6 +103,17 @@ class BinanceClient:
             "low": float(t["lowPrice"]),
         }
 
+    def all_tickers_24h(self) -> list:
+        """Alle Handelspaare in EINEM Aufruf (für die automatische Coin-Auswahl)."""
+        out = []
+        for t in self._request("GET", self.data_url, "/api/v3/ticker/24hr"):
+            try:
+                out.append({"symbol": t["symbol"], "price": float(t["lastPrice"]), "change_pct": float(t["priceChangePercent"]),
+                            "quote_volume": float(t["quoteVolume"]), "high": float(t["highPrice"]), "low": float(t["lowPrice"])})
+            except (KeyError, ValueError):
+                continue
+        return out
+
     def price(self, symbol: str) -> float:
         return float(self._request("GET", self.data_url, "/api/v3/ticker/price", {"symbol": symbol})["price"])
 
