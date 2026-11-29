@@ -62,8 +62,8 @@ def make_handler(state: AppState):
                     time.sleep(0.2)
                 self.send_response(303); self.send_header("Location", "/"); self.end_headers()
             elif self.path.startswith("/quit"):
+                state.stop.set(); state.refresh_now.set()      # erst Signal setzen, dann antworten
                 self._send("<meta charset=utf-8><body style='font:16px system-ui;padding:40px'>Krypto-Assistent beendet. Du kannst dieses Fenster schließen.")
-                state.stop.set(); state.refresh_now.set()
             elif self.path in ("/", "/index.html"):
                 with state.lock:
                     html = state.html
