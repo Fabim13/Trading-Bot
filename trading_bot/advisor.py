@@ -1,7 +1,7 @@
 """Berater-Modus: prüft den Markt und gibt Kauf-/Verkaufsvorschläge. Es werden KEINE Orders gesendet
 und KEINE API-Keys benötigt (nur öffentliche Marktdaten)."""
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import holdings as hold
 from .client import BinanceClient, BinanceError
@@ -40,6 +40,9 @@ class Suggestion:
     atr_pct: float | None = None
     lt: HoldVerdict | None = None          # Langfrist-Check des Kaufkandidaten
     edge: dict | None = None               # Signal-Historie: Trefferquote dieses Signals bei diesem Coin
+    eur_amount: float | None = None        # Kaufbetrag in ganzen Euro (Apple Pay)
+    buy_fee_eur: float | None = None       # erwartete Kaufgebühr in EUR
+    breakeven_pct: float = 0.0             # so viel Prozent muss der Kurs steigen, damit die Gebühren gedeckt sind
 
 
 @dataclass
@@ -156,15 +159,20 @@ class Advisor:
             model = self.models.get(sym, lambda: train_model(df, dyn.take_profit_pct, dyn.stop_loss_pct, c.forecast_horizon))
             if model:
                 prob = model.predict(df)
-                return model, prob, (model.ev_pct(prob, c.fee_pct * 2) if prob is not None else None)
+                return model, prob, (model.ev_pct(prob, self.fee_roundtrip()) if prob is not None else None)
         except Exception as e:
             self.notes.append(f"{sym}: Modell nicht verfügbar ({str(e)[:50]})")
         return None, None, None
 
+    def fee_roundtrip(self) -> float:
+        """Gebühren für Kauf + Verkauf in % (Kaufweg-Gebühr + Spot-Verkaufsgebühr)."""
+        c = self.cfg
+        return (c.buy_fee_pct or c.fee_pct) + c.fee_pct
+
     def _edge(self, sym: str, df, dyn):
         try:
             return self.models.get(("edge", sym), lambda: signal_history(df, dyn.take_profit_pct, dyn.stop_loss_pct,
-                                                                         self.cfg.forecast_horizon, self.cfg.min_buy_score, self.cfg.fee_pct * 2))
+                                                                         self.cfg.forecast_horizon, self.cfg.min_buy_score, self.fee_roundtrip()))
         except Exception:
             return None
 
@@ -297,7 +305,16 @@ class Advisor:
             if len(held) + len(suggestions) >= c.max_open_positions:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors, **extra))
                 continue
-            size = size_usdt(capital, invested, free, dyn)
+            sz_cfg = replace(dyn, trade_usdt=c.max_position_eur * self.eur_rate) if (c.max_position_eur and self.eur_rate) else dyn
+            size = size_usdt(capital, invested, free, sz_cfg)
+            eur_amount = None
+            if self.eur_rate and c.max_position_eur:
+                eur_amount = float(int(size / self.eur_rate))                       # ganze Euro (Apple-Pay-Betrag)
+                if c.min_position_eur and eur_amount < c.min_position_eur:
+                    overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
+                                             f"Risiko-/Budget-Limit erlaubt nur {eur_amount:.0f} € (Mindestbetrag {c.min_position_eur:.0f} €)", spark, sig.prob, sig.factors, **extra))
+                    continue
+                size = eur_amount * self.eur_rate
             try:
                 qty = self.client.round_qty(sym, size / t["price"])
                 min_n = self.client.min_notional(sym)
@@ -314,7 +331,8 @@ class Advisor:
                 dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
                 self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful)),
-                self._edge(sym, df, dyn)))
+                self._edge(sym, df, dyn), eur_amount,
+                (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip()))
             invested += size; free -= size     # nächster Vorschlag berücksichtigt den vorigen
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
@@ -344,13 +362,15 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
         L.append("KAUFVORSCHLÄGE")
         for s in suggestions:
             L += [f"  >> {s.symbol}  (Score {s.score})",
-                  f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})",
+                  (f"     Kaufen:      {s.eur_amount:.0f} € (≈ {s.size_usdt:.2f} USDT) = ca. {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})" if s.eur_amount else f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})"),
                   f"     Stop-Loss:   {s.stop:.4f}  → max. Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
                   f"     Take-Profit: {s.tp:.4f}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
                   "     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
                   "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
                 L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
+            if s.breakeven_pct > 0.5:
+                L.append(f"     Gebühren: ca. {s.buy_fee_eur:.2f} € Kaufgebühr – der Kurs muss erst um {s.breakeven_pct:.1f} % steigen, damit Kauf+Verkauf gedeckt sind." if s.buy_fee_eur else f"     Gebühren: Kurs muss erst um {s.breakeven_pct:.1f} % steigen.")
             if s.edge and s.edge.get('hit_rate') is not None:
                 e = s.edge
                 L.append(f"     Signal-Historie: {e['hit_rate'] * 100:.0f}% Treffer bei {e['n_eff']} unabhängigen Signalen (Basis {e['base_rate'] * 100:.0f}%, Erwartungswert {e['ev_pct']:+.2f}%)")

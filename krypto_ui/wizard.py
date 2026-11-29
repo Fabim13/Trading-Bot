@@ -70,6 +70,18 @@ class Wizard(tk.Toplevel):
             tk.Label(f, text="Budget (EUR):", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
             ttk.Entry(f, textvariable=self._var("budget_eur"), width=10).pack(side="left", padx=10)
             self._text(b, "Risikoprofil – bestimmt, wie viel du pro Trade höchstens verlierst:", pady=(14, 0)) if False else None
+            f2 = tk.Frame(b, bg=C["card"])
+            f2.pack(anchor="w", padx=22, pady=(10, 0))
+            tk.Label(f2, text="Typischer Kaufbetrag pro Coin:", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
+            ttk.Entry(f2, textvariable=self._var("min_position_eur"), width=6).pack(side="left", padx=(10, 4))
+            tk.Label(f2, text="bis", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
+            ttk.Entry(f2, textvariable=self._var("max_position_eur"), width=6).pack(side="left", padx=4)
+            tk.Label(f2, text="EUR", font=font(10), fg=C["mute"], bg=C["card"]).pack(side="left")
+            f3 = tk.Frame(b, bg=C["card"])
+            f3.pack(anchor="w", padx=22, pady=(8, 0))
+            tk.Label(f3, text="Kaufgebühr (%):", font=font(10), fg=C["text"], bg=C["card"]).pack(side="left")
+            ttk.Entry(f3, textvariable=self._var("buy_fee_pct"), width=6).pack(side="left", padx=10)
+            tk.Label(f3, text="Apple Pay/Karte ca. 2 %, Spot-Handel ca. 0,1 %", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
             tk.Label(b, text="Risikoprofil – bestimmt, wie viel du pro Trade höchstens verlierst:", font=font(10), fg=C["text"], bg=C["card"]).pack(anchor="w", padx=22, pady=(16, 4))
             v = self._var("risk_profile")
             self.pt = tk.Label(b, text=PROFILE_TXT[self.s["risk_profile"]], font=font(9), fg=C["acc"], bg=C["card"], wraplength=620, justify="left")
@@ -118,7 +130,8 @@ class Wizard(tk.Toplevel):
             if k in self.s:
                 self.s[k] = v.get() if isinstance(v, tk.BooleanVar) else v.get().strip()
         try:
-            self.s["budget_eur"] = float(str(self.s["budget_eur"]).replace(",", "."))
+            for k in ("budget_eur", "min_position_eur", "max_position_eur", "buy_fee_pct"):
+                self.s[k] = float(str(self.s[k]).replace(",", "."))
             self.s["top_coins"] = int(float(self.s["top_coins"]))
         except ValueError:
             pass
@@ -128,7 +141,7 @@ class Wizard(tk.Toplevel):
             messagebox.showinfo("Einrichtung", "Bitte bestätige zuerst, dass du den Hinweis verstanden hast.", parent=self)
             return
         self._collect()
-        errs = [e for e in st.validate(self.s) if (self.i == 1 and "Budget" in e) or (self.i == 2 and "API" in e) or (self.i == 3 and "Coin" in e)]
+        errs = [e for e in st.validate(self.s) if (self.i == 1 and ("Budget" in e or "Kauf" in e)) or (self.i == 2 and "API" in e) or (self.i == 3 and "Coin" in e)]
         if errs:
             messagebox.showwarning("Bitte prüfen", "\n".join("• " + e for e in errs), parent=self)
             return

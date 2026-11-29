@@ -494,3 +494,53 @@ def test_guardian_auto_sell_ignores_extras(tmp_path):
     import trading_bot.guardian as g
     src = inspect.getsource(g.Guardian._manage)
     assert "use_extras" not in src                       # automatischer Verkauf bleibt bei den Kern-Signalen
+
+
+# ---------- Kleine Beträge (15–20 €) und Gebühren ----------
+class EurClient(AdvisorClient):
+    def price(self, s):
+        return 1.10 if s == "EURUSDT" else 100.0
+
+    def klines(self, s, i, n):
+        return ohlcv(250, drift=0.001).assign(open_time=np.arange(250) * 3_600_000 + 1_000)
+
+    def ticker_24h(self, s):
+        return {"price": 100.0, "change_pct": 1, "quote_volume": 1e9}
+
+
+def test_position_in_whole_euros_within_range(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = Config(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=100, min_position_eur=15, max_position_eur=20,
+                 max_exposure_pct=100, max_position_pct=100, holdings_file=str(tmp_path / "h.json"))
+    sug, _, _ = Advisor(cfg, EurClient({})).scan()
+    assert sug and 15 <= sug[0].eur_amount <= 20 and sug[0].eur_amount == int(sug[0].eur_amount)    # ganze Euro im Rahmen
+    assert abs(sug[0].size_usdt - sug[0].eur_amount * 1.10) < 1e-6
+    # Budget zu klein für die Mindestgröße -> kein Vorschlag, aber erklärender Hinweis
+    small = Config(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=12, min_position_eur=15, max_position_eur=20,
+                   holdings_file=str(tmp_path / "h2.json"))
+    sug2, _, ov2 = Advisor(small, EurClient({})).scan()
+    assert not sug2 and any("Mindestbetrag" in o.note for o in ov2)
+
+
+def test_buy_fee_enters_expected_value_and_breakeven(tmp_path):
+    from trading_bot.advisor import Advisor
+    base = dict(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=100, min_position_eur=15, max_position_eur=20,
+                max_exposure_pct=100, max_position_pct=100, use_model=False, holdings_file=str(tmp_path / "h.json"))
+    cheap = Advisor(Config(buy_fee_pct=0.1, **base), EurClient({}))
+    card = Advisor(Config(buy_fee_pct=2.0, **base), EurClient({}))
+    assert abs(cheap.fee_roundtrip() - 0.2) < 1e-9 and abs(card.fee_roundtrip() - 2.1) < 1e-9
+    s = card.scan()[0][0]
+    assert abs(s.breakeven_pct - 2.1) < 1e-9 and abs(s.buy_fee_eur - s.eur_amount * 0.02) < 1e-9
+    assert Advisor(Config(**base), EurClient({})).fee_roundtrip() == 0.2          # ohne Angabe: wie bisher
+
+
+def test_settings_new_fields(tmp_path, monkeypatch):
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    s = settings.load()
+    assert (s["min_position_eur"], s["max_position_eur"], s["buy_fee_pct"]) == (15.0, 20.0, 2.0)
+    cfg = settings.to_config(s)
+    assert cfg.min_position_eur == 15 and cfg.max_position_eur == 20 and cfg.buy_fee_pct == 2.0 and cfg.max_open_positions >= 2
+    assert settings.validate(dict(s, min_position_eur=3)) and settings.validate(dict(s, max_position_eur=10))
+    assert settings.validate(dict(s, buy_fee_pct=25)) and settings.validate(s) == []
+    assert settings.BUY_ROUTES["apple pay / karte"] == 2.0 and settings.BUY_ROUTES["eigene angabe"] is None

@@ -113,7 +113,10 @@ class OverviewView(tk.Frame):
         badge(l, f"Score {s.score:+d}", "pos").pack(side="left", padx=8)
         spark(top, s.spark, 120, 38).pack(side="right")
         tk.Label(body, text=f"Kurs {fmt_price(s.price)} USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
-        kv_row(body, "Kaufbetrag", f"{s.size_usdt:,.2f} USDT  {eur(s.size_usdt)}", bold=True)
+        if s.eur_amount:
+            kv_row(body, "Kaufbetrag (Apple Pay)", f"{s.eur_amount:.0f} €   (≈ {s.size_usdt:,.2f} USDT)", bold=True)
+        else:
+            kv_row(body, "Kaufbetrag", f"{s.size_usdt:,.2f} USDT  {eur(s.size_usdt)}", bold=True)
         kv_row(body, "Menge", f"{s.qty:g} {s.symbol[:-4]}")
         kv_row(body, "Nur kaufen bis", fmt_price(s.entry_max))
         kv_row(body, "Max. Verlust / Ziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
@@ -121,6 +124,9 @@ class OverviewView(tk.Frame):
         if s.prob is not None:
             kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
             kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        if s.breakeven_pct > 0.5:
+            kv_row(body, "Gebühren-Hürde", (f"≈ {s.buy_fee_eur:.2f} € · erst ab +{s.breakeven_pct:.1f} % im Plus" if s.buy_fee_eur
+                                           else f"erst ab +{s.breakeven_pct:.1f} % im Plus"), C["warn"] if s.breakeven_pct > 1.0 else C["mute"])
         e = s.edge
         if e and e.get("hit_rate") is not None:
             ok = e["n_eff"] >= 15

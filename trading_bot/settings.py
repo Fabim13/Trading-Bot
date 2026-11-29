@@ -18,6 +18,10 @@ DEFAULTS = {
     "symbols": "BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,BNBUSDT",
     "blacklist": "",
     "risk_profile": "vorsichtig",
+    "min_position_eur": 15.0,       # typischer Kaufbetrag pro Coin
+    "max_position_eur": 20.0,
+    "buy_route": "apple pay / karte",
+    "buy_fee_pct": 2.0,             # Gebühr beim Kauf in % (Karte/Apple Pay oft 1,5–3,5 %)
     "guardian_on": True,
     "dry_run": True,                # Wächter nur anzeigen (Testlauf), bis du ihn scharf schaltest
     "auto_sell_on_signal": True,
@@ -36,6 +40,9 @@ RISK_PROFILES = {
     "vorsichtig": (1.0, 30, 60, 2, 3),
     "ausgewogen": (1.5, 35, 70, 3, 3),
 }
+
+
+BUY_ROUTES = {"apple pay / karte": 2.0, "spot (einzahlung per überweisung)": 0.1, "eigene angabe": None}
 
 
 def app_dir() -> str:
@@ -98,6 +105,14 @@ def validate(s: dict) -> list:
         errs.append("API-Key und API-Secret müssen beide ausgefüllt sein (oder beide leer).")
     if s["api_key"] and len(s["api_key"]) < 40:
         errs.append("Der API-Key wirkt zu kurz (Binance-Keys haben 64 Zeichen).")
+    try:
+        lo, hi, fee = float(s["min_position_eur"]), float(s["max_position_eur"]), float(s["buy_fee_pct"])
+        if lo < 5 or hi < lo:
+            errs.append("Kaufbetrag pro Coin: Minimum mindestens 5 EUR (Binance-Mindestorder) und Maximum nicht kleiner als das Minimum.")
+        if not 0 <= fee <= 10:
+            errs.append("Kaufgebühr: bitte einen Wert zwischen 0 und 10 % angeben.")
+    except (TypeError, ValueError):
+        errs.append("Kaufbetrag und Kaufgebühr müssen Zahlen sein.")
     if s["coin_mode"] == "list" and not _list(s["symbols"]):
         errs.append("Coin-Liste ist leer.")
     if s["telegram_token"] and not s["telegram_chat_id"]:
@@ -115,7 +130,9 @@ def to_config(s: dict) -> Config:
         symbols=_list(s["symbols"]), auto_symbols=s["coin_mode"] == "auto", top_coins=int(s["top_coins"]),
         refresh_minutes=max(1, int(s["refresh_minutes"])), run_guardian=bool(s["guardian_on"]),
         budget_eur=float(s["budget_eur"]), risk_per_trade_pct=risk, max_position_pct=pos, max_exposure_pct=expo,
-        max_open_positions=n_open, min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
+        max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["max_position_eur"])))),
+        min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["max_position_eur"]), buy_fee_pct=float(s["buy_fee_pct"]),
+        min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
