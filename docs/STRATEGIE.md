@@ -64,6 +64,8 @@ Gezielt gesucht wurde nach Signalen, für die es Belege gibt **und** die sich ko
 - **Querschnitts-Momentum-Ranking:** laut Studie riskanter (hohe Korrelation der Coins, große Drawdowns).
 - **Nachrichten/Social Media:** verrauscht, manipulierbar.
 
+**Langfrist-Modus:** Ist die Kaufgebühr (Kauf + Verkauf) mindestens 80 % des kurzfristigen Ziels, gelten Kurzfrist-Signale nicht mehr als Kaufgrund. Käufe kommen dann nur noch mit „Halten lohnt sich“ und werden mit weitem Stop (15 %) und eigenem Risikobudget (5 % des Budgets) dimensioniert; der Wächter nutzt für sie weite, bei Gewinn nachgezogene Stops und verkauft nicht nach Kurzfrist-Signalen.
+
 **Wichtig – Auto-Verkauf:** Der Wächter verkauft automatisch **nur nach den bewährten Kern-Signalen** (Trend, MACD, RSI, Bollinger) sowie Stop/Ziel. Die neuen Zusatzfaktoren sind beratend und beeinflussen nur Kaufvorschläge und Anzeige.
 
 ### So prüfst du, ob die Zusatzfaktoren wirklich helfen

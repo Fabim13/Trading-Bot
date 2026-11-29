@@ -10,7 +10,7 @@ from .holdcheck import HoldVerdict, hold_check
 from .market_data import ContextProvider
 from .universe import build_universe
 from .model import ModelCache, signal_history, train_model
-from .risk import Position, dynamic_cfg, exit_reason, intrabar_exit, size_usdt, stop_level
+from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .strategy import analyze
 
 
@@ -60,6 +60,7 @@ class HoldingAdvice:
     tp: float = 0.0
     spark: list = field(default_factory=list)
     hold: HoldVerdict | None = None        # Halte-Check: lohnt es sich, den Coin zu halten?
+    longterm: bool = False                 # Wächter sichert diese Position im Langfrist-Modus (weiter Stop)
 
 
 @dataclass
@@ -107,7 +108,9 @@ class Advisor:
     # ---- eigene Positionen bewerten ----
     def advise_holding(self, symbol: str, h: dict) -> HoldingAdvice:
         df = self.client.klines(symbol, self.cfg.interval, 250)
-        c = dynamic_cfg(df, self.cfg)
+        dyn = dynamic_cfg(df, self.cfg)
+        lt = is_longterm(self.cfg, symbol, dyn)
+        c = longterm_cfg(self.cfg, dyn) if lt else dyn
         price = self.client.ticker_24h(symbol)["price"]
         pos = Position(symbol, h["qty"], h["entry"], h["entry"])
         spark = [float(x) for x in df["close"].tail(48)]
@@ -124,22 +127,23 @@ class Advisor:
         stop = stop_level(pos, c.stop_loss_pct, c.trailing_stop_pct)
         if reason:
             action, note = "VERKAUFEN", f"{reason} erreicht"
-        elif sig.action == "SELL":
+        elif sig.action == "SELL" and not lt:
             action, note = "VERKAUFEN", "Verkaufssignal: " + "; ".join(sig.reasons[:2])
         else:
             action = "HALTEN"
-            note = f"Stop-Loss bei Binance auf {stop:.4f} setzen/nachziehen"
+            note = (f"Langfrist-Modus: weiter Stop bei {stop:.4f} (−{c.stop_loss_pct:.0f} % bzw. {c.trailing_stop_pct:.0f} % unter dem Höchstkurs)" if lt
+                    else f"Stop-Loss bei Binance auf {stop:.4f} setzen/nachziehen")
         model = prob = ev = None
         if self.cfg.use_model and getattr(self.client, "history", None):
             try:
                 hist = self.client.history(symbol, self.cfg.interval, 1500)
-                model, prob, ev = self._model(symbol, hist, c)
+                model, prob, ev = self._model(symbol, hist, dyn)
             except Exception:
                 pass
         hv = self.long_term(symbol, df, price, prob, ev, bool(model and model.useful))
         if action == "HALTEN" and hv.verdict == "Eher verkaufen":
             note += "  ·  Halte-Check rät zur Vorsicht: " + hv.summary
-        return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark, hv)
+        return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark, hv, lt)
 
     # ---- Langfrist-Daten & Halte-Check ----
     def _daily(self, sym: str):
@@ -316,7 +320,15 @@ class Advisor:
             if len(held) + len(suggestions) >= c.max_open_positions:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors, **extra))
                 continue
-            sz_cfg = replace(dyn, trade_usdt=c.max_position_eur * self.eur_rate) if (c.max_position_eur and self.eur_rate) else dyn
+            lt_check = self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))
+            hurdle = self.fee_roundtrip()
+            long_only = fee_gate_active(c, dyn)                      # Gebühren ≥ 80 % des kurzfristigen Ziels
+            if long_only and lt_check.verdict != "Halten lohnt sich":
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
+                                         f"Gebühren {hurdle:.1f} % ≥ Ziel {dyn.take_profit_pct:.1f} % – kurzfristiger Kauf lohnt nicht", spark, sig.prob, sig.factors, **extra))
+                continue
+            eff = longterm_cfg(c, dyn) if long_only else dyn         # Langfrist-Käufe: weiter Stop, eigenes Risikobudget
+            sz_cfg = replace(eff, trade_usdt=c.max_position_eur * self.eur_rate) if (c.max_position_eur and self.eur_rate) else eff
             size = size_usdt(capital, invested, free, sz_cfg)
             eur_amount = None
             if self.eur_rate and c.max_position_eur:
@@ -335,18 +347,11 @@ class Advisor:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Risiko-Limit lässt keine ausreichende Größe zu", spark, sig.prob, sig.factors, **extra))
                 continue
             size = qty * t["price"]
-            lt_check = self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))
-            hurdle = self.fee_roundtrip()
-            long_only = hurdle >= dyn.take_profit_pct * 0.8
-            if long_only and lt_check.verdict != "Halten lohnt sich":
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
-                                         f"Gebühren {hurdle:.1f} % ≥ Ziel {dyn.take_profit_pct:.1f} % – kurzfristiger Kauf lohnt nicht", spark, sig.prob, sig.factors, **extra))
-                continue
             suggestions.append(Suggestion(
                 sym, t["price"], sig.score, t["price"] * 1.002,
-                t["price"] * (1 - dyn.stop_loss_pct / 100), t["price"] * (1 + dyn.take_profit_pct / 100),
-                size, qty, size * dyn.stop_loss_pct / 100, size * dyn.take_profit_pct / 100, sig.reasons, spark,
-                dyn.stop_loss_pct, dyn.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
+                t["price"] * (1 - eff.stop_loss_pct / 100), t["price"] * (1 + eff.take_profit_pct / 100),
+                size, qty, size * eff.stop_loss_pct / 100, size * eff.take_profit_pct / 100, sig.reasons, spark,
+                eff.stop_loss_pct, eff.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
                 lt_check,
                 self._edge(sym, df, dyn), eur_amount,
@@ -390,7 +395,7 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
             if s.lt:
                 L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
             if s.long_term_only:
-                L.append("     ⚠ Nur langfristig sinnvoll: Die Gebühren sind so hoch wie das kurzfristige Ziel – für einen kurzen Trade lohnt der Kauf nicht.")
+                L.append(f"     ⚠ Nur langfristig sinnvoll: Gebühren ≈ kurzfristiges Ziel. Wächter sichert im Langfrist-Modus (Stop −{s.sl_pct:.0f} %, kein enges Ziel).")
             if s.topup_eur > 0.5:
                 L.append(f"     Konto aufladen: Es fehlen noch ca. {s.topup_eur:.0f} € Guthaben für diesen Kauf (Spot-Kauf vom Konto).")
             if s.breakeven_pct > 0.5:

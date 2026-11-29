@@ -120,3 +120,33 @@ def test_guardian_has_no_buy_capability():
     import trading_bot.client as c, trading_bot.guardian as g
     src = open(c.__file__).read() + open(g.__file__).read()
     assert "market_buy" not in src and '"side": "BUY"' not in src and "side='BUY'" not in src
+
+
+# ---------- Langfrist-Modus ----------
+def test_longterm_mode_selection():
+    from dataclasses import replace
+    from trading_bot.risk import effective_cfg, fee_gate_active, is_longterm
+    df = pd.DataFrame({"close": [100.0] * 60, "high": [101.0] * 60, "low": [99.0] * 60})
+    cheap, card = Config(buy_fee_pct=0.1), Config(buy_fee_pct=3.9)
+    assert not fee_gate_active(cheap, cheap) and fee_gate_active(card, card)         # 4,0 % >= 80 % von 3 %
+    assert not is_longterm(cheap, "SOLUSDT", cheap) and is_longterm(card, "SOLUSDT", card)
+    assert is_longterm(replace(cheap, longterm_assets=["SOL"]), "SOLUSDT", cheap)      # Liste erzwingt den Modus
+    assert not is_longterm(replace(card, longterm_mode="never"), "SOLUSDT", card)
+    assert is_longterm(replace(cheap, longterm_mode="always"), "ETHUSDT", cheap)
+    eff, lt = effective_cfg(df, card, "SOLUSDT")
+    assert lt and eff.stop_loss_pct == 15.0 and eff.take_profit_pct == 100.0 and eff.risk_per_trade_pct == 5.0
+
+
+def test_guardian_longterm_uses_wide_stop_and_ignores_short_term_sell_signal(tmp_path):
+    price = DOWN[-1]
+    cl = GClient({"AAAUSDT": DOWN}, {"AAA": 1.0}, BUYTRADE(price * 1.02))
+    g = Guardian(_cfg(tmp_path, buy_fee_pct=3.9), cl)                                 # hohe Gebühr -> Langfrist-Modus
+    g.run_once()
+    assert cl.sold == [] and cl.placed                                                # Kurzfrist-Verkaufssignal wird ignoriert
+    s, qty, tp, stop = cl.placed[0]
+    assert abs(stop - price * 0.85) / price < 0.02 or stop < price * 0.9               # weiter Stop (~15 % unter dem Kurs/Einstieg)
+    assert tp > price * 1.5 and g.state["AAAUSDT"]["longterm"] is True
+    # Gegenprobe: ohne hohe Gebühr verkauft der Wächter bei demselben Signal
+    cl2 = GClient({"AAAUSDT": DOWN}, {"AAA": 1.0}, BUYTRADE(150))
+    Guardian(_cfg(tmp_path, buy_fee_pct=0.1), cl2).run_once()
+    assert cl2.sold == [("AAAUSDT", 1.0)]

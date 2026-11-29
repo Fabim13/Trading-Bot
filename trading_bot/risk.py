@@ -70,3 +70,31 @@ def dynamic_cfg(df, cfg):
     sl = min(max(atr_pct * cfg.atr_stop_mult, cfg.atr_sl_min), cfg.atr_sl_max)
     return replace(cfg, stop_loss_pct=round(sl, 2), take_profit_pct=round(sl * cfg.reward_risk, 2),
                    trailing_stop_pct=round(sl * 0.7, 2))
+
+
+def fee_gate_active(cfg, dyn) -> bool:
+    """True, wenn Kauf+Verkaufsgebühr mindestens 80 % des kurzfristigen Ziels betragen (kurze Trades lohnen nicht)."""
+    return ((cfg.buy_fee_pct or cfg.fee_pct) + cfg.fee_pct) >= dyn.take_profit_pct * 0.8
+
+
+def longterm_cfg(cfg, base):
+    """Parameter für den Langfrist-Modus: weiter Stop, Nachziehen erst bei großen Gewinnen, Ziel nur technisch."""
+    from dataclasses import replace
+    return replace(base, stop_loss_pct=cfg.longterm_stop_pct, trailing_stop_pct=cfg.longterm_trail_pct,
+                   take_profit_pct=cfg.longterm_tp_pct, risk_per_trade_pct=cfg.longterm_risk_pct)
+
+
+def is_longterm(cfg, symbol: str, dyn) -> bool:
+    mode = getattr(cfg, "longterm_mode", "auto")
+    if mode == "never":
+        return False
+    if mode == "always" or symbol[:-4] in getattr(cfg, "longterm_assets", []) or symbol in getattr(cfg, "longterm_assets", []):
+        return True
+    return fee_gate_active(cfg, dyn)
+
+
+def effective_cfg(df, cfg, symbol: str):
+    """(Konfiguration für Stops/Ziele dieses Coins, Langfrist-Modus?)"""
+    dyn = dynamic_cfg(df, cfg)
+    lt = is_longterm(cfg, symbol, dyn)
+    return (longterm_cfg(cfg, dyn) if lt else dyn), lt

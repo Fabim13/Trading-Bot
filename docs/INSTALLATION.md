@@ -61,6 +61,14 @@ Beispiel: 18 € per Apple Pay mit 3,9 % Gebühr (bei dir 3,6–4,1 %) = ca. 0,7
   - Mit „Apple Pay / Karte“ wird das Guthaben nicht geprüft (du zahlst direkt beim Kauf).
 - **Länger halten:** Je länger du hältst, desto weniger fällt die einmalige Gebühr ins Gewicht – der **Halte-Check** zeigt, ob sich das für einen Coin lohnt.
 
+### Langfrist-Modus (für Käufe mit hoher Gebühr)
+Weil ein kurzer Trade bei ca. 4 % Gebühr nicht lohnt, kauft man mit der Karte sinnvollerweise nur für **längeres Halten**. Der Assistent unterstützt das:
+- Vorschläge mit dem Vermerk **„Nur langfristig sinnvoll“** erscheinen nur, wenn der Halte-Check „Halten lohnt sich“ sagt. Auf der Karte stehen statt Kursziel und Gewinnchance der **weite Stop** und der **maximale Verlust**.
+- Der **Wächter** sichert solche Positionen mit einem **weiten Stop (Standard 15 %)** bei Binance ab, der erst bei größeren Gewinnen nachgezogen wird. Er verkauft **nicht** bei kurzfristigen Verkaufssignalen und setzt kein enges Kursziel.
+- Einstellungen: *Einstellungen → Langfrist-Modus* (automatisch bei hoher Gebühr / immer / nie, Stop-Abstand, feste Langfrist-Coins).
+- **Risiko:** Ein weiter Stop kann bis zu ca. **5 % deines Budgets** kosten (eigenes Langfrist-Risikobudget). Die Kaufbeträge fallen deshalb kleiner aus (z. B. ca. 30 € statt 50 € bei 100 € Budget).
+- Das Urteil des Halte-Checks beruht auf vergangenen Kursen; auch langfristig sind Verluste bis zum Totalverlust möglich.
+
 ## 4. Binance-API-Key anlegen (Schritt für Schritt)
 Die Beschriftungen bei Binance können leicht abweichen.
 

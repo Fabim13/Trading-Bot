@@ -604,3 +604,26 @@ def test_high_card_fee_blocks_short_term_buys_unless_long_term_is_strong(tmp_pat
     assert sug2 and sug2[0].long_term_only and sug2[0].lt.verdict == "Halten lohnt sich"      # nur als Langfrist-Kauf
     cheap, _, _ = Advisor(Config(**dict(base, buy_fee_pct=0.1)), Fee({})).scan()
     assert cheap and not cheap[0].long_term_only                                             # mit 0,1 % Gebühr normal
+
+
+def test_longterm_suggestion_has_own_risk_budget_and_wide_stop(tmp_path):
+    from trading_bot.advisor import Advisor
+
+    class Strong(EurClient):
+        def klines(self, s, i, n):
+            if i == "1d":
+                d = daily(400, drift=0.006, vol=0.01, seed=2)
+                d[["close", "high", "low"]] *= 100.0 / d["close"].iloc[-1]
+                return d.assign(open_time=np.arange(400))
+            return super().klines(s, i, n)
+    cfg = Config(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=100, min_position_eur=15, max_position_eur=50, max_exposure_pct=100,
+                 max_position_pct=100, use_model=False, buy_fee_pct=3.9, holdings_file=str(tmp_path / "h.json"))
+    s = Advisor(cfg, Strong({})).scan()[0][0]
+    assert s.long_term_only and abs(s.sl_pct - 15.0) < 1e-9 and abs(s.stop - s.price * 0.85) < 1e-6
+    assert s.risk_usdt <= 100 * 1.10 * 0.05 + 1e-6                                   # Verlust beim Stop <= 5 % des Budgets
+    assert 15 <= s.eur_amount <= 50
+    from trading_bot import settings
+    st = settings.to_config(dict(settings.DEFAULTS))
+    assert st.longterm_mode == "auto" and st.longterm_stop_pct == 15.0
+    assert settings.to_config(dict(settings.DEFAULTS, longterm_mode="nie", longterm_assets="SOL, eth")).longterm_assets == ["SOL", "ETH"]
+    assert settings.validate(dict(settings.DEFAULTS, longterm_stop_pct=2)) and not settings.validate(dict(settings.DEFAULTS))

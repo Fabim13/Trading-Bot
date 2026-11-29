@@ -67,6 +67,13 @@ class Config:
     min_24h_quote_volume: float = 50_000_000
     fee_pct: float = 0.1
     blacklist: list = field(default_factory=list)
+    # --- Langfrist-Modus: weite Stops, kein enges Ziel, kein Verkauf bei Kurzfrist-Signal ---
+    longterm_mode: str = "auto"          # auto = wenn die Kaufgebühr das kurzfristige Ziel auffrisst; always; never
+    longterm_assets: list = field(default_factory=list)   # diese Coins immer im Langfrist-Modus (z. B. SOL, ETH)
+    longterm_stop_pct: float = 15.0      # Stop-Abstand
+    longterm_trail_pct: float = 15.0     # nachgezogen ab +15 % (Abstand zum Höchstkurs)
+    longterm_tp_pct: float = 100.0       # "Ziel" nur technisch (OCO braucht eins): +100 %
+    longterm_risk_pct: float = 5.0       # max. Verlust beim Stop in % des Budgets (eigenes, größeres Risikobudget)
     # --- Wächter (verkauft/schützt, kauft NIE) ---
     auto_sell_on_signal: bool = True
     require_no_withdrawal_key: bool = True
@@ -109,6 +116,9 @@ class Config:
             forecast_horizon=int(g("FORECAST_HORIZON", "24")),
             disabled_factors=[x.strip() for x in g("DISABLED_FACTORS", "").split(",") if x.strip()],
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "50000000")), blacklist=_list("BLACKLIST"),
+            longterm_mode=g("LONGTERM_MODE", "auto").strip().lower(), longterm_assets=_list("LONGTERM_ASSETS"),
+            longterm_stop_pct=float(g("LONGTERM_STOP_PCT", "15")), longterm_trail_pct=float(g("LONGTERM_TRAIL_PCT", "15")),
+            longterm_tp_pct=float(g("LONGTERM_TP_PCT", "100")), longterm_risk_pct=float(g("LONGTERM_RISK_PCT", "5")),
             auto_sell_on_signal=_bool("AUTO_SELL_ON_SIGNAL", True),
             require_no_withdrawal_key=_bool("REQUIRE_NO_WITHDRAWAL_KEY", True),
             use_exchange_holdings=_bool("USE_EXCHANGE_HOLDINGS", True), ignore_assets=_list("IGNORE_ASSETS"),

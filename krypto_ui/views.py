@@ -121,13 +121,17 @@ class OverviewView(tk.Frame):
             kv_row(body, "Kaufbetrag", f"{s.size_usdt:,.2f} USDT  {eur(s.size_usdt)}", bold=True)
         kv_row(body, "Menge", f"{s.qty:g} {s.symbol[:-4]}")
         kv_row(body, "Nur kaufen bis", fmt_price(s.entry_max))
-        kv_row(body, "Max. Verlust / Ziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
-        levels(body, s.stop, s.price, s.price, s.tp, 340).pack(pady=(6, 0))
-        if s.prob is not None:
-            kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
-            kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
         if s.long_term_only:
-            tk.Label(body, text="⚠ Nur langfristig sinnvoll – die Gebühren sind so hoch wie das kurzfristige Ziel.", font=font(9, "bold"), fg=C["warn"],
+            kv_row(body, f"Max. Verlust beim Stop (−{s.sl_pct:.0f} %)", f"−{s.risk_usdt:,.2f} USDT", C["warn"])
+            tk.Label(body, text=f"Stop bei {fmt_price(s.stop)} · kein enges Kursziel", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", pady=(4, 0))
+        else:
+            kv_row(body, "Max. Verlust / Ziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
+            levels(body, s.stop, s.price, s.price, s.tp, 340).pack(pady=(6, 0))
+            if s.prob is not None:
+                kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
+                kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+        if s.long_term_only:
+            tk.Label(body, text="⚠ Nur langfristig sinnvoll – Gebühren ≈ kurzfristiges Ziel. Der Wächter sichert im Langfrist-Modus (weiter Stop, kein enges Ziel).", font=font(9, "bold"), fg=C["warn"],
                      bg=C["warnbg"], anchor="w", padx=8, pady=4, wraplength=340, justify="left").pack(fill="x", pady=(8, 0))
         if s.topup_eur > 0.5:
             kv_row(body, "Konto aufladen", f"noch ca. {s.topup_eur:.0f} € einzahlen", C["warn"], True)
@@ -135,7 +139,7 @@ class OverviewView(tk.Frame):
             kv_row(body, "Gebühren-Hürde", (f"≈ {s.buy_fee_eur:.2f} € · erst ab +{s.breakeven_pct:.1f} % im Plus" if s.buy_fee_eur
                                            else f"erst ab +{s.breakeven_pct:.1f} % im Plus"), C["warn"] if s.breakeven_pct > 1.0 else C["mute"])
         e = s.edge
-        if e and e.get("hit_rate") is not None:
+        if e and e.get("hit_rate") is not None and not s.long_term_only:
             ok = e["n_eff"] >= 15
             kv_row(body, "Signal-Historie bei diesem Coin", f"{e['hit_rate'] * 100:.0f} % Treffer (Basis {e['base_rate'] * 100:.0f} %, n={e['n_eff']})" if ok
                    else f"nur {e['n_eff']} Signale – zu wenig", signed_color((e['hit_rate'] - e['base_rate']) if ok else 0), ok)
@@ -156,6 +160,8 @@ class OverviewView(tk.Frame):
         l.pack(side="left")
         tk.Label(l, text=a.symbol[:-4], font=font(16, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
         badge(l, a.action, "neg" if sell else "pos").pack(side="left", padx=8)
+        if a.longterm:
+            badge(l, "Langfrist", "acc").pack(side="left")
         spark(top, a.spark, 120, 38).pack(side="right")
         tk.Label(body, text=f"{a.qty:g} Stück · Einstieg {fmt_price(a.entry)}", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
         kv_row(body, "Aktuell", f"{fmt_price(a.price)}  ({a.pnl_pct:+.2f} %)", signed_color(a.pnl_pct), True)

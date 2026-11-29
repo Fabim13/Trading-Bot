@@ -36,15 +36,15 @@ def demo_snapshot() -> Snapshot:
                       sol[-1] * .955, sol[-1] * 1.05, 1.05,
                       _hv("Eher halten", 2, "Dafür: über dem 50-Tage-Durchschnitt; +21 % in 90 Tagen.", 6, 21, 4, -31, 88),
                       {"n": 61, "n_eff": 34, "hit_rate": 0.41, "base_rate": 0.33, "ev_pct": 0.19}, 18.0, 0.36, 2.1),
-           Suggestion("ADAUSDT", ada[-1], 3, ada[-1] * 1.002, ada[-1] * .97, ada[-1] * 1.06, 19.5, 21.0, .59, 1.17,
-                      ["EMA9>EMA21 (Aufwärtstrend)", "ADX 31: starker Aufwärtstrend"], ada, 3.0, 6.0, 0.41, 0.18,
+           Suggestion("ADAUSDT", ada[-1], 3, ada[-1] * 1.002, ada[-1] * .85, ada[-1] * 2.0, 19.5, 21.0, 2.93, 19.5,
+                      ["EMA9>EMA21 (Aufwärtstrend)", "ADX 31: starker Aufwärtstrend"], ada, 15.0, 100.0, 0.41, 0.18,
                       "Modell bestätigt", {"auc": 0.561, "base_rate": 0.33}, [("Trend", 1, "EMA9>EMA21"), ("Trendstärke", 1, "ADX 31")],
                       ada[-1] * .94, ada[-1] * 1.06, 1.5,
-                      _hv("Neutral – beobachten", 0, "Keine klaren Argumente in eine Richtung.", 1, 3, -2, -44, 71),
-                      {"n": 14, "n_eff": 7, "hit_rate": 0.43, "base_rate": 0.31, "ev_pct": 0.3}, 17.0, 0.34, 2.1)]
+                      _hv("Halten lohnt sich", 4, "Dafür: Kurs über dem 200-Tage-Durchschnitt; stärker als Bitcoin (90 Tage).", 9, 28, 11, -35, 71),
+                      {"n": 14, "n_eff": 7, "hit_rate": 0.43, "base_rate": 0.31, "ev_pct": 0.3}, 17.0, 0.34, 2.1, True)]
     adv = [HoldingAdvice("ETHUSDT", 3085.0, eth[-1], 0.0072, (eth[-1] / 3085 - 1) * 100, "HALTEN",
                          "Stop-Loss bei Binance auf 3010 setzen/nachziehen", 3010.0, 3290.0, eth,
-                         _hv("Halten lohnt sich", 4, "Dafür: Kurs über dem 200-Tage-Durchschnitt; stärker als Bitcoin (90 Tage).", 12, 31, 14, -22, 62)),
+                         _hv("Halten lohnt sich", 4, "Dafür: Kurs über dem 200-Tage-Durchschnitt; stärker als Bitcoin (90 Tage).", 12, 31, 14, -22, 62), True),
            HoldingAdvice("XRPUSDT", 2.55, xrp[-1], 9.0, (xrp[-1] / 2.55 - 1) * 100, "VERKAUFEN",
                          "Verkaufssignal: EMA9<EMA21 (Abwärtstrend)", 2.51, 2.63, xrp,
                          _hv("Eher verkaufen", -3, "Dagegen: Kurs unter dem 200-Tage-Durchschnitt; schwächer als Bitcoin (90 Tage).", -18, -27, -31, -58, 96))]

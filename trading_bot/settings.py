@@ -25,6 +25,9 @@ DEFAULTS = {
     "guardian_on": True,
     "dry_run": True,                # Wächter nur anzeigen (Testlauf), bis du ihn scharf schaltest
     "auto_sell_on_signal": True,
+    "longterm_mode": "automatisch",   # automatisch (bei hohen Gebühren) / immer / nie
+    "longterm_assets": "",
+    "longterm_stop_pct": 15.0,
     "ignore_assets": "",
     "refresh_minutes": 5,
     "use_extras": True,
@@ -42,6 +45,7 @@ RISK_PROFILES = {
 }
 
 
+LONGTERM_MODES = {"automatisch": "auto", "immer": "always", "nie": "never"}
 BUY_ROUTES = {"apple pay / karte": 3.9, "spot (guthaben im konto)": 0.1, "eigene angabe": None}
 
 
@@ -113,6 +117,11 @@ def validate(s: dict) -> list:
             errs.append("Kaufgebühr: bitte einen Wert zwischen 0 und 10 % angeben.")
     except (TypeError, ValueError):
         errs.append("Kaufbetrag und Kaufgebühr müssen Zahlen sein.")
+    try:
+        if not 5 <= float(s["longterm_stop_pct"]) <= 50:
+            errs.append("Langfrist-Stop: bitte einen Wert zwischen 5 und 50 % angeben.")
+    except (TypeError, ValueError):
+        errs.append("Langfrist-Stop muss eine Zahl sein.")
     if s["coin_mode"] == "list" and not _list(s["symbols"]):
         errs.append("Coin-Liste ist leer.")
     if s["telegram_token"] and not s["telegram_chat_id"]:
@@ -139,6 +148,8 @@ def to_config(s: dict) -> Config:
         use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
+        longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),
+        longterm_stop_pct=float(s["longterm_stop_pct"]), longterm_trail_pct=float(s["longterm_stop_pct"]),
         telegram_token=s["telegram_token"].strip(), telegram_chat_id=s["telegram_chat_id"].strip(),
         journal_file=d("trades.csv"), holdings_file=d("holdings.json"), state_file=d("guardian.json"), stop_file=d("STOP"),
     )

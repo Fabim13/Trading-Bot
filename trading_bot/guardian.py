@@ -17,7 +17,7 @@ from .client import BinanceClient, BinanceError
 from .config import Config
 from .journal import log_trade
 from .notify import Notifier
-from .risk import Position, dynamic_cfg, stop_level
+from .risk import Position, effective_cfg, stop_level
 from .strategy import analyze
 
 log = logging.getLogger("guardian")
@@ -110,14 +110,17 @@ class Guardian:
                     return
                 st["oco_id"] = None                       # storniert -> neu absichern
 
+        eff, lt = effective_cfg(df, c, sym)               # Langfrist-Modus: weite Stops, kein Kurzfrist-Verkauf
+        if st is not None and st.get("longterm") != lt and st.get("oco_id"):
+            self.say(f"{sym}: {'Langfrist-Modus' if lt else 'Kurzfrist-Modus'} aktiv.")
         sig = analyze(df, None, 0, c.min_buy_score)     # automatischer Verkauf nur nach den Kern-Signalen (Zusatzfaktoren sind beratend)
-        if c.auto_sell_on_signal and sig.action == "SELL":
+        if c.auto_sell_on_signal and sig.action == "SELL" and not lt:
             self._sell(sym, h, st, price, "Verkaufssignal: " + "; ".join(sig.reasons[:2]))
             return
 
-        lv = compute_levels(pos, price, dynamic_cfg(df, c))   # ATR-basiert; Stop wird nur nachgezogen, nie gelockert
+        lv = compute_levels(pos, price, eff)   # ATR- bzw. Langfrist-Stops; Stop wird nur nachgezogen, nie gelockert
         st = self.state.setdefault(sym, {"oco_id": None, "oco_stop": 0.0, "oco_tp": 0.0})
-        st.update(high=pos.high, last_check=now_ms())
+        st.update(high=pos.high, last_check=now_ms(), longterm=lt)
         if lv.emergency and not st.get("oco_id"):
             self.say(f"{sym}: liegt unter dem Stop-Niveau deines Einstiegs ({h['entry']:.4f}). "
                      f"Notfall-Stop bei {lv.stop:.4f} (-{c.stop_loss_pct}% vom Kurs). Entscheide selbst, ob du verkaufst.")

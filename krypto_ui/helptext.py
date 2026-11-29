@@ -44,6 +44,11 @@ HELP = [
     ("li", "Abstand zum Jahreshoch (sehr weit darunter = langer Abwärtstrend) und Handelsinteresse (sinkendes Volumen = schwindendes Interesse)."),
     ("li", "Schwankung sowie kurzfristiges Signal und – falls nützlich – das Modell."),
     ("p", "Urteile: „Halten lohnt sich“ (Score ≥ 3), „Eher halten“, „Neutral – beobachten“, „Eher verkaufen“ (Score ≤ −2). Das Urteil ist eine Einschätzung aus vergangenen Kursen und ändert nichts automatisch – der Wächter verkauft weiterhin nur bei Stop/Ziel oder Verkaufssignal. Im Detailfenster siehst du jeden einzelnen Faktor."),
+    ("h2", "Langfrist-Modus"),
+    ("p", "Bei hohen Kaufgebühren (z. B. Karte/Apple Pay 3,6–4,1 %) lohnt sich ein kurzer Trade nicht – der Assistent schlägt dann nur Käufe vor, die sich langfristig lohnen („Nur langfristig sinnvoll“). Für solche Positionen schaltet der Wächter in den Langfrist-Modus: weiter Stop (Standard 15 %, bei Gewinn nachgezogen), kein enges Kursziel, kein Verkauf bei kurzfristigen Verkaufssignalen. Der Stop liegt als Auftrag bei Binance und schützt dich vor einem großen Absturz."),
+    ("li", "Einstellung „Langfrist-Modus“: automatisch (bei hoher Gebühr) · immer · nie. Zusätzlich kannst du Coins fest als Langfrist-Coins eintragen."),
+    ("li", "Risiko: Der weite Stop kann bis zu ca. 5 % deines Budgets kosten (eigenes Langfrist-Risikobudget). Deshalb fallen die vorgeschlagenen Beträge kleiner aus als bei kurzen Trades."),
+    ("li", "Du kannst Coins auch unter „Nie anfassen (Langzeit)“ eintragen – dann fasst der Wächter sie gar nicht an."),
     ("h2", "Der Wächter"),
     ("p", "Testlauf (Standard): zeigt im Protokoll, was er tun würde – es werden keine Orders gesendet. Scharf geschaltet: sichert deine Coins mit einem OCO-Auftrag (Stop-Loss + Take-Profit) bei Binance, zieht den Stop nach und verkauft bei Verkaufssignal. "
           "Er kauft nie. Coins aus „Ignorieren“ (Langzeit-Bestände) fasst er nie an."),
