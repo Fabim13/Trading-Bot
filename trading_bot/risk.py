@@ -88,6 +88,8 @@ def is_longterm(cfg, symbol: str, dyn) -> bool:
     mode = getattr(cfg, "longterm_mode", "auto")
     if mode == "never":
         return False
+    if getattr(cfg, "strategy_mode", "kurzfrist") == "langfrist":
+        return True                                   # Langfrist-Strategie: ALLE Positionen nur über den weiten Notfall-Stop
     if mode == "always" or symbol[:-4] in getattr(cfg, "longterm_assets", []) or symbol in getattr(cfg, "longterm_assets", []):
         return True
     return fee_gate_active(cfg, dyn)

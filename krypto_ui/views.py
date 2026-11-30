@@ -158,7 +158,16 @@ class OverviewView(tk.Frame):
         kv_row(body, "Nur kaufen bis", fmt_price(s.entry_max))
         if s.long_term_only:
             kv_row(body, f"Max. Verlust beim Stop (−{s.sl_pct:.0f} %)", f"−{s.risk_usdt:,.2f} USDT", C["warn"])
-            tk.Label(body, text=f"Stop bei {fmt_price(s.stop)} · kein enges Kursziel", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", pady=(4, 0))
+            tk.Label(body, text=f"Notfall-Stop bei {fmt_price(s.stop)} · kein Kursziel – zum Halten gedacht", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", pady=(4, 0))
+            if s.instalments > 1:
+                kv_row(body, "Kauf in Raten", f"{s.instalments} × ca. {s.instalment_eur:.0f} €", bold=True)
+            v = s.lv
+            if v:
+                kv_row(body, "Robustheit", f"{v.quality}/100 · {v.history_days / 365:.1f} Jahre Historie · Volumen-Rang {v.vol_rank}", C["pos"] if v.quality >= 70 else C["warn"], True)
+                if v.typical_dd is not None and v.worst_dd is not None:
+                    kv_row(body, "Typischer / schlimmster Rückgang", f"−{abs(v.typical_dd):.0f} % / −{abs(v.worst_dd):.0f} %", C["warn"])
+            if s.greed is not None and s.greed >= 60:
+                tk.Label(body, text=f"Stimmung: Gier ({s.greed}) – etwas warten kann sinnvoll sein.", font=font(9), fg=C["warn"], bg=C["card"]).pack(anchor="w")
         else:
             kv_row(body, "Max. Verlust / Ziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
             levels(body, s.stop, s.price, s.price, s.tp, 340).pack(pady=(6, 0))
@@ -179,7 +188,7 @@ class OverviewView(tk.Frame):
             kv_row(body, "Signal-Historie bei diesem Coin", f"{e['hit_rate'] * 100:.0f} % Treffer (Basis {e['base_rate'] * 100:.0f} %, n={e['n_eff']})" if ok
                    else f"nur {e['n_eff']} Signale – zu wenig", signed_color((e['hit_rate'] - e['base_rate']) if ok else 0), ok)
         if s.lt:
-            kv_row(body, "Langfrist-Check (Halten)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
+            kv_row(body, "Trend-Lage (keine Prognose)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
         tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(s.symbol)).pack(anchor="w")
         return c
@@ -205,7 +214,7 @@ class OverviewView(tk.Frame):
         if a.hold:
             hb = tk.Frame(body, bg=C["card"])
             hb.pack(fill="x", pady=(10, 0))
-            tk.Label(hb, text="Lohnt sich Halten?", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
+            tk.Label(hb, text="Trend-Lage (keine Prognose)", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
             badge(hb, hold_text(a.hold), HOLD_BADGE[a.hold.level]).pack(side="right")
             tk.Label(body, text=a.hold.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(4, 0))
         tk.Label(body, text=a.note, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
@@ -371,7 +380,7 @@ class PositionsView(tk.Frame):
             return
         parts = [f"{a.symbol[:-4]}: {a.note}"]
         if a.hold:
-            parts.append(f"Halte-Check: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
+            parts.append(f"Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
         self.detail.configure(text="\n\n".join(parts), fg=C["text"])
 
     def _open(self):
@@ -618,7 +627,7 @@ class DetailDialog(tk.Toplevel):
             hf = tk.Frame(nb, bg=C["card"])
             top = tk.Frame(hf, bg=C["card"])
             top.pack(fill="x", padx=12, pady=(10, 2))
-            tk.Label(top, text="Lohnt sich das Halten?", font=font(10, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
+            tk.Label(top, text="Trend-Lage (beschreibend, keine Prognose)", font=font(10, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
             badge(top, hold_text(hv), HOLD_BADGE[hv.level]).pack(side="right")
             tk.Label(hf, text=hv.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=560, justify="left").pack(anchor="w", padx=12, pady=(0, 6))
             for lab, val in (("30 Tage", hv.ret30), ("90 Tage", hv.ret90), ("vs. Bitcoin (90 T., Prozentpunkte)", hv.rel_btc90), ("zum Jahreshoch", hv.from_high)):
@@ -627,7 +636,7 @@ class DetailDialog(tk.Toplevel):
             if hv.vol_ann is not None:
                 kv_row(hf, "Schwankung (jährlich)", f"{hv.vol_ann:.0f} %", bg=C["card"])
             self._factor_tree(hf, hv.factors, 7)
-            nb.add(hf, text="  Halte-Check (langfristig)  ")
+            nb.add(hf, text="  Trend-Lage (langfristig)  ")
         sf = tk.Frame(nb, bg=C["card"])
         self._factor_tree(sf, d["factors"], 8, "Für diesen Coin wurde nur die schnelle Vorprüfung gemacht (kein aussichtsreiches Signal).")
         nb.add(sf, text="  Kurzfrist-Signal  ")

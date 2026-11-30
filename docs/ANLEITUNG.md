@@ -13,14 +13,14 @@ Der Assistent **schlägt vor, überwacht und sichert ab** – **gekauft wird imm
 2. **Übersicht → Kaufvorschläge:** Gibt es eine Karte, siehst du *Kaufbetrag*, *Nur kaufen bis*, *Stop*, Ziel/Gebühren-Hürde und **Details & Gründe**. Gibt es keine Karte, ist **Abwarten** die Empfehlung (unter *Märkte* steht, warum).
 3. **Kaufen (du, in der Binance-App):** Coin und Betrag wie auf der Karte, Preis nicht über „Nur kaufen bis“. Danach im Programm „Jetzt aktualisieren“ – der Coin erscheint unter **Positionen**.
 4. **Absichern:** Ist der Wächter scharf (siehe 4.), setzt er automatisch Stop-Loss/Take-Profit bei Binance – das wirkt auch bei ausgeschaltetem PC. Im Testlauf steht im *Protokoll* nur „würde …“.
-5. **Beobachten:** *Positionen* zeigt je Coin **HALTEN / VERKAUFEN**, den **Halte-Check** („Lohnt sich Halten?“) und den Stop. Stimmt der Einstiegspreis nicht (Convert/Apple Pay): Coin auswählen → *Einstiegspreis korrigieren*.
+5. **Beobachten:** *Positionen* zeigt je Coin **HALTEN / VERKAUFEN**, die **Trend-Lage** (beschreibend, keine Prognose) und den Stop. Stimmt der Einstiegspreis nicht (Convert/Apple Pay): Coin auswählen → *Einstiegspreis korrigieren*.
 6. Fehlt ein Coin: **Positionen → Konto-Diagnose**.
 
 ## 3. Einen Coin verkaufen
 
 ### Wann?
 - Die Positionskarte zeigt **VERKAUFEN** (Stop/Ziel erreicht, oder Verkaufssignal bei kurzfristigen Positionen).
-- Der Halte-Check sagt **„Eher verkaufen“** (nur ein Hinweis, kein Zwang).
+- Die Trend-Lage zeigt „Trend abwärts“ **und** dein Verlust-Limit ist erreicht (im Langfrist-Modus: Notfall-Stop −50 %). Trend allein ist kein Verkaufsgrund.
 - Du willst Gewinn mitnehmen oder das Geld brauchen.
 
 ### Weg A – im Programm: „Jetzt verkaufen“ (am einfachsten)

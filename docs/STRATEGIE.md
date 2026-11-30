@@ -95,6 +95,23 @@ Auswertung mit `scripts/real_eval.py` an echten Binance-Kerzen (1 h, je 3000 Ker
 - **Einschränkungen:** nur ~125 Tage eines **fallenden Marktes** (Buy & Hold meist negativ), 6 Coins; Fear & Greed, Funding, BTC-Trend und Marktbreite fehlen historisch im Backtest (im Live-Betrieb sperren BTC-Trend und Stimmung zusätzlich Käufe, es würde also noch seltener gehandelt).
 - **Schluss:** Die kurzfristigen Signale sind **nicht als gewinnbringend belegt**. Nutze die Vorschläge nicht als Handelsempfehlung. Verlässlicher als jeder Backtest ist die **Vorschlags-Bilanz** der App (echte Vorschläge, echte Kurse) – erst bei ca. 30 bewerteten Vorschlägen mit positivem Durchschnitt nach Gebühren wäre ein Vorteil plausibel.
 
+## 9. Langfrist-Modus – Ergebnis an ECHTEN Daten (Nov 2026)
+
+Auswertung: 50 Coins, bis zu 5 Jahre Tageskerzen (Binance), 3943 Beobachtungen (Coin × Stichtag, alle 14 Tage), ohne Gebühren. Skript: `scripts/real_eval_longterm.py`.
+
+| Frage | Ergebnis |
+|---|---|
+| Trend-Score → spätere Rendite? | Kein Vorhersagewert (Score ≥ 3: Ø 90 T +5,5 %, Median −9,6 %; Score ≤ −2: Ø +6,4 %). Deshalb heißt es „Trend-Lage“, nicht „Halte-Check“. |
+| Momentum / EMA200 des Coins? | Kein stabiler Zusammenhang. |
+| Notfall-Stop beim Halten (180 T) | Enge Stops (15 %: 99 % ausgestoppt, Ø +3,9 %) schaden; **50 %** ist günstige Absicherung (Ø +13,0 % vs. +11,6 % ohne Stop, schlechtester −69 % statt −87 %). |
+| Typischer Rückgang innerhalb von 180 T | Ø −48 %, schlimmster −88 %. |
+| Fear & Greed | Einziges klares Signal: Extreme Gier (>75): Ø 90 T −19,8 %, nur 17 % im Plus. → Gier-Sperre. |
+| Median | Median-Coin verliert über 90–180 T (−7,7 % / −10 %); Durchschnitt wird von wenigen Gewinnern getragen. Das Universum hat Überlebensverzerrung (nur heutige Top-Coins). |
+
+Folgerung für das Design: Qualitätsfilter (Alter, Marktbedeutung, kein Absturz) statt Trend-Prognose; weiter 50-%-Stop; Gier-Sperre; Kauf in Raten; ehrliche Anzeige von typischem/schlimmstem Rückgang. Kein Gewinnversprechen.
+
+Zusatz-Test Kurzfrist (6 Coins, 1 h, 3000 Kerzen): nach Gebühren −3,0 % (mit ATR −1,8 %) gegenüber Buy&Hold +14,1 %; Kern-Signal-Trefferquote 0 % vs. Basisrate 9,8 %.
+
 ## Grenzen – bitte ernst nehmen
 - Märkte sind überwiegend effizient: Indikator-Vorteile sind klein und verschwinden. Das Modell zeigt oft „keine Vorhersagekraft" – das ist eine ehrliche Antwort.
 - Mehr Faktoren ≠ bessere Signale: zusätzliche Faktoren können Rauschen addieren. Deshalb gibt es `python backtest.py BTCUSDT 3000 --compare` (Basis vs. Erweiterungen vs. +ATR) und `--model` (Modellgüte). **Entscheide anhand dieser Zahlen** und schalte per `.env` Bausteine ab, die nichts bringen (`USE_EXTRAS`, `USE_MODEL`, `USE_ATR_STOPS`).

@@ -1,0 +1,92 @@
+import numpy as np
+import pandas as pd
+
+from trading_bot.longterm import assess, rolling_drawdowns
+
+
+def series(n, drift=0.0005, vol=0.03, seed=2):
+    rng = np.random.default_rng(seed)
+    c = 100 * np.exp(np.cumsum(rng.normal(drift, vol, n)))
+    return pd.DataFrame({"close": c, "high": c * 1.02})
+
+
+def test_rolling_drawdowns_known_values():
+    c = np.array([100.0] * 10 + [50.0] * 10 + [100.0] * 200)            # Absturz um 50 %
+    dd = rolling_drawdowns(c, window=20, step=1)
+    assert abs(dd.min() + 0.5) < 1e-9 and dd.max() <= 0
+    assert len(rolling_drawdowns(np.array([1.0, 2.0]), window=180)) == 0
+
+
+def test_established_liquid_coin_is_suitable_and_has_honest_risk_info():
+    v = assess(series(900), vol_rank=8)
+    assert v.eligible and v.verdict == "Geeignet zum Halten" and v.quality >= 70
+    assert v.typical_dd < -15 and v.worst_dd <= v.typical_dd                   # ehrliche Angabe: solche Rückgänge kamen vor
+    assert {"Etabliert", "Marktbedeutung", "Kein freier Fall", "Schwankung"} <= {r[0] for r in v.reasons}
+
+
+def test_young_low_rank_or_collapsing_coins_are_not_suitable():
+    assert not assess(series(200), vol_rank=5).eligible                         # zu jung
+    assert not assess(series(900), vol_rank=120).eligible                       # zu geringe Marktbedeutung
+    crash = series(900, drift=0.0)
+    crash.loc[crash.index[-60:], ["close", "high"]] *= np.linspace(1, 0.1, 60)[:, None]   # −90 % in 60 Tagen
+    v = assess(crash, vol_rank=5)
+    assert not v.eligible and v.verdict == "Nicht geeignet" and any(r[0] == "Kein freier Fall" and r[1] < 0 for r in v.reasons)
+    assert assess(None).verdict == "Nicht geeignet"
+
+
+def test_stretched_price_recommends_buying_in_instalments():
+    d = series(900, drift=0.0)
+    d.loc[d.index[-5:], ["close", "high"]] *= np.linspace(1.1, 1.6, 5)[:, None]
+    v = assess(d, vol_rank=5)
+    assert v.stretched and any(r[0] == "Einstiegszeitpunkt" for r in v.reasons)
+
+
+def _lt_client(price=1.0, days=900):
+    import numpy as np
+    from tests.test_core import AdvisorClient
+
+    class Lt(AdvisorClient):
+        def price(self, s):
+            return 1.10 if s == "EURUSDT" else price
+
+        def klines(self, s, i, n):
+            import pandas as pd
+            m = min(n, days if i == "1d" else 300)
+            x = np.linspace(0, 1, m)
+            c = price * (1 + 0.6 * x + 0.04 * np.sin(x * 40))
+            step = 86_400_000 if i == "1d" else 3_600_000
+            return pd.DataFrame({"open_time": np.arange(m) * step + 1_000, "open": c, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": np.full(m, 1e6)})
+
+        def history(self, s, i, total=3000):
+            return self.klines(s, i, total)
+
+        def ticker_24h(self, s):
+            return {"price": price, "change_pct": 1.0, "quote_volume": 1e9}
+    return Lt({})
+
+
+def _lt_cfg(tmp_path, **kw):
+    from trading_bot import settings
+    base = dict(settings.DEFAULTS, budget_eur=100, coin_mode="list", symbols="ETHUSDT", use_model=False, use_extras=False, dry_run=True)
+    base.update(kw)
+    cfg = settings.to_config(base)
+    cfg.holdings_file = str(tmp_path / "h.json")
+    cfg.suggestions_file = str(tmp_path / "s.json")
+    return cfg
+
+
+def test_langfrist_pipeline_suggests_established_coin_with_instalments(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = _lt_cfg(tmp_path)
+    assert cfg.strategy_mode == "langfrist"
+    sug, _, _ = Advisor(cfg, _lt_client()).scan()
+    assert sug, "etablierter Coin mit 900 Tagen Historie muss vorgeschlagen werden"
+    s = sug[0]
+    assert s.long_term_only and abs(s.sl_pct - 50.0) < 1e-9 and s.lv and s.lv.eligible
+    assert 1 <= s.instalments <= 3 and s.instalment_eur >= 5
+
+
+def test_langfrist_rejects_young_coin(tmp_path):
+    from trading_bot.advisor import Advisor
+    sug, _, _ = Advisor(_lt_cfg(tmp_path), _lt_client(days=200)).scan()
+    assert not sug                                                  # zu wenig Historie (< 730 Tage)

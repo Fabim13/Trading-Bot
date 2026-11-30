@@ -13,7 +13,8 @@ from .holdings import STABLES
 from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys, stable_like
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
-from .strategy import analyze
+from .longterm import LongTermView, assess
+from .strategy import Signal, analyze
 
 
 @dataclass
@@ -47,6 +48,10 @@ class Suggestion:
     breakeven_pct: float = 0.0             # so viel Prozent muss der Kurs steigen, damit die Gebühren gedeckt sind
     long_term_only: bool = False           # Gebühren ≥ Ziel: nur als langfristiger Kauf sinnvoll (kein Kurzfrist-Trade)
     topup_eur: float = 0.0                 # so viel EUR musst du vor dem Kauf noch aufs Konto einzahlen (Spot-Kauf vom Guthaben)
+    lv: LongTermView | None = None         # Langfrist-Robustheit (Alter, Marktbedeutung, Rückgänge)
+    instalments: int = 0                   # empfohlene Anzahl Raten
+    instalment_eur: float = 0.0
+    greed: int | None = None
 
 
 @dataclass
@@ -90,6 +95,9 @@ class Advisor:
         self.ctx = ContextProvider(self.client, cfg.interval) if cfg.use_extras else None
         self.models = ModelCache()
         self.scanned = 0
+        self.fgp = ContextProvider(self.client, cfg.interval)          # Fear&Greed unabhängig von USE_EXTRAS
+        self.ranks: dict = {}
+        self.lt_views: dict = {}
         self.universe_info: dict = {}
         self.no_buy_reasons: list = []
         self.track: dict = {}                 # Vorschlags-Bilanz (Trefferquote bisheriger Vorschläge)
@@ -150,8 +158,6 @@ class Advisor:
         hv = self.long_term(symbol, df, price, prob, ev, bool(model and model.useful))
         if h.get("spot_qty", h["qty"]) < h["qty"] * 0.99:
             note += "  ·  Teil liegt nicht im Spot-Wallet (Earn/Funding) – für Stop/Verkauf erst ins Spot-Wallet übertragen"
-        if action == "HALTEN" and hv.verdict == "Eher verkaufen":
-            note += "  ·  Halte-Check rät zur Vorsicht: " + hv.summary
         return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100, action, note, stop, max(tp, price * 1.005), spark, hv, lt)
 
     # ---- Langfrist-Daten & Halte-Check ----
@@ -160,9 +166,14 @@ class Advisor:
         if hit and time.time() - hit[0] < 3600:
             return hit[1]
         try:
-            df = self.client.klines(sym, "1d", 400)
+            hist = getattr(self.client, "history", None) if self.cfg.strategy_mode == "langfrist" else None
+            # Langfrist braucht ≥ 2 Jahre Tageskerzen (mehr als die 1000 pro Abruf) -> Paging über history()
+            df = hist(sym, "1d", max(1100, self.cfg.longterm_min_days + 200)) if hist else self.client.klines(sym, "1d", 400)
         except Exception:
-            df = None
+            try:
+                df = self.client.klines(sym, "1d", 400)
+            except Exception:
+                df = None
         self._daily_cache[sym] = (time.time(), df)
         return df
 
@@ -202,6 +213,37 @@ class Advisor:
     def long_term(self, sym: str, short, price: float, prob=None, ev=None, useful=False) -> HoldVerdict:
         btc = None if sym == "BTCUSDT" else self._daily("BTCUSDT")
         return hold_check(self._daily(sym), btc, short, price, prob, ev, useful, is_btc=sym == "BTCUSDT")
+
+    def _volume_ranks(self, tick: dict) -> dict:
+        usdt = [s for s, x in tick.items() if s.endswith("USDT") and s[:-4] not in STABLES and not stable_like(x)]
+        return {s: i + 1 for i, s in enumerate(sorted(usdt, key=lambda s: -tick[s]["quote_volume"]))}
+
+    def _longterm_entries(self, quick, tick):
+        """Langfrist-Strategie: bewertet ROBUSTHEIT (etabliert, liquide, kein freier Fall) – keine Renditeprognose."""
+        c = self.cfg
+        self.ranks = self._volume_ranks(tick)
+        try:
+            fg = self.fgp.fear_greed()
+        except Exception:
+            fg = None
+        if fg is not None:
+            self.market["fear_greed"] = fg
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            dailies = list(ex.map(lambda q: self._daily(q[0]), quick))
+        out = []
+        for (sym, t, df, _sig), daily in zip(quick, dailies):
+            lv = assess(daily, self.ranks.get(sym), c.longterm_max_rank, c.longterm_min_days)
+            self.lt_views[sym] = lv
+            action = "BUY" if (lv.eligible and lv.quality >= 70) else "HOLD"
+            why = ""
+            if action == "BUY" and fg is not None and c.greed_limit and fg > c.greed_limit:
+                action, why = "HOLD", f"Extreme Gier (Fear&Greed {fg}/100) – historisch die schlechteste Einstiegszeit"
+            if action == "HOLD" and not why:
+                neg = [r for r in lv.reasons if r[1] < 0]
+                why = neg[0][2] if neg else f"Robustheit {lv.quality}/100 – unter der Empfehlungsschwelle (70)"
+            out.append((sym, t, df, c, Signal(action, lv.quality, t["price"], [r[2] for r in lv.reasons], factors=list(lv.reasons), why=why), None))
+        return out
 
     # ---- Analyse eines Coins (Indikatoren + Zusatzdaten + Modell) ----
     def evaluate(self, sym: str, t: dict):
@@ -315,18 +357,21 @@ class Advisor:
                 self.market["breadth"] = self.breadth
 
         # Stufe 2: nur aussichtsreiche Coins bekommen die tiefe Analyse (Modell, Zusatzdaten)
-        deep_on = c.use_extras or c.use_model
+        lt_mode = c.strategy_mode == "langfrist"
+        deep_on = (c.use_extras or c.use_model) and not lt_mode
         floor = max(0, c.min_buy_score - 2) if deep_on else c.min_buy_score
         cands = sorted([q for q in quick if q[3].action != "SELL" and q[3].score >= floor],
                        key=lambda q: (-q[3].score, -q[1]["quote_volume"]))[:max(1, c.deep_candidates)]
         cand_syms = {q[0] for q in cands}
-        for sym, t, df, sig in quick:
+        for sym, t, df, sig in ([] if lt_mode else quick):
             if sym not in cand_syms:
                 overview.append(Overview(sym, t["price"], sig.action, sig.score, (sig.why or sig.reasons[-1]),
                                          [float(x) for x in df["close"].tail(48)], None, sig.factors,
                                          t.get("change_pct", 0.0), t.get("quote_volume", 0.0)))
         deep = []
-        if deep_on:
+        if lt_mode:
+            deep = self._longterm_entries(quick, tick)
+        elif deep_on:
             self._progress(0, len(cands), "Tiefe Analyse …")
             with ThreadPoolExecutor(max_workers=4) as ex:
                 futs = {ex.submit(self.evaluate, q[0], q[1]): q for q in cands}
@@ -359,11 +404,14 @@ class Advisor:
                 continue
             lt_check = self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))
             hurdle = self.fee_roundtrip()
-            long_only = fee_gate_active(c, dyn)                      # Gebühren ≥ 80 % des kurzfristigen Ziels
-            if long_only and lt_check.verdict != "Halten lohnt sich":
-                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
-                                         f"Gebühren {hurdle:.1f} % ≥ Ziel {dyn.take_profit_pct:.1f} % – kurzfristiger Kauf lohnt nicht", spark, sig.prob, sig.factors, **extra))
-                continue
+            long_only = True if lt_mode else fee_gate_active(c, dyn)           # Gebühren ≥ 80 % des kurzfristigen Ziels
+            if long_only and not lt_mode:
+                lv0 = assess(self._daily(sym), self.ranks.get(sym) or self._volume_ranks(tick).get(sym), c.longterm_max_rank, c.longterm_min_days)
+                if not (lv0.eligible and lv0.quality >= 70):
+                    overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
+                                             f"Gebühren {hurdle:.1f} % ≥ Ziel {dyn.take_profit_pct:.1f} % – kurzfristig lohnt nicht, und der Coin ist kein robuster Langfrist-Kandidat", spark, sig.prob, sig.factors, **extra))
+                    continue
+                self.lt_views[sym] = lv0
             eff = longterm_cfg(c, dyn) if long_only else dyn         # Langfrist-Käufe: weiter Stop, eigenes Risikobudget
             cap_eur = c.purchase_max_eur or c.max_position_eur
             sz_cfg = replace(eff, trade_usdt=cap_eur * self.eur_rate) if (cap_eur and self.eur_rate) else eff
@@ -401,9 +449,15 @@ class Advisor:
                 eff.stop_loss_pct, eff.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
                 lt_check,
-                self._edge(sym, df, dyn), eur_amount,
+                None if lt_mode else self._edge(sym, df, dyn), eur_amount,
                 (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip(),
                 long_only, self._topup(size, committed)))
+            sg = suggestions[-1]
+            sg.lv = self.lt_views.get(sym)
+            sg.greed = self.market.get("fear_greed")
+            if lt_mode and eur_amount:                                             # Kauf in Raten (je mind. 5 €)
+                n_r = max(1, min(int(c.instalments), int(eur_amount // 5)))
+                sg.instalments, sg.instalment_eur = n_r, eur_amount / n_r
             committed += size
             if eur_amount:
                 round_left -= eur_amount
@@ -425,7 +479,7 @@ class Advisor:
             for x in suggestions:
                 track.record(c.suggestions_file, x, now, self.fee_roundtrip(), c.interval, c.forecast_horizon)
             track.evaluate_open(c.suggestions_file, self.client.klines, now)
-            self.track = track.summary(c.suggestions_file)
+            self.track = track.summary(c.suggestions_file, short_only=not lt_mode)
         except Exception as e:                                 # die Bilanz darf die Analyse nie stören
             self.notes.append(f"Vorschlags-Bilanz nicht verfügbar ({str(e)[:50]})")
         return suggestions, advices, overview
@@ -448,7 +502,7 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
         for a in advices:
             L.append(f"  [{a.action}] {a.symbol}: Kauf {a.entry:.4f} → jetzt {a.price:.4f} ({a.pnl_pct:+.2f}%) | {a.note}")
             if a.hold:
-                L.append(f"      Halte-Check: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
+                L.append(f"      Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
         L.append("")
     if suggestions:
         tot = sum(x.eur_amount or 0 for x in suggestions)
@@ -461,7 +515,7 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                   "     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
                   "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
-                L.append(f"     Langfrist-Check: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
+                L.append(f"     Trend-Lage: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
             if s.long_term_only:
                 L.append(f"     ⚠ Nur langfristig sinnvoll: Gebühren ≈ kurzfristiges Ziel. Wächter sichert im Langfrist-Modus (Stop −{s.sl_pct:.0f} %, kein enges Ziel).")
             if s.topup_eur > 0.5:

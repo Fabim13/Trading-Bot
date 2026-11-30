@@ -1,8 +1,9 @@
-"""Halte-Check: Lohnt es sich, einen Coin zu halten (bzw. zu kaufen, um ihn zu halten)?
+"""Trend-Lage (früher „Halte-Check“): beschreibt den Kurstrend eines Coins – KEINE Prognose.
 
 Kombiniert den langfristigen Tages-Trend, Momentum über 30/90 Tage, relative Stärke gegenüber Bitcoin,
 Abstand zum Jahreshoch, Handelsinteresse und das kurzfristige Signal/Modell zu einem Urteil.
-Das ist eine Einschätzung auf Basis vergangener Kurse – keine Garantie."""
+Eine Auswertung an echten Daten (50 Coins, ~4000 Beobachtungen) fand KEINEN Zusammenhang zwischen dieser Trend-Lage und der späteren
+Rendite – sie ist deshalb nur Beschreibung und kein Kauf- oder Verkaufsgrund."""
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -10,8 +11,8 @@ import pandas as pd
 
 from . import indicators as ind
 
-LEVELS = {"Halten lohnt sich": "pos", "Eher halten": "pos2", "Neutral – beobachten": "mid",
-          "Eher verkaufen": "neg", "Zu wenig Daten": "na"}
+LEVELS = {"Trend klar aufwärts": "pos", "Trend aufwärts": "pos2", "Trend seitwärts": "mid",
+          "Trend abwärts": "mid", "Zu wenig Daten": "na"}      # abwärts bewusst neutral (nicht rot): kein Verkaufsgrund
 
 
 @dataclass
@@ -108,8 +109,8 @@ def hold_check(daily: pd.DataFrame | None, btc_daily: pd.DataFrame | None = None
         add("Modell", 1 if ev_pct > 0 else -1, f"Modell: Chance {prob * 100:.0f} % auf Ziel vor Stop, Erwartungswert {ev_pct:+.2f} %")
 
     score = sum(p_ for _, p_, _ in factors)
-    verdict = ("Halten lohnt sich" if score >= 3 else "Eher halten" if score >= 1 else
-               "Neutral – beobachten" if score >= -1 else "Eher verkaufen")
+    verdict = ("Trend klar aufwärts" if score >= 3 else "Trend aufwärts" if score >= 1 else
+               "Trend seitwärts" if score >= -1 else "Trend abwärts")
     pos = [t for _, p_, t in factors if p_ > 0][:2]
     neg = [t for _, p_, t in factors if p_ < 0][:2]
     summary = ("Dafür: " + "; ".join(pos) + ". " if pos else "") + ("Dagegen: " + "; ".join(neg) + "." if neg else "")

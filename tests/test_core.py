@@ -389,10 +389,10 @@ def test_hold_check_verdicts():
     weak = daily(drift=-0.006, vol=0.01, seed=3)
     weak.loc[weak.index[-30:], "quote_volume"] *= 0.2                                  # Handelsinteresse bricht ein
     bad = hold_check(weak, btc)
-    assert good.verdict in ("Halten lohnt sich", "Eher halten") and good.score > 0 and good.ret90 > 10
-    assert bad.verdict == "Eher verkaufen" and bad.score <= -2 and bad.from_high < -30
+    assert good.verdict in ("Trend klar aufwärts", "Trend aufwärts") and good.score > 0 and good.ret90 > 10
+    assert bad.verdict == "Trend abwärts" and bad.score <= -2 and bad.from_high < -30
     assert any(n == "Handelsinteresse" and p < 0 for n, p, _ in bad.factors)         # Volumen schwindet
-    assert "Dagegen" in bad.summary and good.level in ("pos", "pos2") and bad.level == "neg"
+    assert "Dagegen" in bad.summary and good.level in ("pos", "pos2") and bad.level == "mid"
     few = hold_check(daily(n=30), btc)
     assert few.verdict == "Zu wenig Daten" and few.level == "na"                     # kurze Historie: kein Absturz
     assert hold_check(daily(), None).rel_btc90 is None                                # ohne BTC-Daten ok
@@ -419,7 +419,7 @@ def test_advisor_attaches_hold_check_to_positions_and_suggestions(tmp_path):
     assert h is not None and h.verdict != "Zu wenig Daten" and h.factors
     assert all(s.lt is not None for s in sug)
     txt = format_report(sug, advices, ov, cfg)
-    assert "Halte-Check:" in txt
+    assert "Trend-Lage:" in txt
 
 
 # ---------- Neue Auswertungen ----------
@@ -554,7 +554,8 @@ def test_range_up_to_50_eur_and_topup_hint(tmp_path):
     from trading_bot.advisor import Advisor
     from dataclasses import replace
     base = settings.to_config(dict(settings.DEFAULTS, budget_eur=100, buy_route="spot (guthaben im konto)", buy_fee_pct=0.1,
-                                   use_extras=False, use_model=False, coin_mode="list", symbols="ETHUSDT", dry_run=True))
+                                   use_extras=False, use_model=False, coin_mode="list", symbols="ETHUSDT", dry_run=True,
+                                   strategy_mode="kurzfristig"))
     cfg = replace(base, min_buy_score=-9, holdings_file=str(tmp_path / "h.json"))
     adv = Advisor(cfg, EurClient({}))
     adv.cash_usdt = 22.0                                              # nur ~20 EUR auf dem Konto
@@ -588,10 +589,10 @@ def test_high_card_fee_blocks_short_term_buys_unless_long_term_is_strong(tmp_pat
 
         def klines(self, s, i, n):
             if i == "1d":
-                d = daily(400, drift=0.006 if self.strong_daily else -0.004, vol=0.01, seed=2)
+                d = daily(900, drift=0.006 if self.strong_daily else -0.004, vol=0.01, seed=2)
                 k = 100.0 / d["close"].iloc[-1]                      # Serie endet beim Live-Kurs (100)
                 d[["close", "high", "low"]] *= k
-                return d.assign(open_time=np.arange(400))
+                return d.assign(open_time=np.arange(900))
             return super().klines(s, i, n)
     base = dict(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=100, min_position_eur=15, max_position_eur=50,
                 max_exposure_pct=100, max_position_pct=100, use_model=False, buy_fee_pct=3.9, holdings_file=str(tmp_path / "h.json"))
@@ -601,7 +602,7 @@ def test_high_card_fee_blocks_short_term_buys_unless_long_term_is_strong(tmp_pat
     strong_client = Fee({})
     strong_client.strong_daily = True
     sug2, _, _ = Advisor(Config(**base), strong_client).scan()
-    assert sug2 and sug2[0].long_term_only and sug2[0].lt.verdict == "Halten lohnt sich"      # nur als Langfrist-Kauf
+    assert sug2 and sug2[0].long_term_only and sug2[0].lt.verdict == "Trend klar aufwärts"      # nur als Langfrist-Kauf
     cheap, _, _ = Advisor(Config(**dict(base, buy_fee_pct=0.1)), Fee({})).scan()
     assert cheap and not cheap[0].long_term_only                                             # mit 0,1 % Gebühr normal
 
@@ -612,9 +613,9 @@ def test_longterm_suggestion_has_own_risk_budget_and_wide_stop(tmp_path):
     class Strong(EurClient):
         def klines(self, s, i, n):
             if i == "1d":
-                d = daily(400, drift=0.006, vol=0.01, seed=2)
+                d = daily(900, drift=0.006, vol=0.01, seed=2)
                 d[["close", "high", "low"]] *= 100.0 / d["close"].iloc[-1]
-                return d.assign(open_time=np.arange(400))
+                return d.assign(open_time=np.arange(900))
             return super().klines(s, i, n)
     cfg = Config(symbols=["ETHUSDT"], min_buy_score=-9, budget_eur=100, min_position_eur=15, max_position_eur=50, max_exposure_pct=100,
                  max_position_pct=100, use_model=False, buy_fee_pct=3.9, holdings_file=str(tmp_path / "h.json"))
@@ -624,7 +625,7 @@ def test_longterm_suggestion_has_own_risk_budget_and_wide_stop(tmp_path):
     assert 15 <= s.eur_amount <= 22                                                    # 100 € × 3 % ÷ 15 % = 20 €
     from trading_bot import settings
     st = settings.to_config(dict(settings.DEFAULTS))
-    assert st.longterm_mode == "auto" and st.longterm_stop_pct == 15.0
+    assert st.longterm_mode == "always" and st.longterm_stop_pct == 50.0 and st.strategy_mode == "langfrist"      # neue Standardwerte
     assert settings.to_config(dict(settings.DEFAULTS, longterm_mode="nie", longterm_assets="SOL, eth")).longterm_assets == ["SOL", "ETH"]
     assert settings.validate(dict(settings.DEFAULTS, longterm_stop_pct=2)) and not settings.validate(dict(settings.DEFAULTS))
 
@@ -632,15 +633,15 @@ def test_longterm_suggestion_has_own_risk_budget_and_wide_stop(tmp_path):
 def test_longterm_risk_setting_scales_position_size(tmp_path):
     from trading_bot import settings
     base = dict(settings.DEFAULTS)
-    assert settings.to_config(base).longterm_risk_pct == 3.0
+    assert settings.to_config(base).longterm_risk_pct == 10.0                          # neuer Standard: 10 % Risiko, 50 % Stop
     assert settings.to_config(dict(base, longterm_risk_pct=5)).longterm_risk_pct == 5.0
     assert settings.validate(dict(base, longterm_risk_pct=0.1)) and settings.validate(dict(base, longterm_risk_pct=20))
     from trading_bot.risk import size_usdt, longterm_cfg
     cfg = settings.to_config(base)
     lt = longterm_cfg(cfg, cfg)
-    assert abs(size_usdt(100.0, 0, 1000, lt) - 20.0) < 1e-6                              # 100 × 3 % ÷ 15 % = 20
-    lt5 = longterm_cfg(settings.to_config(dict(base, longterm_risk_pct=5)), settings.to_config(dict(base, longterm_risk_pct=5)))
-    assert size_usdt(100.0, 0, 1000, lt5) > 30
+    assert abs(size_usdt(100.0, 0, 1000, lt) - 20.0) < 1e-6                           # 100 € × 10 % ÷ 50 % = 20 €
+    lt5 = settings.to_config(dict(base, longterm_risk_pct=5))
+    assert abs(size_usdt(100.0, 0, 1000, longterm_cfg(lt5, lt5)) - 10.0) < 1e-6         # weniger Risiko -> kleinere Position
 
 
 # ---------- Zeit-Abgleich (Fehler -1021) ----------

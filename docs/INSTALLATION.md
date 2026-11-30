@@ -57,12 +57,12 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 
 ### Bei kleinen Beträgen (15–50 €) zählen die Gebühren
 Beispiel Apple Pay: 15 € kosten bei dir 0,30 € Gebühr (2 %) – der Kurs muss erst um ca. 2,1 % steigen (Kauf- plus Verkaufsgebühr), bevor du im Plus bist. Bei der **Karten-Einzahlung** (3,6–4,1 %) sind es ca. 4 %. Typische Ziele kurzfristiger Signale liegen bei 3–6 %. Deshalb:
-- **Gebühr ≥ 80 % des Ziels:** Dann schlägt der Assistent **keinen kurzfristigen Kauf** vor (unter *Märkte* steht der Grund). Ausnahme: Der Halte-Check sagt „Halten lohnt sich“ – dann erscheint der Vorschlag mit dem Vermerk **„nur langfristig sinnvoll“**.
+- **Gebühr ≥ 80 % des Ziels:** Dann schlägt der Assistent **keinen kurzfristigen Kauf** vor (unter *Märkte* steht der Grund). Ausnahme: Der Coin besteht den Langfrist-Qualitätscheck – dann erscheint der Vorschlag mit dem Vermerk **„nur langfristig sinnvoll“**.
 - Der Assistent rechnet die Gebühr in „Chance“ und „Erwartungswert“ ein und zeigt sie auf der Karte als **Gebühren-Hürde**. Ist der Erwartungswert nach Gebühren negativ, rät das Modell vom Kauf ab.
 - **Günstiger wäre ein anderer Einzahlungsweg.** Bei Binance zeigt dir *Einzahlen → Fiat (EUR)*, welche Wege für dich gerade verfügbar sind. Bei dir: **Karten-Einzahlung (3,6–4,1 %, sofort)**; die Banküberweisung (SWIFT) war „vorübergehend ausgesetzt“. Apple Pay kostet dich 2 % (bestätigt: 0,30 € auf 15 €, 1,00 € auf 50 €). Wird später ein günstigerer Weg angeboten, lohnt sich der Wechsel (Beispiel: 0,1 % statt 2 % spart bei 50 € rund 0,95 € pro Kauf). Andere Möglichkeiten (eigene Prüfung nötig – Gebühren, Netzwerkgebühren und Sicherheit vergleichen): Guthaben bei einem anderen Anbieter günstig kaufen und als Krypto an dein Binance-Konto senden, oder Binance P2P. Bei 15–50 € können feste Netzwerkgebühren den Vorteil wieder auffressen.
   - Liegt schon **Guthaben im Konto**, wähle unter *Wie kaufst du?* **„Spot (Guthaben im Konto)“** (ca. 0,1 %). Das Programm liest dann (mit API-Key) dein kaufbares Guthaben (USDT + EUR), zeigt es als Kachel „Guthaben im Konto“ und schreibt auf die Karte **„Konto aufladen: noch ca. X € einzahlen“**, wenn es nicht reicht. Mehrere Vorschläge teilen sich das Guthaben.
   - Mit „Apple Pay / Karte“ wird das Guthaben nicht geprüft (du zahlst direkt beim Kauf).
-- **Länger halten:** Je länger du hältst, desto weniger fällt die einmalige Gebühr ins Gewicht – der **Halte-Check** zeigt, ob sich das für einen Coin lohnt.
+- **Länger halten:** Je länger du hältst, desto weniger fällt die einmalige Gebühr ins Gewicht – der **Langfrist-Qualitätscheck** zeigt, ob ein Coin dafür robust genug ist.
 
 ### Betrag pro Kauf, Stückpreis und Menge – so hängt es zusammen
 - **Betrag pro Kauf** (15–50 €) = das Geld, das du ausgibst. **Menge = Betrag ÷ Stückpreis** (Bruchteile sind möglich).
@@ -74,11 +74,11 @@ Das Programm protokolliert jeden Kaufvorschlag (`suggestions.json` im Datenordne
 
 ### Langfrist-Modus (für Käufe mit hoher Gebühr)
 Weil ein kurzer Trade bei ca. 4 % Gebühr nicht lohnt, kauft man mit der Karte sinnvollerweise nur für **längeres Halten**. Der Assistent unterstützt das:
-- Vorschläge mit dem Vermerk **„Nur langfristig sinnvoll“** erscheinen nur, wenn der Halte-Check „Halten lohnt sich“ sagt. Auf der Karte stehen statt Kursziel und Gewinnchance der **weite Stop** und der **maximale Verlust**.
+- Vorschläge mit dem Vermerk **„Nur langfristig sinnvoll“** erscheinen nur, wenn der Langfrist-Qualitätscheck besteht. Auf der Karte stehen statt Kursziel und Gewinnchance der **weite Stop** und der **maximale Verlust**.
 - Der **Wächter** sichert solche Positionen mit einem **weiten Stop (Standard 15 %)** bei Binance ab, der erst bei größeren Gewinnen nachgezogen wird. Er verkauft **nicht** bei kurzfristigen Verkaufssignalen und setzt kein enges Kursziel.
 - Einstellungen: *Einstellungen → Langfrist-Modus* (automatisch bei hoher Gebühr / immer / nie, Stop-Abstand, feste Langfrist-Coins).
 - **Risiko:** Ein weiter Stop kann pro Coin bis zu ca. **3 % deines Budgets** kosten (einstellbar unter *Langfrist-Modus*). Kaufbetrag = Budget × Risiko ÷ Stop, z. B. 100 € × 3 % ÷ 15 % = **ca. 20 €** – passend zu deinem üblichen Betrag. Ein höheres Risiko (z. B. 5 % ⇒ ca. 33 €) erlaubt größere Käufe; 15 € Mindestbetrag brauchen mindestens 2,25 % bei 100 € Budget.
-- Das Urteil des Halte-Checks beruht auf vergangenen Kursen; auch langfristig sind Verluste bis zum Totalverlust möglich.
+- Die Bewertung beruht auf vergangenen Kursen; auch langfristig sind Verluste bis zum Totalverlust möglich.
 
 ## 4. API-Einstellungen bei Binance – genau das musst du einstellen
 | Einstellung bei Binance | Wert | Warum |
@@ -94,7 +94,7 @@ Weil ein kurzer Trade bei ca. 4 % Gebühr nicht lohnt, kauft man mit der Karte s
 **Im Programm eintragen** (*Einstellungen → Binance-Zugang*): API-Key und Secret (Secret wird nur einmal bei Binance angezeigt), dann **„Verbindung testen“**. Erscheint „Verbindung OK … Key-Rechte sind unbedenklich (keine Auszahlung)“, passt alles.
 
 **Was welches Recht kann:**
-- *Nur „Lesen“*: Berater, Konto-Diagnose, Halte-Check, Positionen/Guthaben automatisch – kein Absichern, kein Verkaufen.
+- *Nur „Lesen“*: Berater, Konto-Diagnose, Trend-Lage, Positionen/Guthaben automatisch – kein Absichern, kein Verkaufen.
 - *„Lesen“ + „Spot-Handel“*: zusätzlich Wächter (Stop-Loss/Take-Profit, automatischer Verkauf) und der Knopf **„Jetzt verkaufen“**.
 - Gekauft wird **nie** vom Programm – auch mit „Spot-Handel“ nicht.
 
@@ -118,7 +118,7 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 ## 6. So arbeitest du mit dem Programm
 **Übersicht:** Kennzahlen, **Kaufvorschläge** als Karten, deine **Positionen**. Die Seite aktualisiert sich selbst (Standard alle 5 Minuten; „Jetzt aktualisieren“ löst sofort aus). Bei einem neuen Kaufvorschlag ertönt ein Signal und der Fenstertitel zeigt `(!)`; optional kommt eine Telegram-Nachricht.
 
-**Halte-Check:** Bei jeder Position steht „Lohnt sich Halten?“ – *Halten lohnt sich / Eher halten / Neutral / Eher verkaufen* – auf Basis von Tages-Trend, 30/90-Tage-Entwicklung, Stärke gegenüber Bitcoin, Abstand zum Jahreshoch und Handelsinteresse. Kaufvorschläge zeigen denselben Check als „Langfrist-Check“. Im Detailfenster (*Details & Gründe*) siehst du jeden Faktor. Der Check ist eine Einschätzung und verkauft nie automatisch.
+**Trend-Lage:** Bei jeder Position steht „Trend klar aufwärts / aufwärts / seitwärts / abwärts“ auf Basis von Tages-Trend, 30/90-Tage-Entwicklung, Stärke gegenüber Bitcoin und Abstand zum Jahreshoch. Das ist **beschreibend, keine Prognose** (an echten Daten ohne Vorhersagewert) und verkauft nie automatisch.
 
 ![Halte-Check](img/detail_halten.png)
 
@@ -180,3 +180,13 @@ python run_gui.py --selftest      # Oberfläche mit Demo-Daten aufbauen und been
 python backtest.py BTCUSDT 3000 --compare
 ```
 Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).
+
+
+## Langfristig kaufen & halten (Standard seit v1.2)
+
+Unter *Einstellungen → Strategie* steht **Langfristig** als Standard. Dann gilt:
+- Vorschläge nur für etablierte Coins (≥ 2 Jahre Historie, Top 60 nach Volumen, kein Absturz) und nur bei Stimmung unter „extreme Gier“ (Fear&Greed ≤ 75).
+- Jede Karte zeigt Robustheit, typischen/schlimmsten Rückgang, den **Notfall-Stop (−50 %)** und einen **Ratenplan** (z. B. 3 × 17 €, 1–2 Wochen Abstand).
+- Der Wächter sichert mit dem weiten Stop; er verkauft **nicht** bei Kurzfrist-Signalen. Kaufen tust weiterhin nur du.
+- Neue Einstellungen: *Strategie*, *Keine Käufe ab Fear&Greed*, *Kauf in Raten*; Notfall-Stop und Risiko stehen unter *Langfrist-Modus*.
+- **Ehrlich:** Der Median der Coins verlor in den Tests über 90–180 Tage; ein Coin kann 50–90 % fallen. Nur Geld einsetzen, das du lange entbehren kannst. Details: `docs/STRATEGIE.md` §9.

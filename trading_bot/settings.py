@@ -9,7 +9,11 @@ from .secure_store import protect, unprotect
 SECRET_FIELDS = ("api_secret", "telegram_token")
 
 DEFAULTS = {
+    "settings_version": 2,
     "first_run_done": False,
+    "strategy_mode": "langfristig",   # langfristig (halten, Verkauf nur im Notfall) / kurzfristig (Vorteil nicht belegt)
+    "instalments": 3,                 # Kauf in Raten (Langfrist): so viele Teilkäufe
+    "greed_limit": 75,                # bei Fear&Greed darüber keine Käufe vorschlagen (0 = aus)
     "budget_eur": 100.0,
     "api_key": "",
     "api_secret": "",
@@ -31,10 +35,10 @@ DEFAULTS = {
     "guardian_on": True,
     "dry_run": True,                # Wächter nur anzeigen (Testlauf), bis du ihn scharf schaltest
     "auto_sell_on_signal": True,
-    "longterm_mode": "automatisch",   # automatisch (bei hohen Gebühren) / immer / nie
+    "longterm_mode": "immer",         # immer / automatisch (bei hohen Gebühren) / nie
     "longterm_assets": "",
-    "longterm_stop_pct": 15.0,
-    "longterm_risk_pct": 3.0,         # max. Verlust beim weiten Stop in % des Budgets
+    "longterm_stop_pct": 50.0,        # weiter Notfall-Stop (Auswertung: 50 % kostet kaum Rendite, kappt aber Totalverluste)
+    "longterm_risk_pct": 10.0,        # max. Verlust beim weiten Stop in % des Budgets (10 % ÷ 50 % Stop = 20 % des Budgets je Coin)
     "ignore_assets": "",
     "refresh_minutes": 5,
     "use_extras": True,
@@ -52,6 +56,7 @@ RISK_PROFILES = {
 }
 
 
+STRATEGY_MODES = {"langfristig": "langfrist", "kurzfristig": "kurzfrist"}
 LONGTERM_MODES = {"automatisch": "auto", "immer": "always", "nie": "never"}
 BUY_ROUTES = {"apple pay / karte": 2.0, "karten-einzahlung (3,6–4,1 %)": 3.9, "spot (guthaben im konto)": 0.1, "eigene angabe": None}
 
@@ -84,6 +89,10 @@ def load() -> dict:
         except OSError:
             pass
         return s
+    if int(raw.get("settings_version", 1) or 1) < 2:                         # v1.1.x -> v1.2: Langfrist wird Standard
+        for k, v in (("strategy_mode", "langfristig"), ("longterm_mode", "immer"), ("longterm_stop_pct", 50.0),
+                     ("longterm_risk_pct", 10.0), ("greed_limit", 75), ("instalments", 3), ("settings_version", 2)):
+            raw[k] = v
     if "purchase_min_eur" not in raw and "min_position_eur" in raw:           # v1.1.x: Betrag galt pro Coin -> jetzt pro Kauf
         s["purchase_min_eur"], s["purchase_max_eur"] = float(raw["min_position_eur"]), float(raw.get("max_position_eur", 50))
         raw = {k: v for k, v in raw.items() if k not in ("min_position_eur", "max_position_eur")}
@@ -141,6 +150,11 @@ def validate(s: dict) -> list:
     except (TypeError, ValueError):
         errs.append("Langfrist-Stop muss eine Zahl sein.")
     try:
+        if not 0 <= int(float(s["greed_limit"])) <= 100:
+            errs.append("Gier-Grenze: bitte 0 bis 100 angeben (0 = aus).")
+    except (TypeError, ValueError):
+        errs.append("Gier-Grenze muss eine Zahl sein.")
+    try:
         mp, pp = float(s["max_coin_price_eur"]), float(s["prefer_coin_price_eur"])
         if mp < 0 or pp < 0 or (mp and pp > mp):
             errs.append("Preisgrenze: Maximalpreis ≥ 0 und der „bevorzugte“ Preis darf nicht über dem Maximalpreis liegen (0 = keine Grenze).")
@@ -165,6 +179,9 @@ def to_config(s: dict) -> Config:
     budget, max_eur = float(s["budget_eur"]), float(s["purchase_max_eur"])
     pos = min(100.0, max(pos, max_eur / budget * 100 * 1.05))      # dein Kaufbetrag-Rahmen darf nicht von der Prozent-Grenze gekappt werden
     expo = min(100.0, max(expo, pos))
+    lt = STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "langfrist") == "langfrist"
+    if lt:                                                           # Langfrist: Budget darf breit auf mehrere Coins verteilt werden (Streuung)
+        pos, expo, n_open = max(pos, 50.0), 100.0, max(n_open, 5)
     return Config(
         api_key=s["api_key"].strip(), api_secret=s["api_secret"].strip(),
         dry_run=bool(s["dry_run"]), use_testnet=False,
@@ -174,7 +191,8 @@ def to_config(s: dict) -> Config:
         max_open_positions=max(n_open, int(float(s["budget_eur"]) * expo / 100 / max(1.0, float(s["purchase_max_eur"])))),
         min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["purchase_max_eur"]),
         purchase_min_eur=float(s["purchase_min_eur"]), purchase_max_eur=float(s["purchase_max_eur"]),
-        max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
+        max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
+        strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "langfrist"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
