@@ -51,9 +51,6 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 | **Wächter** an / Testlauf / Verkauf bei Signal | nein | an, **Testlauf**, an | Testlauf = es werden **keine Orders** gesendet. Scharf schalten erst nach einer Testphase. |
 | Zusatzdaten / Modell / ATR-Stops | nein | alle an | Erweiterte Analyse (siehe Hilfe-Reiter). |
 | Aktualisierung (Minuten) | nein | 5 | Wie oft Markt und Wächter laufen. |
-| Telegram Bot-Token + Chat-ID | nein | – | Benachrichtigung aufs Handy bei neuen Kaufvorschlägen. |
-
-**Telegram einrichten (optional):** In Telegram den „BotFather“ öffnen → `/newbot` → Namen vergeben → du erhältst den **Token**. Schreibe deinem neuen Bot eine Nachricht. Die **Chat-ID** erfährst du vom Bot „userinfobot“ (`/start`).
 
 ### Bei kleinen Beträgen (15–50 €) zählen die Gebühren
 Beispiel Apple Pay: 15 € kosten bei dir 0,30 € Gebühr (2 %) – der Kurs muss erst um ca. 2,1 % steigen (Kauf- plus Verkaufsgebühr), bevor du im Plus bist. Bei der **Karten-Einzahlung** (3,6–4,1 %) sind es ca. 4 %. Typische Ziele kurzfristiger Signale liegen bei 3–6 %. Deshalb:
@@ -116,7 +113,7 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 ![Einstellungen](img/einstellungen.png)
 
 ## 6. So arbeitest du mit dem Programm
-**Übersicht:** Kennzahlen, **Kaufvorschläge** als Karten, deine **Positionen**. Die Seite aktualisiert sich selbst (Standard alle 5 Minuten; „Jetzt aktualisieren“ löst sofort aus). Bei einem neuen Kaufvorschlag ertönt ein Signal und der Fenstertitel zeigt `(!)`; optional kommt eine Telegram-Nachricht.
+**Übersicht:** Kennzahlen, **Kaufvorschläge** als Karten, deine **Positionen**. Die Seite aktualisiert sich selbst (Standard alle 5 Minuten; „Jetzt aktualisieren“ löst sofort aus). Bei einem neuen Kaufvorschlag ertönt ein Signal und der Fenstertitel zeigt `(!)`.
 
 **Trend-Lage:** Bei jeder Position steht „Trend klar aufwärts / aufwärts / seitwärts / abwärts“ auf Basis von Tages-Trend, 30/90-Tage-Entwicklung, Stärke gegenüber Bitcoin und Abstand zum Jahreshoch. Das ist **beschreibend, keine Prognose** (an echten Daten ohne Vorhersagewert) und verkauft nie automatisch.
 

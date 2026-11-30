@@ -6,7 +6,7 @@ import sys
 from .config import Config
 from .secure_store import protect, unprotect
 
-SECRET_FIELDS = ("api_secret", "telegram_token")
+SECRET_FIELDS = ("api_secret",)
 
 DEFAULTS = {
     "settings_version": 3,
@@ -45,8 +45,6 @@ DEFAULTS = {
     "use_extras": True,
     "use_model": True,
     "use_atr_stops": True,
-    "telegram_token": "",
-    "telegram_chat_id": "",
 }
 
 # Risikoprofile: (Risiko je Trade %, max. Anteil je Position %, max. investiert %, max. Positionen, Mindest-Score)
@@ -172,8 +170,6 @@ def validate(s: dict) -> list:
         errs.append("Mindest-Handelsvolumen muss eine Zahl sein.")
     if s["coin_mode"] == "list" and not _list(s["symbols"]):
         errs.append("Coin-Liste ist leer.")
-    if s["telegram_token"] and not s["telegram_chat_id"]:
-        errs.append("Telegram: Chat-ID fehlt.")
     return errs
 
 
@@ -205,6 +201,5 @@ def to_config(s: dict) -> Config:
         longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),
         longterm_stop_pct=float(s["longterm_stop_pct"]), longterm_trail_pct=float(s["longterm_stop_pct"]),
         longterm_risk_pct=float(s["longterm_risk_pct"]),
-        telegram_token=s["telegram_token"].strip(), telegram_chat_id=s["telegram_chat_id"].strip(),
         journal_file=d("trades.csv"), holdings_file=d("holdings.json"), suggestions_file=d("suggestions.json"), state_file=d("guardian.json"), stop_file=d("STOP"),
     )

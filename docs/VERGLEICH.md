@@ -19,7 +19,6 @@ Quellen: GitHub-Seite von Freqtrade sowie Vergleichsartikel (deploy.finance, pyt
 | Look-ahead-Schutz | Freqtrade (lookahead-analysis) | Signal aus Kerze *i*, Ausführung zur Eröffnung *i+1*; SL/TP pessimistisch über Low/High |
 | Dry-Run als Standard | Freqtrade | `DRY_RUN=true` Default, Testnet-Stufe, Live nur mit Bestätigung |
 | Persistenz & Nachvollziehbarkeit | Freqtrade (SQLite) | `data/state.json` + CSV-Journal `data/trades.csv` |
-| Telegram-Benachrichtigungen | Freqtrade | `notify.py` (optional) |
 | Kill-Switch / `stopentry` | Freqtrade, Lücke aller Bots | `data/STOP`-Datei + Tagesverlust-Limit (`MAX_DAILY_LOSS_PCT`) |
 | Black-/Whitelist | Freqtrade | `SYMBOLS` / `BLACKLIST` |
 | Cooldown nach Exit | Freqtrade (Protections) | `COOLDOWN_MINUTES` |

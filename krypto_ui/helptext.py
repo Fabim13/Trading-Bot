@@ -11,7 +11,6 @@ HELP = [
     ("li", "Coins: „automatisch“ prüft die liquidesten USDT-Paare von Binance (Standard: Top 30 nach Handelsvolumen) – nicht nur Bitcoin. Oder gib eine eigene Liste an, z. B. BTCUSDT, ETHUSDT, SOLUSDT."),
     ("li", "Binance-API-Key + Secret (optional, aber empfohlen): Damit liest der Assistent deine Coins und deinen Einkaufspreis selbst. Ohne Key trägst du Käufe von Hand im Reiter „Positionen“ ein."),
     ("li", "Wächter (optional): Sichert deine Coins automatisch mit Stop-Loss und Take-Profit bei Binance ab und darf verkaufen. Startet im Testlauf (es werden keine Orders gesendet)."),
-    ("li", "Telegram (optional): Benachrichtigungen auf dein Handy."),
     ("h2", "Binance-API-Key anlegen – Schritt für Schritt"),
     ("li", "1. Bei Binance anmelden (Website) → Profil-Symbol → „API-Verwaltung“."),
     ("li", "2. „API erstellen“ → „Vom System generiert“ → Name vergeben, z. B. Krypto-Assistent → mit 2FA bestätigen."),

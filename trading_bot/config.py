@@ -94,8 +94,6 @@ class Config:
     ignore_assets: list = field(default_factory=list)
     min_holding_usdt: float = 5.0
     # --- Dateien / Benachrichtigung ---
-    telegram_token: str = ""
-    telegram_chat_id: str = ""
     journal_file: str = "data/trades.csv"
     holdings_file: str = "data/holdings.json"
     suggestions_file: str = "data/suggestions.json"
@@ -140,5 +138,5 @@ class Config:
             require_no_withdrawal_key=_bool("REQUIRE_NO_WITHDRAWAL_KEY", True),
             use_exchange_holdings=_bool("USE_EXCHANGE_HOLDINGS", True), ignore_assets=_list("IGNORE_ASSETS"),
             min_holding_usdt=float(g("MIN_HOLDING_USDT", "5")),
-            telegram_token=g("TELEGRAM_TOKEN", ""), telegram_chat_id=g("TELEGRAM_CHAT_ID", ""),
+            
         )

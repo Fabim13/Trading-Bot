@@ -4,13 +4,11 @@ import os
 import queue
 import socket
 import sys
-import threading
 import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from trading_bot import settings as st
-from trading_bot.notify import Notifier
 
 from . import theme
 from .engine import Engine, QueueLogHandler, Snapshot
@@ -201,9 +199,6 @@ class MainWindow(tk.Tk):
         if new and not self._first:
             self.bell()
             self.title(f"(!) {APP_NAME} – neuer Kaufvorschlag")
-            c = self.cfg
-            msg = "Neuer Kaufvorschlag: " + ", ".join(sorted(x[:-4] for x in new))
-            threading.Thread(target=Notifier(c.telegram_token, c.telegram_chat_id).send, args=(msg,), daemon=True).start()
         elif not new:
             self.title(APP_NAME)
         self.known_buys, self._first = {s.symbol for s in snap.suggestions}, False

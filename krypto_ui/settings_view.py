@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "telegram_token", "telegram_chat_id", "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments"):
+                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
         self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
@@ -137,10 +137,6 @@ class SettingsView(tk.Frame):
         self._check(b, "use_model", "Wahrscheinlichkeitsmodell nutzen", "Prüft sich selbst und wird bei fehlender Güte ignoriert.")
         self._check(b, "use_atr_stops", "Stops nach Schwankung (ATR)", "Aus = feste Prozentwerte.")
         self._row(b, "Aktualisierung (Minuten)", ttk.Spinbox(b, from_=1, to=60, textvariable=self.v["refresh_minutes"], width=8))
-
-        b = self._sec(root, "Benachrichtigung per Telegram (optional)", "Meldung bei neuen Kaufvorschlägen und Wächter-Aktionen. Token bekommst du vom Telegram-„BotFather“, die Chat-ID über „userinfobot“.")
-        self._row(b, "Bot-Token", ttk.Entry(b, textvariable=self.v["telegram_token"], width=58, show="•"))
-        self._row(b, "Chat-ID", ttk.Entry(b, textvariable=self.v["telegram_chat_id"], width=24))
 
         bar = tk.Frame(root, bg=C["bg"])
         bar.pack(fill="x", padx=14, pady=24)

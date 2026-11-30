@@ -16,7 +16,6 @@ from . import holdings as hold
 from .client import BinanceClient, BinanceError
 from .config import Config
 from .journal import log_trade
-from .notify import Notifier
 from .risk import Position, effective_cfg, stop_level
 from .strategy import analyze
 
@@ -49,7 +48,6 @@ class Guardian:
     def __init__(self, cfg: Config, client: BinanceClient | None = None):
         self.cfg = cfg
         self.client = client or BinanceClient(cfg.api_key, cfg.api_secret, cfg.use_testnet)
-        self.notifier = Notifier(cfg.telegram_token, cfg.telegram_chat_id)
         self.state: dict = {}
         if os.path.exists(cfg.state_file):
             with open(cfg.state_file) as f:
@@ -64,7 +62,6 @@ class Guardian:
 
     def say(self, msg: str):
         log.info(msg)
-        self.notifier.send(msg)
 
     # ---- Hauptlauf ----
     def run_once(self):

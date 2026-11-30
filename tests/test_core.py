@@ -369,8 +369,8 @@ def test_settings_validation():
     from trading_bot import settings
     ok = dict(settings.DEFAULTS)
     assert settings.validate(ok) == []
-    bad = dict(ok, budget_eur=3, api_key="x" * 64, api_secret="", coin_mode="list", symbols="", telegram_token="t")
-    assert len(settings.validate(bad)) == 4
+    bad = dict(ok, budget_eur=3, api_key="x" * 64, api_secret="", coin_mode="list", symbols="")
+    assert len(settings.validate(bad)) == 3
     assert any("kurz" in e for e in settings.validate(dict(ok, api_key="abc", api_secret="def")))
 
 

@@ -75,11 +75,6 @@ class Engine:
                         (self.guardian._save() if self.guardian else manual.save_state(self.cfg.state_file, state))
                 if res.ok:
                     log.info("Manueller Verkauf %s: %s", symbol, res.message)
-                    try:
-                        from trading_bot.notify import Notifier
-                        Notifier(self.cfg.telegram_token, self.cfg.telegram_chat_id).send(f"VERKAUFT (manuell) {symbol}: {res.message}")
-                    except Exception:
-                        pass
                 else:
                     log.warning("Manueller Verkauf %s fehlgeschlagen: %s", symbol, res.message)
                 self.q.put(("msg", "Verkauf erledigt" if res.ok else "Verkauf nicht ausgeführt", res.message))

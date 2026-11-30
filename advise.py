@@ -6,7 +6,6 @@
   python advise.py --sold BTCUSDT           Position austragen
   python advise.py --holdings               eigene Positionen anzeigen
   python advise.py --open                   Dashboard (data/dashboard.html) im Browser öffnen
-  python advise.py --notify                 Bericht zusätzlich per Telegram senden
 """
 import argparse
 import os
@@ -17,14 +16,12 @@ from trading_bot.advisor import Advisor, format_report
 from trading_bot.client import BinanceClient
 from trading_bot.config import Config
 from trading_bot.dashboard import build_dashboard
-from trading_bot.notify import Notifier
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--bought", nargs=3, metavar=("SYMBOL", "PREIS", "MENGE"))
     ap.add_argument("--sold", metavar="SYMBOL")
     ap.add_argument("--holdings", action="store_true")
-    ap.add_argument("--notify", action="store_true")
     ap.add_argument("--open", action="store_true", help="Dashboard im Browser öffnen")
     a = ap.parse_args()
     cfg = Config.from_env()
@@ -55,5 +52,3 @@ if __name__ == "__main__":
         print(f"\nDashboard: {page}")
         if a.open:
             webbrowser.open("file://" + page)
-        if a.notify:
-            Notifier(cfg.telegram_token, cfg.telegram_chat_id).send(report)
