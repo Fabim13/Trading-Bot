@@ -1,5 +1,6 @@
 """Minimaler Binance-Spot-REST-Client (öffentliche Marktdaten + signierte Orders)."""
 import hashlib
+import os
 import hmac
 import time
 from decimal import Decimal, ROUND_DOWN
@@ -29,7 +30,9 @@ class BinanceClient:
         self.api_key = api_key
         self.api_secret = api_secret
         self.trade_url = TESTNET_URL if testnet else LIVE_URL
-        self.data_url = LIVE_URL  # Marktdaten immer vom echten Markt
+        # Marktdaten immer vom echten Markt. BINANCE_DATA_URL erlaubt eine andere Adresse (z. B. https://data-api.binance.vision,
+        # der öffentliche Marktdaten-Spiegel – nützlich, wenn api.binance.com am Standort gesperrt ist (HTTP 451)).
+        self.data_url = (os.environ.get("BINANCE_DATA_URL") or LIVE_URL).rstrip("/")
         self.timeout = timeout
         self.session = requests.Session()
         if api_key:

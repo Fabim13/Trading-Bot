@@ -917,3 +917,34 @@ def test_corrupt_settings_file_is_kept_as_backup(tmp_path, monkeypatch):
     s = settings.load()
     assert s["budget_eur"] == settings.DEFAULTS["budget_eur"] and s["first_run_done"] is False   # Standardwerte
     assert os.path.exists(settings.settings_path() + ".defekt") and not os.path.exists(settings.settings_path())
+
+
+# ---------- Fehler, die erst mit ECHTEN Marktdaten aufgefallen sind ----------
+def test_stablecoins_are_excluded_even_when_unknown():
+    from trading_bot.universe import build_universe, stable_like
+    t = [{"symbol": s, "price": p, "high": p * (1 + r), "low": p * (1 - r), "change_pct": 0.0, "quote_volume": 1e8}
+         for s, p, r in [("RLUSDUSDT", 1.0011, 0.0004), ("UUSDT", 1.0003, 0.0002), ("NEWUSDUSDT", 0.9995, 0.0003),
+                         ("XRPUSDT", 0.94, 0.04), ("LINKUSDT", 1.01, 0.05), ("DOGEUSDT", 0.06, 0.03)]]
+    assert stable_like(t[0]) and stable_like(t[1]) and stable_like(t[2])               # Dollar-gebunden, auch unbekannte Namen
+    assert not stable_like(t[4]) and not stable_like(t[3])                              # echter Coin nahe 1 $ mit 10 % Tagesspanne bleibt drin
+    assert build_universe(t, 10) == ["XRPUSDT", "LINKUSDT", "DOGEUSDT"] or set(build_universe(t, 10)) == {"XRPUSDT", "LINKUSDT", "DOGEUSDT"}
+
+
+def test_tiny_prices_keep_significant_digits():
+    from krypto_ui.widgets import fmt_price
+    assert fmt_price(0.0000035) == "0.0000035" and fmt_price(0.1441) == "0.1441" and fmt_price(0.0577) == "0.0577"
+    assert fmt_price(2.3456) == "2.3456" and fmt_price(1234.5) == "1,234.50" and fmt_price(0) == "0"
+
+
+def test_pumped_coins_are_not_bought_and_reason_is_truthful():
+    n = 300
+    c = 100 + np.arange(n) * 0.2 + 2 * np.sin(np.arange(n) / 3)
+    df = pd.DataFrame({"close": c[:294]})
+    base = analyze(df, {"quote_volume": 1e9, "change_pct": 1.0}, 0, 1)
+    if base.action == "BUY":
+        pump = analyze(df, {"quote_volume": 1e9, "change_pct": 101.4}, 0, 1)
+        assert pump.action == "HOLD" and "Pump" in pump.why and "101" in pump.why
+    low = analyze(df, {"quote_volume": 1e9, "change_pct": 1.0}, 0, 9)                  # Score reicht nicht
+    assert low.action == "HOLD" and "nötig" in low.why and "Aufwärtstrend" not in low.why  # echte Ursache statt „EMA9>EMA21“
+    down = analyze(make_df(np.linspace(100, 50, 100)))
+    assert down.action == "SELL" and "Abwärtstrend" in down.why

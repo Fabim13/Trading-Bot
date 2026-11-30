@@ -32,7 +32,7 @@ def remove(path: str, symbol: str) -> dict | None:
     return h
 
 
-STABLES = {"USDT", "USDC", "FDUSD", "BUSD", "TUSD", "DAI", "USDP"}
+STABLES = {"USDT", "USDC", "FDUSD", "BUSD", "TUSD", "DAI", "USDP", "RLUSD", "USD1", "USDE", "USDS", "USDG", "PYUSD", "XUSD", "UST", "FRAX", "U"}
 
 
 def cost_basis(trades: list, base: str):

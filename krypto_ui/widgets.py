@@ -198,7 +198,11 @@ def fmt_price(p: float) -> str:
         return f"{p:,.2f}"
     if p >= 1:
         return f"{p:,.4f}"
-    return f"{p:.6f}".rstrip("0").rstrip(".") if p else "0"
+    if not p:
+        return "0"
+    import math
+    dec = max(4, 3 - int(math.floor(math.log10(p))))                  # mind. 4 wertige Stellen (0,0000035 statt 0,000004)
+    return f"{p:.{dec}f}".rstrip("0").rstrip(".")
 
 
 def kv_row(parent, key, value, color=None, bold=False, bg=None):

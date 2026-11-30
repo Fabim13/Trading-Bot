@@ -27,6 +27,7 @@ class Signal:
     range_low: float | None = None                # 1σ-Spanne für den Prognosehorizont
     range_high: float | None = None
     model_note: str = ""
+    why: str = ""                                 # Hauptgrund, warum es (noch) kein Kaufsignal gibt
 
 
 def _forecast_range(close: pd.Series, horizon: int):
@@ -155,7 +156,7 @@ def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.
 
     if ticker:
         if ticker["quote_volume"] < min_volume:
-            return Signal("HOLD", score, price, reasons + ["24h-Volumen zu gering"], **extra)
+            return Signal("HOLD", score, price, reasons + ["24h-Volumen zu gering"], why="24h-Volumen zu gering", **extra)
         if ticker["change_pct"] < -8:
             add("Crash-Filter", -1, f"24h {ticker['change_pct']:.1f}% (Crash-Risiko)")
             extra["factors"] = factors
@@ -167,17 +168,27 @@ def analyze(df: pd.DataFrame, ticker: dict | None = None, min_volume: float = 0.
         action = "BUY" if score >= min_buy_score and rsi_v < 70 else "SELL" if score <= -2 else "HOLD"
 
     # Harte Filter (nur gegen KÄUFE)
+    why = ""
     if action == "BUY" and ema200 is not None and price < ema200:
-        action = "HOLD"; reasons.append("Kurs unter EMA200 (kein Kauf im Abwärtstrend)")
+        action = "HOLD"; why = "Kurs unter EMA200 (kein Kauf im Abwärtstrend)"; reasons.append(why)
     if action == "BUY" and block:
-        action = "HOLD"; reasons.append(block)
+        action = "HOLD"; why = block; reasons.append(block)
+    if action == "BUY" and ticker and ticker.get("change_pct", 0) > 40:          # gepumpte Coins nicht hinterherkaufen
+        action = "HOLD"; why = f"+{ticker['change_pct']:.0f} % in 24 h – Kauf auf Pump-Hochs vermeiden"; reasons.append(why)
     note = ""
     if prob is not None:
         if not model_useful:
             note = "Modell ohne nachweisbare Vorhersagekraft – nur zur Information"
         elif action == "BUY" and ev_pct is not None and ev_pct < min_ev_pct:
-            action = "HOLD"; reasons.append(f"Modell: Erwartungswert {ev_pct:+.2f}% pro Trade – kein Kauf")
+            action = "HOLD"; why = f"Modell: Erwartungswert {ev_pct:+.2f}% pro Trade – kein Kauf"; reasons.append(why)
             note = "Modell rät vom Kauf ab"
         else:
             note = "Modell bestätigt" if (ev_pct or 0) >= min_ev_pct else ""
-    return Signal(action, score, price, reasons, model_note=note, **extra)
+    if not why and action != "BUY":
+        if action == "SELL":
+            why = "Abwärtstrend (EMA9 < EMA21 und MACD negativ)" if downtrend else f"Score {score:+d} – bearish"
+        elif rsi_v >= 70 and score >= min_buy_score:
+            why = f"RSI {rsi_v:.0f} überkauft – kein Kauf auf Hochs"
+        else:
+            why = f"Score {score:+d} – nötig sind {min_buy_score:+d}"
+    return Signal(action, score, price, reasons, model_note=note, why=why, **extra)

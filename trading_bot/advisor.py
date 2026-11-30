@@ -9,7 +9,8 @@ from .config import Config
 from .holdcheck import HoldVerdict, hold_check
 from .market_data import ContextProvider
 from . import track
-from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys
+from .holdings import STABLES
+from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys, stable_like
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .strategy import analyze
@@ -241,7 +242,7 @@ class Advisor:
         if c.auto_symbols and all_t:
             syms = build_universe(all_t, c.top_coins, c.min_24h_quote_volume, c.blacklist, always=c.symbols, max_price=max_usdt)
             info["above_volume"] = len([1 for x in all_t if x["symbol"].endswith("USDT") and x["quote_volume"] >= c.min_24h_quote_volume
-                                        and not (max_usdt and x["price"] > max_usdt)])
+                                        and x["symbol"][:-4] not in STABLES and not stable_like(x) and not (max_usdt and x["price"] > max_usdt)])
             info["price_filtered"] = len([1 for x in all_t if x["symbol"].endswith("USDT") and x["quote_volume"] >= c.min_24h_quote_volume
                                           and max_usdt and x["price"] > max_usdt])
         elif c.auto_symbols:                                          # Gesamtliste nicht ladbar -> größere Rückfallliste statt nur 5 Coins
@@ -321,7 +322,7 @@ class Advisor:
         cand_syms = {q[0] for q in cands}
         for sym, t, df, sig in quick:
             if sym not in cand_syms:
-                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1],
+                overview.append(Overview(sym, t["price"], sig.action, sig.score, (sig.why or sig.reasons[-1]),
                                          [float(x) for x in df["close"].tail(48)], None, sig.factors,
                                          t.get("change_pct", 0.0), t.get("quote_volume", 0.0)))
         deep = []
@@ -346,7 +347,7 @@ class Advisor:
             spark = [float(x) for x in df["close"].tail(48)]
             extra = dict(change_pct=t.get("change_pct", 0.0), volume=t.get("quote_volume", 0.0), ev_pct=sig.ev_pct)
             if sig.action != "BUY":
-                overview.append(Overview(sym, t["price"], sig.action, sig.score, sig.reasons[-1], spark, sig.prob, sig.factors, **extra))
+                overview.append(Overview(sym, t["price"], sig.action, sig.score, (sig.why or sig.reasons[-1]), spark, sig.prob, sig.factors, **extra))
                 continue
             if c.max_coins_per_purchase and len(suggestions) >= c.max_coins_per_purchase:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
