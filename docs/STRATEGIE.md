@@ -128,6 +128,22 @@ Walk-forward-Test von `assess()` (Skript `scripts/real_eval_filter.py`): 50 Coin
 
 **Einordnung:** Der Filter senkt Risiko (weniger Totalverluste, weniger tiefe Rückgänge), er sagt aber keine Rendite voraus. Auch „Geeignet“ hatte einen **negativen Median** (−6,8 % nach 180 Tagen, nur 45 % im Plus); der Durchschnitt wird von wenigen Gewinnern getragen. Grenzen: Überlebens-Verzerrung (Universum = heute liquide Coins), nur ein Marktzyklus (3 Jahre), stark überlappende 180-Tage-Fenster (effektiv wenige unabhängige Beobachtungen), keine Gebühren.
 
+### 9b. Gegenprobe OHNE Überlebens-Verzerrung (Nov 2026)
+
+Skript `scripts/real_eval_survivor.py`: **582 Coins**, davon **214 inzwischen von Binance entfernte** (Kursreihe endet vor dem Ende; Binance führt entfernte Paare weiter in der Ticker-Liste, sie werden deshalb an der Kursreihe erkannt). Stichtage alle 14 Tage von Juni 2020 bis Sept. 2026 (166 Stichtage, 22 855 Beobachtungen; **inkl. Bullenmarkt 2021 und Absturz 2022**), Volumen-Rang aus dem damaligen 30-Tage-Volumen, ohne Gebühren. Endet ein Coin im Fenster, zählt der letzte Kurs als Ausstieg (eher optimistisch). Mittelwerte sind bei Kursen > +300 % gekappt, weil einzelne Kleinst-Coins (+3000 %) sie sonst verzerren; der **Median** ist die verlässlichere Zahl.
+
+| Gruppe (nach 180 Tagen) | Median | im Plus | < −50 % | Ø Tiefpunkt |
+|---|---|---|---|---|
+| Geeignet (Robustheit ≥ 70) | −12,3 % | 41 % | 20 % | −36 % |
+| Nicht geeignet | −27,1 % | 32 % | 29 % | −45 % |
+| Alle | −24,6 % | 34 % | 28 % | −43 % |
+
+- Am selben Stichtag war die Auswahl im Median **+9,8 Prozentpunkte** besser als alle Coins und an **81 % der Stichtage** besser; der tiefste Rückgang war im Schnitt **8,2 PP** geringer. Das bestätigt das Ergebnis aus 9a bei breiterem Universum, mehr Zyklen und ohne Überlebens-Verzerrung.
+- Nach Jahren war die Auswahl in 2022–2026 durchweg besser (Median je Jahr 3–20 PP), **2021 beim gekappten Mittelwert schlechter** (−8,8 % vs. +3,9 %: junge Coins liefen im Rausch voraus).
+- **Der Filter schützt nicht vor allem:** Von allen Beobachtungen, die später im Delisting endeten, waren **15 % als „Geeignet“ eingestuft** (Ø −11 % bis zum Delisting). Etablierte Coins können also ebenfalls entfernt werden bzw. stark fallen – deshalb bleiben der Notfall-Stop und die Nachrichten-Sperre.
+- Auch „Geeignet“ hatte einen **negativen Median** (−12,3 %) und nur 41 % im Plus: Der Filter reduziert Verlust-Risiko, er macht den Kauf nicht zu einer Gewinnwette. Der Rang bleibt der wichtigste Faktor (Rang 1–10: Median −3,4 %, Rang 61–150: −28,1 %).
+- Verbleibende Grenzen: Delisting-Ausstiegspreise sind unbekannt (hier der letzte Kurs), Gebühren fehlen, die 180-Tage-Fenster überlappen stark.
+
 ## 10. Nachrichten (Warnschicht)
 
 Quellen: Binance-Ankündigungen (Delisting, Monitoring-Tag; amtlich, deshalb Kaufsperre) und RSS von Cointelegraph/CoinDesk (Schlagwörter: Hack, Exploit, Klage, Insolvenz, Auszahlungsstopp, Ausfall; höchstens Hinweis). Entfernte Handelspaare ohne USDT-Paar (z. B. HBAR/BNB) sind nur ein Hinweis; Futures-/Margin-Meldungen werden ignoriert; aus dem Monitoring-Tag entfernte Coins nicht mehr gewarnt.

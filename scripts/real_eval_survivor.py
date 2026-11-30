@@ -82,10 +82,11 @@ else:
                 data[s] = df
     meta = {"live": live, "dead": set(s for s in data if s in dead)}
     pickle.dump((data, meta), open(CACHE, "wb"))
-dead = meta["dead"]
+end = max(df.open_time.iloc[-1] for df in data.values())
+# „delistet“ = Kursreihe endet deutlich vor dem letzten Datum (Binance listet entfernte Paare weiter in der Ticker-Liste, daher NICHT über die Liste erkennen)
+dead = {s for s, df in data.items() if df.open_time.iloc[-1] < end - 7 * 86_400_000}
 print(f"Geladen: {len(data)} Coins (davon {len(dead)} inzwischen delistet)", flush=True)
 
-end = max(df.open_time.iloc[-1] for df in data.values())
 t_all = np.arange(pd.Timestamp("2020-06-01").value // 10**6, end, 86_400_000 * 14)
 idx = {s: pd.Series(range(len(df)), index=df.open_time) for s, df in data.items()}
 qv = {s: (df.close * df.volume).rolling(30, min_periods=10).mean().values for s, df in data.items()}
@@ -134,8 +135,8 @@ print(f"Beobachtungen: {len(d)} | Stichtage: {d.date.nunique()} | {pd.to_datetim
 def line(name, g):
     if not len(g):
         return f"{name:<22}     0"
-    return (f"{name:<22}{len(g):>6}  Ø180T {g.r180.mean()*100:6.1f}%  Median {g.r180.median()*100:6.1f}%  im Plus {100*(g.r180>0).mean():3.0f}%  "
-            f"Ø180T+50%-Stop {g.s180.mean()*100:6.1f}%  Ø Tief {g.dd.mean()*100:5.0f}%  schlechtester {g.r180.min()*100:5.0f}%  <-50%: {100*(g.r180<-0.5).mean():2.0f}%")
+    return (f"{name:<22}{len(g):>6}  Ø180T(gestutzt) {g.r180.clip(upper=3.0).mean()*100:6.1f}%  Median {g.r180.median()*100:6.1f}%  im Plus {100*(g.r180>0).mean():3.0f}%  "
+            f"Ø+50%-Stop(gestutzt) {g.s180.clip(upper=3.0).mean()*100:6.1f}%  Ø Tief {g.dd.mean()*100:5.0f}%  schlechtester {g.r180.min()*100:5.0f}%  <-50%: {100*(g.r180<-0.5).mean():2.0f}%")
 
 
 print("== 1) Filter-Gruppen → spätere Rendite (ohne Gebühren, inkl. delisteter Coins) ==")
@@ -147,13 +148,13 @@ x = []
 for t, g in d.groupby("date"):
     sel = g[g.grp == "Geeignet (≥70)"]
     if len(sel):
-        x.append((sel.r180.mean() - g.r180.mean(), sel.r180.median() - g.r180.median(), sel.dd.mean() - g.dd.mean()))
+        x.append((sel.r180.clip(upper=3.0).mean() - g.r180.clip(upper=3.0).mean(), sel.r180.median() - g.r180.median(), sel.dd.mean() - g.dd.mean()))
 x = np.array(x)
 print(f"Stichtage mit Auswahl: {len(x)} | Ø Überrendite {x[:,0].mean()*100:+.1f} PP | Median {np.median(x[:,1])*100:+.1f} PP | besser an {100*(x[:,0]>0).mean():.0f}% | Tief-Unterschied {x[:,2].mean()*100:+.1f} PP")
 print("\n== 3) Nach Jahr (Stichtag) ==")
 for y, g in d.groupby("year"):
     a, b = g[g.grp == "Geeignet (≥70)"], g[g.grp == "Nicht geeignet"]
-    f = lambda z: f"n={len(z):4d} Ø {z.r180.mean()*100:6.1f}% Median {z.r180.median()*100:6.1f}%" if len(z) else "n=   0"
+    f = lambda z: f"n={len(z):4d} Ø(gestutzt) {z.r180.clip(upper=3.0).mean()*100:6.1f}% Median {z.r180.median()*100:6.1f}%" if len(z) else "n=   0"
     print(f"{y}: Geeignet {f(a)} | Nicht geeignet {f(b)} | Alle {f(g)}")
 print("\n== 4) Rang-Gruppen ==")
 for name, lo, hi in (("Rang 1–10", 1, 10), ("Rang 11–30", 11, 30), ("Rang 31–60", 31, 60), ("Rang 61–150", 61, 150)):
