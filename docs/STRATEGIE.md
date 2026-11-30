@@ -112,6 +112,22 @@ Folgerung für das Design: Qualitätsfilter (Alter, Marktbedeutung, kein Absturz
 
 Zusatz-Test Kurzfrist (6 Coins, 1 h, 3000 Kerzen): nach Gebühren −3,0 % (mit ATR −1,8 %) gegenüber Buy&Hold +14,1 %; Kern-Signal-Trefferquote 0 % vs. Basisrate 9,8 %.
 
+### 9a. Prüfung des Qualitätsfilters selbst (Nov 2026)
+
+Walk-forward-Test von `assess()` (Skript `scripts/real_eval_filter.py`): 50 Coins, Tageskerzen, 78 Stichtage (Juni 2023 – Mai 2026), 3531 Beobachtungen, nur Daten bis zum Stichtag, Volumen-Rang aus dem damaligen 30-Tage-Volumen, ohne Gebühren.
+
+| Gruppe | Ø 180 T | Median 180 T | im Plus | Ø Tiefpunkt in 180 T |
+|---|---|---|---|---|
+| Geeignet (Robustheit ≥ 70) | +21,7 % | −6,8 % | 45 % | −31 % |
+| Nicht geeignet | +1,7 % | −25,2 % | 32 % | −44 % |
+| Alle | +15,0 % | −13,4 % | 41 % | −36 % |
+
+- Am selben Stichtag lag die Auswahl im Schnitt **+3,1 Prozentpunkte** über allen Coins und war an **76 % der Stichtage besser**; der tiefste Rückgang war im Schnitt 3,9 PP geringer.
+- Je Jahr: 2024 (+14 % vs. −0,4 %), 2025 (−11 % vs. −28 %) und 2026 (+5 % vs. −4 %) war die Auswahl besser; **2023 schlechter** (+105 % vs. +163 %: junge Coins liefen im Aufschwung davon).
+- Der Filter wirkt vor allem über den **Marktrang** (Rang 1–10: Median +1,6 %; Rang 31–60: Median −20 %).
+
+**Einordnung:** Der Filter senkt Risiko (weniger Totalverluste, weniger tiefe Rückgänge), er sagt aber keine Rendite voraus. Auch „Geeignet“ hatte einen **negativen Median** (−6,8 % nach 180 Tagen, nur 45 % im Plus); der Durchschnitt wird von wenigen Gewinnern getragen. Grenzen: Überlebens-Verzerrung (Universum = heute liquide Coins), nur ein Marktzyklus (3 Jahre), stark überlappende 180-Tage-Fenster (effektiv wenige unabhängige Beobachtungen), keine Gebühren.
+
 ## 10. Nachrichten (Warnschicht)
 
 Quellen: Binance-Ankündigungen (Delisting, Monitoring-Tag; amtlich, deshalb Kaufsperre) und RSS von Cointelegraph/CoinDesk (Schlagwörter: Hack, Exploit, Klage, Insolvenz, Auszahlungsstopp, Ausfall; höchstens Hinweis). Entfernte Handelspaare ohne USDT-Paar (z. B. HBAR/BNB) sind nur ein Hinweis; Futures-/Margin-Meldungen werden ignoriert; aus dem Monitoring-Tag entfernte Coins nicht mehr gewarnt.
