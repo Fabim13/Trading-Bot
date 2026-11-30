@@ -79,6 +79,22 @@ python backtest.py SOLUSDT 3000 --model       # Modellgüte (Walk-Forward)
 Faktoren, die ohne sie bessere Ergebnisse liefern, trägst du in `.env` unter `DISABLED_FACTORS=Kaufdruck,Volumen` ein.
 Mit vielen getesteten Varianten steigt die Gefahr, ein Zufallsergebnis zu „entdecken" – deshalb zählt der DSR und nicht die höchste Rendite. Weniger als 30 Trades = kein belastbares Urteil.
 
+## 8. Ergebnis an ECHTEN Daten (Nov 2026) – ehrlich
+Auswertung mit `scripts/real_eval.py` an echten Binance-Kerzen (1 h, je 3000 Kerzen ≈ 125 Tage; BTC, ETH, ZEC, SOL, XRP, BNB – mehr Coins erreichten das Mindestvolumen nicht), Gebühr 0,1 % je Seite:
+
+| Variante | Trades | Trefferquote | Ø je Trade | Σ Rendite | Deflated Sharpe |
+|---|---|---|---|---|---|
+| Basis (nur Kern-Indikatoren) | **0** | – | – | 0 % | – |
+| + Erweiterungen | 574 | 41,5 % | −0,21 % | −3,0 % | 0,00 |
+| + Erweiterungen + ATR-Stops | 396 | 39,9 % | −0,18 % | −1,8 % | 0,01 |
+| Buy & Hold (zum Vergleich) | – | – | – | +14,1 % (Summe) | – |
+
+- **Kein nachweisbarer Vorteil.** Die Basis-Strategie löste in 125 Tagen nie ein Signal aus. Die Erweiterungen handeln oft, aber ohne Gewinn: vor Gebühren etwa ±0, nach 0,2 % Gebühren leicht negativ. Der Deflated Sharpe (0,00 – 0,01) liegt weit unter der Belastbarkeitsgrenze von 0,95.
+- **Mit deiner Apple-Pay-Gebühr (≈ 2,1 % Kauf + Verkauf) wären diese Trades klar verlustreich** (Ø ca. −2,1 % je Trade).
+- **Das Wahrscheinlichkeitsmodell** hatte im Schnitt AUC 0,576 und war nur bei 2 von 6 Coins nützlich – knapp über Zufall.
+- **Einschränkungen:** nur ~125 Tage eines **fallenden Marktes** (Buy & Hold meist negativ), 6 Coins; Fear & Greed, Funding, BTC-Trend und Marktbreite fehlen historisch im Backtest (im Live-Betrieb sperren BTC-Trend und Stimmung zusätzlich Käufe, es würde also noch seltener gehandelt).
+- **Schluss:** Die kurzfristigen Signale sind **nicht als gewinnbringend belegt**. Nutze die Vorschläge nicht als Handelsempfehlung. Verlässlicher als jeder Backtest ist die **Vorschlags-Bilanz** der App (echte Vorschläge, echte Kurse) – erst bei ca. 30 bewerteten Vorschlägen mit positivem Durchschnitt nach Gebühren wäre ein Vorteil plausibel.
+
 ## Grenzen – bitte ernst nehmen
 - Märkte sind überwiegend effizient: Indikator-Vorteile sind klein und verschwinden. Das Modell zeigt oft „keine Vorhersagekraft" – das ist eine ehrliche Antwort.
 - Mehr Faktoren ≠ bessere Signale: zusätzliche Faktoren können Rauschen addieren. Deshalb gibt es `python backtest.py BTCUSDT 3000 --compare` (Basis vs. Erweiterungen vs. +ATR) und `--model` (Modellgüte). **Entscheide anhand dieser Zahlen** und schalte per `.env` Bausteine ab, die nichts bringen (`USE_EXTRAS`, `USE_MODEL`, `USE_ATR_STOPS`).

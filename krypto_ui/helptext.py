@@ -49,6 +49,8 @@ HELP = [
     ("li", "Abstand zum Jahreshoch (sehr weit darunter = langer Abwärtstrend) und Handelsinteresse (sinkendes Volumen = schwindendes Interesse)."),
     ("li", "Schwankung sowie kurzfristiges Signal und – falls nützlich – das Modell."),
     ("p", "Urteile: „Halten lohnt sich“ (Score ≥ 3), „Eher halten“, „Neutral – beobachten“, „Eher verkaufen“ (Score ≤ −2). Das Urteil ist eine Einschätzung aus vergangenen Kursen und ändert nichts automatisch – der Wächter verkauft weiterhin nur bei Stop/Ziel oder Verkaufssignal. Im Detailfenster siehst du jeden einzelnen Faktor."),
+    ("h2", "Ehrliche Einordnung der Vorschläge"),
+    ("warn", "Ein Test an echten Binance-Daten (ca. 125 Tage, 6 große Coins, fallender Markt) ergab KEINEN nachweisbaren Vorteil der kurzfristigen Signale: nach Gebühren leicht negativ. Mit Kartengebühren von ca. 2 % wären sie klar verlustreich. Betrachte die Vorschläge deshalb als Ideensammlung, nicht als Handelsempfehlung, und prüfe sie in der Vorschlags-Bilanz, bevor du ihnen Geld anvertraust. Details: docs/STRATEGIE.md."),
     ("h2", "Vorschlags-Bilanz – stimmen die Vorschläge wirklich?"),
     ("p", "Das Programm merkt sich jeden Kaufvorschlag und prüft später automatisch anhand der echten Kurse, ob zuerst das Ziel oder der Stop erreicht wurde (bei Gleichzeitigkeit zählt der Stop), abzüglich Gebühren. Auf der Übersicht steht die Trefferquote, im Reiter „Protokoll“ die einzelnen Ergebnisse. Es werden keine Orders gesendet – es ist nur eine Auswertung."),
     ("li", "Aussagekräftig ist die Quote erst ab ca. 30 bewerteten Vorschlägen; bis dahin zeigt das Programm „noch nicht aussagekräftig“. Langfrist-Vorschläge werden erfasst, zählen aber nicht in die Trefferquote."),

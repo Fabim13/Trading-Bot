@@ -167,7 +167,8 @@ Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erh
 
 ## 10. Wichtige Hinweise
 - **Keine Anlageberatung.** Kurse lassen sich nicht sicher vorhersagen; Verluste bis zum Totalverlust sind möglich. Setze nur Geld ein, dessen Verlust du verkraftest, und beginne klein.
-- Die Strategie ist nicht an echten Marktdaten bewiesen. Prüfe sie vorab mit dem Backtest (`python backtest.py BTCUSDT 3000 --compare`, siehe README) und beobachte den Testlauf.
+- **Die Strategie ist an echten Marktdaten NICHT als gewinnbringend belegt** (Auswertung Nov 2026: kein nachweisbarer Vorteil, nach Gebühren leicht negativ – siehe `docs/STRATEGIE.md`, Abschnitt 8). Nutze die Vorschläge als Ideen, nicht als Handelsempfehlung.
+- Früherer Hinweis: Die Strategie ist nicht an echten Marktdaten bewiesen. Prüfe sie vorab mit dem Backtest (`python backtest.py BTCUSDT 3000 --compare`, siehe README) und beobachte den Testlauf.
 - Bei sehr schnellen Kursstürzen kann ein Stop schlechter ausgeführt werden als eingestellt.
 - Erste Version: Die Windows-Oberfläche wurde automatisiert gebaut und getestet (Selbsttest im Build), aber noch nicht mit deinem echten Binance-Konto erprobt. Starte deshalb mit dem Testlauf.
 
