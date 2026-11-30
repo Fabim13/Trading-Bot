@@ -233,17 +233,25 @@ class Advisor:
                     break
                 except Exception as e:
                     err = str(e)[:80]
-        info = {"mode": "auto" if c.auto_symbols else "list", "wanted": c.top_coins if c.auto_symbols else len(c.symbols),
+        max_usdt = c.max_coin_price_eur * self.eur_rate if (c.max_coin_price_eur and self.eur_rate) else 0.0
+        info = {"max_price_eur": c.max_coin_price_eur if max_usdt else 0.0, "price_filtered": 0, "mode": "auto" if c.auto_symbols else "list", "wanted": c.top_coins if c.auto_symbols else len(c.symbols),
                 "min_volume": c.min_24h_quote_volume, "fallback": ""}
         if c.auto_symbols and all_t:
-            syms = build_universe(all_t, c.top_coins, c.min_24h_quote_volume, c.blacklist, always=c.symbols)
-            info["above_volume"] = len([1 for x in all_t if x["symbol"].endswith("USDT") and x["quote_volume"] >= c.min_24h_quote_volume])
+            syms = build_universe(all_t, c.top_coins, c.min_24h_quote_volume, c.blacklist, always=c.symbols, max_price=max_usdt)
+            info["above_volume"] = len([1 for x in all_t if x["symbol"].endswith("USDT") and x["quote_volume"] >= c.min_24h_quote_volume
+                                        and not (max_usdt and x["price"] > max_usdt)])
+            info["price_filtered"] = len([1 for x in all_t if x["symbol"].endswith("USDT") and x["quote_volume"] >= c.min_24h_quote_volume
+                                          and max_usdt and x["price"] > max_usdt])
         elif c.auto_symbols:                                          # Gesamtliste nicht ladbar -> größere Rückfallliste statt nur 5 Coins
             self.notes.append(f"Coin-Liste von Binance nicht ladbar ({err or 'unbekannter Fehler'}) – es wird eine feste Liste großer Coins geprüft.")
             info["fallback"] = err or "unbekannt"
             syms = [x for x in dict.fromkeys(list(c.symbols) + FALLBACK_MAJORS) if x not in c.blacklist]
         else:
             syms = list(c.symbols)
+        if max_usdt and not info["price_filtered"]:                   # Liste/Rückfall: ebenfalls nach Stückpreis filtern
+            keep = [x for x in syms if not (tick.get(x) and tick[x]["price"] > max_usdt)]
+            info["price_filtered"] = len(syms) - len(keep)
+            syms = keep
         self.universe_info = info
         return syms, tick
 
@@ -329,7 +337,9 @@ class Advisor:
         else:
             deep = [(q[0], q[1], q[2], dynamic_cfg(q[2], c), q[3], None) for q in cands]
 
-        deep.sort(key=lambda d: (-(d[4].ev_pct if d[4].ev_pct is not None else 0.0), -d[4].score))
+        pref_usdt = c.prefer_coin_price_eur * self.eur_rate if (c.prefer_coin_price_eur and self.eur_rate) else 0.0
+        deep.sort(key=lambda d: (-round((d[4].ev_pct if d[4].ev_pct is not None else 0.0) / 0.25), -d[4].score,    # Bewertung zuerst …
+                                 1 if (pref_usdt and d[1]["price"] > pref_usdt) else 0))                           # … bei Gleichstand günstigere Coins zuerst
         for sym, t, df, dyn, sig, model in deep:
             spark = [float(x) for x in df["close"].tail(48)]
             extra = dict(change_pct=t.get("change_pct", 0.0), volume=t.get("quote_volume", 0.0), ev_pct=sig.ev_pct)

@@ -836,3 +836,52 @@ def test_min_volume_setting_and_default(tmp_path, monkeypatch):
     assert s["min_volume_musd"] == 10.0 and settings.to_config(s).min_24h_quote_volume == 10e6        # Standard gesenkt (vorher 50 Mio)
     assert settings.to_config(dict(s, min_volume_musd=2)).min_24h_quote_volume == 2e6
     assert settings.validate(dict(s, min_volume_musd=-1)) and settings.validate(dict(s, min_volume_musd=99999))
+
+
+# ---------- Preisgrenze pro Coin (Stückpreis) ----------
+def test_universe_price_cap_and_always_list():
+    from trading_bot.universe import build_universe
+    t = [{"symbol": s, "price": p, "quote_volume": v} for s, p, v in
+         [("BTCUSDT", 90000, 9e9), ("XRPUSDT", 0.95, 8e9), ("ADAUSDT", 0.45, 5e9), ("DOGEUSDT", 0.2, 4e9), ("SOLUSDT", 140, 3e9), ("TRXUSDT", 0.27, 2e9)]]
+    assert build_universe(t, 10, max_price=5.0) == ["XRPUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT"]          # nur bis 5 USDT je Stück
+    assert build_universe(t, 1, max_price=1.0, always=["SOLUSDT", "ADAUSDT"]) == ["XRPUSDT", "ADAUSDT"]  # Pflicht-Coin unter der Grenze kommt dazu, SOL (über der Grenze) nicht
+    assert "SOLUSDT" not in build_universe(t, 10, max_price=1.0, always=["SOLUSDT"])
+    assert len(build_universe(t, 10)) == 6                                                                  # ohne Grenze alle
+
+
+def test_advisor_applies_price_cap_in_euro_and_prefers_cheap_on_tie(tmp_path):
+    from trading_bot.advisor import Advisor
+
+    class Px(EurClient):                                               # EUR/USDT = 1,10
+        def all_tickers_24h(self):
+            return [{"symbol": s, "price": p, "change_pct": 1.0, "quote_volume": 1e9} for s, p in
+                    [("AUSDT", 2.0), ("BUSDT", 5.0), ("CUSDT", 7.0), ("DUSDT", 0.5), ("EUSDT", 300.0)]]
+
+        def ticker_24h(self, s):
+            return {"price": dict(AUSDT=2.0, BUSDT=5.0, CUSDT=7.0, DUSDT=0.5, EUSDT=300.0)[s], "change_pct": 1, "quote_volume": 1e9}
+    cfg = Config(auto_symbols=True, symbols=[], top_coins=30, max_coin_price_eur=5.0, holdings_file=str(tmp_path / "h.json"))
+    adv = Advisor(cfg, Px({}))
+    adv.eur_rate = 1.10
+    syms, _ = adv.symbols_and_tickers()
+    assert sorted(syms) == ["AUSDT", "BUSDT", "DUSDT"]                  # 5 € = 5,50 USDT -> C (7), E (300) fallen raus; B (5 USDT = 4,55 €) bleibt
+    assert adv.universe_info["max_price_eur"] == 5.0 and adv.universe_info["price_filtered"] == 2
+    # Liste statt Auto: ebenfalls gefiltert
+    lst = Advisor(Config(auto_symbols=False, symbols=["AUSDT", "CUSDT", "EUSDT"], max_coin_price_eur=5.0, holdings_file=str(tmp_path / "l.json")), Px({}))
+    lst.eur_rate = 1.10
+    lst.symbols_and_tickers()                                            # füllt tick
+    assert lst.symbols_and_tickers()[0] == ["AUSDT"] and lst.universe_info["price_filtered"] == 2
+    # Ohne Euro-Kurs: keine Filterung (kein falsches Ergebnis)
+    none = Advisor(cfg, Px({}))
+    assert len(none.symbols_and_tickers()[0]) == 5
+
+
+def test_price_settings_roundtrip_and_validation(tmp_path, monkeypatch):
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    s = settings.load()
+    assert s["max_coin_price_eur"] == 5.0 and s["prefer_coin_price_eur"] == 1.0
+    cfg = settings.to_config(s)
+    assert cfg.max_coin_price_eur == 5.0 and cfg.prefer_coin_price_eur == 1.0
+    assert settings.to_config(dict(s, max_coin_price_eur=0)).max_coin_price_eur == 0          # 0 = aus
+    assert settings.validate(dict(s, max_coin_price_eur=2, prefer_coin_price_eur=3)) and settings.validate(dict(s, max_coin_price_eur=-1))
+    assert not settings.validate(s)

@@ -47,6 +47,12 @@ class OverviewView(tk.Frame):
             tk.Label(root, text="Daten gerade nicht abrufbar: " + snap.error + "  – nächster Versuch automatisch.",
                      font=font(10), fg=C["neg"], bg=C["negbg"], anchor="w", padx=12, pady=8, wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
         u = snap.universe or {}
+        if u.get("max_price_eur"):
+            tk.Label(root, text=f"ℹ  Preisgrenze aktiv: nur Coins bis {u['max_price_eur']:g} € pro Stück. {u.get('price_filtered', 0)} liquide Coins wurden wegen des höheren Stückpreises ausgelassen "
+                                f"(Einstellungen → Coins → Preis pro Coin).", font=font(9), fg=C["acc"], bg=C["accbg"], anchor="w", padx=12, pady=6,
+                     wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        else:
+            pass
         if u.get("mode") == "auto" and u.get("wanted") and snap.scanned < u["wanted"] * 0.7 and not u.get("fallback"):
             tk.Label(root, text=f"ℹ  Nur {snap.scanned} Coins geprüft (eingestellt: Top {u['wanted']}): Es erreichen aktuell nur {u.get('above_volume', snap.scanned)} Coins das Mindest-Handelsvolumen von "
                                 f"{u['min_volume'] / 1e6:.0f} Mio USDT/Tag. Mehr Coins: Einstellungen → Coins → Mindest-Handelsvolumen senken.",
@@ -132,7 +138,8 @@ class OverviewView(tk.Frame):
         tk.Label(l, text=" /USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left", pady=(5, 0))
         badge(l, f"Score {s.score:+d}", "pos").pack(side="left", padx=8)
         spark(top, s.spark, 120, 38).pack(side="right")
-        tk.Label(body, text=f"Kurs {fmt_price(s.price)} USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
+        per = f"Kurs {fmt_price(s.price)} USDT" + (f"  ·  ≈ {s.price / self.app.snap.eur_rate:,.3f} € pro Stück" if (self.app.snap and self.app.snap.eur_rate) else "")
+        tk.Label(body, text=per, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
         if s.eur_amount:
             kv_row(body, "Kaufbetrag (Apple Pay)", f"{s.eur_amount:.0f} €   (≈ {s.size_usdt:,.2f} USDT)", bold=True)
         else:

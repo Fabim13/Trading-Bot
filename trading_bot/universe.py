@@ -6,8 +6,9 @@ EXCLUDE_BASES = {"BULL", "BEAR", "WBTC", "WBETH", "BETH", "BNSOL", "USD1", "EUR"
 
 
 def build_universe(tickers: list, top_n: int = 30, min_quote_volume: float = 0.0,
-                   blacklist=(), always=()) -> list:
-    """tickers: Liste von {'symbol','quote_volume',...}. Gibt Symbole nach 24h-Volumen sortiert zurück."""
+                   blacklist=(), always=(), max_price: float = 0.0) -> list:
+    """tickers: Liste von {'symbol','quote_volume','price',...}. Gibt Symbole nach 24h-Volumen sortiert zurück.
+    max_price > 0: nur Coins, deren Stückpreis (in USDT) höchstens so hoch ist."""
     skip = set(blacklist)
     rows = []
     for t in tickers:
@@ -19,11 +20,14 @@ def build_universe(tickers: list, top_n: int = 30, min_quote_volume: float = 0.0
             continue
         if t.get("quote_volume", 0) < min_quote_volume:
             continue
+        if max_price and t.get("price") and t["price"] > max_price:
+            continue
         rows.append((t["quote_volume"], sym))
     rows.sort(reverse=True)
     out = [s for _, s in rows[:top_n]]
-    for s in always:                       # eigene Pflicht-Coins immer dabei
-        if s not in out and s not in skip:
+    price = {t["symbol"]: t.get("price") for t in tickers}
+    for s in always:                       # eigene Pflicht-Coins immer dabei (aber nicht über der Preisgrenze)
+        if s not in out and s not in skip and not (max_price and price.get(s) and price[s] > max_price):
             out.append(s)
     return out
 

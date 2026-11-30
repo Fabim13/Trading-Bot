@@ -44,6 +44,7 @@ Beim ersten Start führt dich ein Assistent in 6 Schritten durch die Einrichtung
 | **Kaufgebühr (%)** | ja | 2,0 (Apple Pay, bei dir 0,30 € auf 15 €); Karten-Einzahlung 3,6–4,1 | Fließt in alle Gewinnchancen ein. Spot-Handel vom Guthaben im Konto: ca. 0,1 %. Die echte Gebühr zeigt Binance vor der Bestätigung. |
 | Binance **API-Key** + **Secret** | optional, empfohlen | – | Damit liest das Programm deine Coins + Einkaufspreise selbst. Ohne Key trägst du Käufe im Reiter *Positionen* von Hand ein. Anleitung unten. |
 | **Coins** | ja | automatisch, Top 30 | *Automatisch*: liquideste Coins nach 24h-Volumen (Anzahl 5–100). Oder eigene Liste, z. B. `BTCUSDT, ETHUSDT, SOLUSDT`. |
+| **Preis pro Coin (Stück)** | nein | 5 € höchstens, bevorzugt unter 1 € | Filter für den **Stückpreis** (nicht den Kaufbetrag!): Nur Coins, bei denen ein Stück höchstens so viel kostet, werden geprüft. Bei gleicher Bewertung kommen Coins unter dem bevorzugten Preis zuerst. `0` = keine Grenze. Ein niedriger Stückpreis heißt nicht „billig“ – entscheidend ist die Marktgröße (Stückpreis × Anzahl Coins). |
 | **Mindest-Handelsvolumen** | nein | 10 Mio USDT/Tag | Nur Coins mit mindestens diesem Tagesvolumen werden geprüft. In ruhigen Märkten erreichen bei hohen Werten (z. B. 50) nur wenige Coins die Grenze → weniger Auswahl. Niedriger = mehr Coins, aber etwas weniger liquide. |
 | Nie vorschlagen | nein | – | Coins, die nie vorgeschlagen werden, z. B. `DOGEUSDT`. |
 | Nie anfassen (Langzeit) | nein | – | z. B. `BTC, ETH`: für diese Coins gibt es weder Verkaufstipps noch automatische Verkäufe. |
@@ -62,6 +63,11 @@ Beispiel Apple Pay: 15 € kosten bei dir 0,30 € Gebühr (2 %) – der Kurs mu
   - Liegt schon **Guthaben im Konto**, wähle unter *Wie kaufst du?* **„Spot (Guthaben im Konto)“** (ca. 0,1 %). Das Programm liest dann (mit API-Key) dein kaufbares Guthaben (USDT + EUR), zeigt es als Kachel „Guthaben im Konto“ und schreibt auf die Karte **„Konto aufladen: noch ca. X € einzahlen“**, wenn es nicht reicht. Mehrere Vorschläge teilen sich das Guthaben.
   - Mit „Apple Pay / Karte“ wird das Guthaben nicht geprüft (du zahlst direkt beim Kauf).
 - **Länger halten:** Je länger du hältst, desto weniger fällt die einmalige Gebühr ins Gewicht – der **Halte-Check** zeigt, ob sich das für einen Coin lohnt.
+
+### Betrag pro Kauf, Stückpreis und Menge – so hängt es zusammen
+- **Betrag pro Kauf** (15–50 €) = das Geld, das du ausgibst. **Menge = Betrag ÷ Stückpreis** (Bruchteile sind möglich).
+- **Vorgeschlagener Betrag** = der kleinste Wert aus Betragsrahmen, Risiko je Trade (Budget × Risiko % ÷ Stop %), max. Anteil je Position und freiem Budget, abgerundet auf ganze Euro.
+- **Preis pro Coin** ist ein **Filter auf den Stückpreis** und ändert den Betrag nicht.
 
 ### Langfrist-Modus (für Käufe mit hoher Gebühr)
 Weil ein kurzer Trade bei ca. 4 % Gebühr nicht lohnt, kauft man mit der Karte sinnvollerweise nur für **längeres Halten**. Der Assistent unterstützt das:

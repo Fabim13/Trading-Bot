@@ -225,3 +225,30 @@ def test_overview_explains_few_coins_and_missing_suggestions(tmp_path, monkeypat
         assert "Häufigste Gründe" in t and "4× Bitcoin im Abwärtstrend" in t
     finally:
         w.destroy()
+
+
+def test_price_cap_banner_and_per_piece_price_on_card(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    from krypto_ui.main import MainWindow
+    w = MainWindow(start_engine=False)
+    try:
+        snap = demo_snapshot()
+        snap.universe = {"mode": "auto", "wanted": 30, "min_volume": 1e7, "above_volume": 30, "fallback": "", "max_price_eur": 5.0, "price_filtered": 12}
+        w.apply_snapshot(snap)
+        w.update()
+        out = []
+        def walk(x):
+            for c in x.winfo_children():
+                try:
+                    out.append(str(c.cget("text")))
+                except Exception:
+                    pass
+                walk(c)
+        walk(w.overview.sf.inner)
+        text = " | ".join(out)
+        assert "Preisgrenze aktiv" in text and "bis 5 € pro Stück" in text and "12 liquide Coins" in text
+        assert "€ pro Stück" in text                                         # Karte zeigt den Stückpreis in Euro
+    finally:
+        w.destroy()
