@@ -76,7 +76,13 @@ def load() -> dict:
     try:
         with open(settings_path(), encoding="utf-8") as f:
             raw = json.load(f)
-    except (OSError, ValueError):
+    except OSError:
+        return s
+    except ValueError:                                  # Datei beschädigt: Kopie behalten, mit Standardwerten weitermachen
+        try:
+            os.replace(settings_path(), settings_path() + ".defekt")
+        except OSError:
+            pass
         return s
     if "purchase_min_eur" not in raw and "min_position_eur" in raw:           # v1.1.x: Betrag galt pro Coin -> jetzt pro Kauf
         s["purchase_min_eur"], s["purchase_max_eur"] = float(raw["min_position_eur"]), float(raw.get("max_position_eur", 50))
@@ -177,5 +183,5 @@ def to_config(s: dict) -> Config:
         longterm_stop_pct=float(s["longterm_stop_pct"]), longterm_trail_pct=float(s["longterm_stop_pct"]),
         longterm_risk_pct=float(s["longterm_risk_pct"]),
         telegram_token=s["telegram_token"].strip(), telegram_chat_id=s["telegram_chat_id"].strip(),
-        journal_file=d("trades.csv"), holdings_file=d("holdings.json"), state_file=d("guardian.json"), stop_file=d("STOP"),
+        journal_file=d("trades.csv"), holdings_file=d("holdings.json"), suggestions_file=d("suggestions.json"), state_file=d("guardian.json"), stop_file=d("STOP"),
     )

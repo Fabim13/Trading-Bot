@@ -72,7 +72,7 @@ class Guardian:
         if os.path.exists(c.stop_file):
             log.warning("STOP-Datei vorhanden – Wächter pausiert (keine Orders).")
             return
-        held, _usdt, notes = hold.from_exchange(self.client, set(c.ignore_assets), c.min_holding_usdt)
+        held, _usdt, notes = hold.from_exchange(self.client, set(c.ignore_assets), c.min_holding_usdt, None, hold.overrides(c.holdings_file))
         for n in notes:
             log.info("Hinweis: %s", n)
         for sym in [s for s in self.state if s not in held]:      # du hast manuell verkauft

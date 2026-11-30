@@ -157,3 +157,14 @@ def test_guardian_does_not_protect_coins_outside_spot_wallet(tmp_path):
     g = Guardian(_cfg(tmp_path), cl)
     g.run_once()
     assert cl.placed == [] and cl.sold == []                                     # keine Spot-Menge -> keine Orders
+
+
+def test_guardian_uses_corrected_entry_price(tmp_path):
+    from trading_bot import holdings
+    price = UP[-1]
+    cl = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, {})                              # keine Trade-Historie (Convert/Apple Pay)
+    cfg = _cfg(tmp_path)
+    holdings.set_override(cfg.holdings_file, "AAAUSDT", price * 0.80)           # dein Einstiegspreis liegt 20 % unter dem Kurs
+    g = Guardian(cfg, cl)
+    g.run_once()
+    assert cl.placed and cl.placed[0][2] > price * 1.0                           # Ziel (Take-Profit) richtet sich nach DEINEM Einstieg

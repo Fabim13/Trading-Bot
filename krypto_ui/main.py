@@ -193,6 +193,7 @@ class MainWindow(tk.Tk):
         self.market.render(snap)
         self.positions.render(snap, self.cfg)
         self.logv.render_trades(self.cfg)
+        self.logv.render_track(snap.track)
         self._badges()
         self.sub.configure(text=f"Stand {time.strftime('%d.%m.%Y %H:%M', time.localtime(snap.ts))}  ·  {snap.scanned} Coins geprüft{(' (' + ('Top ' + str(snap.universe.get('wanted')) if snap.universe.get('mode') == 'auto' else 'eigene Liste') + ')') if snap.universe else ''}  ·  Bestände: {snap.source or 'manuell'}")
         self.set_status(snap.guardian)

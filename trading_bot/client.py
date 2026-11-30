@@ -16,6 +16,14 @@ class BinanceError(Exception):
     pass
 
 
+def _clean(err) -> str:
+    """Fehlertext ohne Adresse/Query (dort stehen Zeitstempel und Signatur) – kürzer und sicherer fürs Protokoll."""
+    import re
+    txt = re.sub(r"https?://\S+", "<Adresse>", str(err))
+    txt = re.sub(r"\?[^\s)\']+", "?…", txt)                      # komplette Query (Zeitstempel, Signatur) entfernen
+    return txt[:200]
+
+
 class BinanceClient:
     def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool = True, timeout: int = 15):
         self.api_key = api_key
@@ -66,7 +74,7 @@ class BinanceClient:
                 r = self.session.request(method, base + path, params=p, timeout=self.timeout)
             except requests.RequestException as e:
                 if i == attempts - 1:
-                    raise BinanceError(f"Netzwerkfehler: {e}")
+                    raise BinanceError(f"Netzwerkfehler: {_clean(e)}")
                 time.sleep(2 ** i)
                 i += 1
                 continue

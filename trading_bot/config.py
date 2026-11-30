@@ -91,6 +91,7 @@ class Config:
     telegram_chat_id: str = ""
     journal_file: str = "data/trades.csv"
     holdings_file: str = "data/holdings.json"
+    suggestions_file: str = "data/suggestions.json"
     state_file: str = "data/guardian.json"
     stop_file: str = "data/STOP"
 

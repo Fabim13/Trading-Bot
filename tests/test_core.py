@@ -885,3 +885,35 @@ def test_price_settings_roundtrip_and_validation(tmp_path, monkeypatch):
     assert settings.to_config(dict(s, max_coin_price_eur=0)).max_coin_price_eur == 0          # 0 = aus
     assert settings.validate(dict(s, max_coin_price_eur=2, prefer_coin_price_eur=3)) and settings.validate(dict(s, max_coin_price_eur=-1))
     assert not settings.validate(s)
+
+
+def test_network_errors_do_not_leak_url_or_signature():
+    import requests
+    from trading_bot.client import BinanceClient, BinanceError
+
+    class Boom:
+        headers = {}
+        def get(self, *a, **k): raise requests.ConnectionError("x")
+        def request(self, *a, **k):
+            raise requests.ConnectionError("HTTPSConnectionPool(host='api.binance.com'): Max retries exceeded with url: "
+                                           "/api/v3/account?timestamp=1&recvWindow=10000&signature=abcdef123456 (Caused by ...)")
+    c = BinanceClient("k" * 64, "s" * 64, testnet=False)
+    c.session = Boom()
+    c._offset = 0
+    try:
+        c._request("POST", c.trade_url, "/api/v3/order", {}, signed=True)
+        raise AssertionError("sollte fehlschlagen")
+    except BinanceError as e:
+        msg = str(e)
+        assert "abcdef123456" not in msg and "signature=" not in msg and "Netzwerkfehler" in msg
+
+
+def test_corrupt_settings_file_is_kept_as_backup(tmp_path, monkeypatch):
+    import os
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    with open(settings.settings_path(), "w", encoding="utf-8") as f:
+        f.write('{"budget_eur": 150, "api_key": ')                           # abgeschnitten/beschädigt
+    s = settings.load()
+    assert s["budget_eur"] == settings.DEFAULTS["budget_eur"] and s["first_run_done"] is False   # Standardwerte
+    assert os.path.exists(settings.settings_path() + ".defekt") and not os.path.exists(settings.settings_path())

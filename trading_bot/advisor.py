@@ -8,6 +8,7 @@ from .client import BinanceClient, BinanceError
 from .config import Config
 from .holdcheck import HoldVerdict, hold_check
 from .market_data import ContextProvider
+from . import track
 from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
@@ -90,6 +91,7 @@ class Advisor:
         self.scanned = 0
         self.universe_info: dict = {}
         self.no_buy_reasons: list = []
+        self.track: dict = {}                 # Vorschlags-Bilanz (Trefferquote bisheriger Vorschläge)
         self.breadth: float | None = None
         self.account_rows: list = []          # Konto-Diagnose: jeder Bestand mit Status
         self.cash_usdt: float | None = None   # kaufbares Guthaben im Konto (USDT + EUR), nur mit API-Key bekannt
@@ -416,6 +418,15 @@ class Advisor:
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
         self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []
+        try:                                                   # Vorschlags-Bilanz: neue Vorschläge merken, offene bewerten
+            import time as _t
+            now = int(_t.time() * 1000)
+            for x in suggestions:
+                track.record(c.suggestions_file, x, now, self.fee_roundtrip(), c.interval, c.forecast_horizon)
+            track.evaluate_open(c.suggestions_file, self.client.klines, now)
+            self.track = track.summary(c.suggestions_file)
+        except Exception as e:                                 # die Bilanz darf die Analyse nie stören
+            self.notes.append(f"Vorschlags-Bilanz nicht verfügbar ({str(e)[:50]})")
         return suggestions, advices, overview
 
 

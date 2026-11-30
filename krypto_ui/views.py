@@ -76,6 +76,16 @@ class OverviewView(tk.Frame):
                 *([("Guthaben im Konto", f"{snap.cash_usdt:,.2f} USDT", eur(snap.cash_usdt) + " kaufbar", C["text"] if snap.cash_usdt >= 15 else C["warn"])]
                   if snap.cash_usdt is not None and cfg.buy_from_balance else []),
                 ("Signale", f"{len(snap.suggestions)} Kauf · {n_sell} Verkauf", f"{snap.scanned} Coins geprüft", C["pos"] if snap.suggestions else C["text"])]
+        tr = snap.track or {}
+        if tr.get("n_total"):
+            if tr["n_closed"] >= 1:
+                ok = tr["n_closed"] >= 10
+                kpis.append(("Trefferquote der Vorschläge", f"{tr['hit_rate'] * 100:.0f} %" if ok else f"{tr['hit_rate'] * 100:.0f} % (n={tr['n_closed']})",
+                             (f"Ø {tr['avg_ret']:+.2f} % je Vorschlag nach Gebühren · {tr['n_open']} offen" if ok else
+                              f"erst {tr['n_closed']} bewertet – noch nicht aussagekräftig · {tr['n_open']} offen"),
+                             (signed_color(tr["avg_ret"]) if ok else C["mute"])))
+            else:
+                kpis.append(("Trefferquote der Vorschläge", "noch keine", f"{tr['n_open']} Vorschlag/Vorschläge werden beobachtet", C["mute"]))
         for i, (t, v, h, col) in enumerate(kpis):
             k.columnconfigure(i, weight=1, uniform="k")
             c = Card(k)
@@ -474,13 +484,26 @@ class LogView(tk.Frame):
         wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
         wrap.pack(fill="x", padx=14)
         cols = [("time", "Zeit", 150), ("coin", "Coin", 80), ("qty", "Menge", 110), ("price", "Preis", 110), ("pnl", "Ergebnis (USDT)", 120), ("reason", "Grund", 400)]
-        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", height=6)
+        self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", height=3)
         for k, t, w in cols:
             self.tv.heading(k, text=t)
             self.tv.column(k, width=w, anchor="w" if k in ("time", "coin", "reason") else "e", stretch=(k == "reason"))
         self.tv.pack(fill="x")
         self.tv.tag_configure("pos", foreground=C["pos"])
         self.tv.tag_configure("neg", foreground=C["neg"])
+        tk.Label(self, text="VORSCHLAGS-BILANZ (wie liefen die Kaufvorschläge wirklich?)", font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=16, pady=(16, 4))
+        wrap2 = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
+        wrap2.pack(fill="x", padx=14)
+        cols2 = [("time", "Bewertet am", 150), ("coin", "Coin", 80), ("status", "Ergebnis", 110), ("ret", "Ergebnis nach Gebühren", 170), ("kind", "Art", 140)]
+        self.tv2 = ttk.Treeview(wrap2, columns=[c[0] for c in cols2], show="headings", height=4)
+        for k, t, w in cols2:
+            self.tv2.heading(k, text=t)
+            self.tv2.column(k, width=w, anchor="e" if k == "ret" else "w")
+        self.tv2.tag_configure("pos", foreground=C["pos"])
+        self.tv2.tag_configure("neg", foreground=C["neg"])
+        self.tv2.pack(fill="x")
+        self.bilanz = tk.Label(self, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w")
+        self.bilanz.pack(fill="x", padx=16, pady=(2, 0))
         tk.Label(self, text="PROGRAMM-PROTOKOLL", font=font(9, "bold"), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=16, pady=(16, 4))
         box = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
         box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
@@ -501,6 +524,21 @@ class LogView(tk.Frame):
             self.text.delete("1.0", "100.0")
         self.text.configure(state="disabled")
         self.text.see("end")
+
+    def render_track(self, tr):
+        import time as _t
+        self.tv2.delete(*self.tv2.get_children())
+        for r in (tr or {}).get("recent", []):
+            ret = r.get("ret_pct") or 0.0
+            self.tv2.insert("", "end", tags=("pos" if ret > 0 else "neg",), values=(
+                _t.strftime("%d.%m. %H:%M", _t.localtime((r.get("closed_ts") or 0) / 1000)), r["symbol"][:-4],
+                {"ziel": "Ziel erreicht", "stop": "Stop ausgelöst", "abgelaufen": "abgelaufen"}.get(r["status"], r["status"]),
+                f"{ret:+.2f} %", "langfristig" if r.get("long_term") else "kurzfristig"))
+        if tr and tr.get("n_total"):
+            hr = f"{tr['hit_rate'] * 100:.0f} % im Plus" if tr.get("hit_rate") is not None else "noch keine Bewertung"
+            self.bilanz.configure(text=f"{tr['n_total']} Vorschläge erfasst · {tr['n_closed']} bewertet ({tr.get('targets', 0)}× Ziel, {tr.get('stops', 0)}× Stop) · {hr} · {tr['n_open']} noch offen. Aussagekräftig erst ab ca. 30 bewerteten Vorschlägen.")
+        else:
+            self.bilanz.configure(text="Noch keine Vorschläge erfasst. Sobald es Kaufvorschläge gibt, wird hier automatisch ausgewertet, wie sie liefen (Ziel/Stop, nach Gebühren).")
 
     def render_trades(self, cfg):
         self.tv.delete(*self.tv.get_children())

@@ -69,6 +69,9 @@ Beispiel Apple Pay: 15 € kosten bei dir 0,30 € Gebühr (2 %) – der Kurs mu
 - **Vorgeschlagener Betrag** = der kleinste Wert aus Betragsrahmen, Risiko je Trade (Budget × Risiko % ÷ Stop %), max. Anteil je Position und freiem Budget, abgerundet auf ganze Euro.
 - **Preis pro Coin** ist ein **Filter auf den Stückpreis** und ändert den Betrag nicht.
 
+### Vorschlags-Bilanz: Funktionieren die Vorschläge wirklich?
+Das Programm protokolliert jeden Kaufvorschlag (`suggestions.json` im Datenordner) und bewertet ihn später automatisch mit echten Kursen: **Ziel zuerst, Stop zuerst oder abgelaufen**, jeweils nach Gebühren (bei Gleichzeitigkeit zählt der Stop – pessimistisch). Ergebnis: Kachel **„Trefferquote der Vorschläge“** auf der Übersicht und eine Tabelle im Reiter *Protokoll*. Ab ca. 30 bewerteten Vorschlägen ist die Quote aussagekräftig. Das ist die ehrlichste Antwort auf die Frage, ob sich das Programm für dich lohnt – ganz ohne Geld einzusetzen.
+
 ### Langfrist-Modus (für Käufe mit hoher Gebühr)
 Weil ein kurzer Trade bei ca. 4 % Gebühr nicht lohnt, kauft man mit der Karte sinnvollerweise nur für **längeres Halten**. Der Assistent unterstützt das:
 - Vorschläge mit dem Vermerk **„Nur langfristig sinnvoll“** erscheinen nur, wenn der Halte-Check „Halten lohnt sich“ sagt. Auf der Karte stehen statt Kursziel und Gewinnchance der **weite Stop** und der **maximale Verlust**.

@@ -252,3 +252,36 @@ def test_price_cap_banner_and_per_piece_price_on_card(tmp_path, monkeypatch):
         assert "€ pro Stück" in text                                         # Karte zeigt den Stückpreis in Euro
     finally:
         w.destroy()
+
+
+def test_engine_serialises_guardian_run_and_manual_sell(monkeypatch):
+    import time as _t
+    from krypto_ui.engine import Engine
+    from trading_bot import manual
+    from trading_bot.config import Config
+    q = queue.Queue()
+    e = Engine(Config(refresh_minutes=1), q)
+    seen = {}
+
+    class G:
+        state = {}
+        def run_once(self): seen["guardian_locked"] = e.lock._is_owned()
+        def _save(self): pass
+
+    class A:
+        notes, source, eur_rate, market, scanned, client = [], "t", 1.1, {}, 0, object()
+        def scan(self): return [], [], []
+
+    def fake_build():
+        e.adv, e.guardian, e.guard_msg, e.reload_flag = A(), G(), "x", False
+    monkeypatch.setattr(e, "_build", fake_build)
+    monkeypatch.setattr(manual, "sell_all", lambda *a, **k: (seen.__setitem__("sell_locked", e.lock._is_owned()) or manual.SellResult(False, "x")))
+    e.start()
+    q.get(timeout=5)                                                       # erster Snapshot -> Wächter-Lauf lief
+    e.sell_now("XRPUSDT")
+    for _ in range(50):
+        if "sell_locked" in seen:
+            break
+        _t.sleep(0.05)
+    e.stop()
+    assert seen.get("guardian_locked") is True and seen.get("sell_locked") is True       # beide halten die gemeinsame Sperre

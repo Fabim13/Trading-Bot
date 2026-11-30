@@ -22,6 +22,7 @@ class Snapshot:
     error: str = ""
     guardian: str = ""          # Statuszeile des Wächters
     cash_usdt: float | None = None   # kaufbares Guthaben im Konto
+    track: dict = field(default_factory=dict)          # Vorschlags-Bilanz
     universe: dict = field(default_factory=dict)       # wie viele Coins warum geprüft wurden
     no_buy_reasons: list = field(default_factory=list) # häufigste Gründe, warum kein Kaufvorschlag entstand
     account_rows: list = field(default_factory=list)   # Konto-Diagnose (jeder Bestand + Status)
@@ -46,6 +47,7 @@ class Engine:
         self.guard_msg = ""
         self.adv = None
         self.thread = None
+        self.lock = threading.RLock()           # Wächter-Lauf und manueller Verkauf ändern dieselbe Schutz-Datei -> nie gleichzeitig
 
     # ---- Steuerung (aus der Oberfläche) ----
     def start(self):
@@ -66,10 +68,12 @@ class Engine:
             try:
                 if self.adv is None:
                     self._build()
-                state = self.guardian.state if self.guardian else manual.load_state(self.cfg.state_file)
-                res = manual.sell_all(self.adv.client, self.cfg, symbol, state)
+                with self.lock:
+                    state = self.guardian.state if self.guardian else manual.load_state(self.cfg.state_file)
+                    res = manual.sell_all(self.adv.client, self.cfg, symbol, state)
+                    if res.ok:
+                        (self.guardian._save() if self.guardian else manual.save_state(self.cfg.state_file, state))
                 if res.ok:
-                    (self.guardian._save() if self.guardian else manual.save_state(self.cfg.state_file, state))
                     log.info("Manueller Verkauf %s: %s", symbol, res.message)
                     try:
                         from trading_bot.notify import Notifier
@@ -120,6 +124,7 @@ class Engine:
                 snap.market, snap.scanned = dict(self.adv.market), self.adv.scanned
                 snap.cash_usdt = getattr(self.adv, "cash_usdt", None)
                 snap.universe = dict(getattr(self.adv, "universe_info", {}) or {})
+                snap.track = dict(getattr(self.adv, "track", {}) or {})
                 snap.no_buy_reasons = list(getattr(self.adv, "no_buy_reasons", []) or [])
                 snap.account_rows = list(getattr(self.adv, "account_rows", []))
             except Exception as e:
@@ -127,7 +132,8 @@ class Engine:
                 snap.error = str(e)[:300]
             if self.guardian:
                 try:
-                    self.guardian.run_once()
+                    with self.lock:
+                        self.guardian.run_once()
                 except Exception as e:
                     log.error("Wächter-Fehler: %s", str(e)[:200])
             snap.guardian = self.guard_msg
