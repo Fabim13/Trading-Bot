@@ -154,6 +154,7 @@ Beim **Deinstallieren** (Windows-Einstellungen → Apps) bleiben diese Daten erh
 | Meldung / Problem | Lösung |
 |---|---|
 | „Invalid API-key, IP, or permissions“ (-2015) | Berechtigung „Lesen“ aktiv? Richtige öffentliche IP bei Binance eingetragen? Key/Secret ohne Leerzeichen kopiert? |
+| „Service unavailable from a restricted location“ (HTTP 451) | Binance sperrt deinen Standort für `api.binance.com`. Für reine **Marktdaten** hilft die öffentliche Spiegel-Adresse: Umgebungsvariable `BINANCE_DATA_URL=https://data-api.binance.vision` setzen (Windows: Einstellungen → System → Info → Erweiterte Systemeinstellungen → Umgebungsvariablen). Konto-Funktionen (Bestände, Verkaufen) gehen weiterhin nur über Binance selbst. |
 | „Daten gerade nicht abrufbar“ | Internet/VPN prüfen. In manchen Ländern ist Binance gesperrt. Das Programm versucht es automatisch erneut. |
 | Zeitfehler (-1021, „Timestamp ahead of server time“) | Ab Version 1.1.2 gleicht das Programm die Abweichung der Windows-Uhr automatisch aus. In älteren Versionen: Windows-Uhr synchronisieren (Einstellungen → Zeit & Sprache → „Jetzt synchronisieren“) oder die neueste Version installieren. |
 | „WÄCHTER DEAKTIVIERT: API-Key erlaubt Auszahlungen“ | Neuen Key **ohne** Auszahlungsrecht anlegen. |
