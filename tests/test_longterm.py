@@ -77,7 +77,7 @@ def _lt_cfg(tmp_path, **kw):
 
 def test_langfrist_pipeline_suggests_established_coin_with_instalments(tmp_path):
     from trading_bot.advisor import Advisor
-    cfg = _lt_cfg(tmp_path)
+    cfg = _lt_cfg(tmp_path, strategy_mode="langfristig")
     assert cfg.strategy_mode == "langfrist"
     sug, _, _ = Advisor(cfg, _lt_client()).scan()
     assert sug, "etablierter Coin mit 900 Tagen Historie muss vorgeschlagen werden"
@@ -90,3 +90,28 @@ def test_langfrist_rejects_young_coin(tmp_path):
     from trading_bot.advisor import Advisor
     sug, _, _ = Advisor(_lt_cfg(tmp_path), _lt_client(days=200)).scan()
     assert not sug                                                  # zu wenig Historie (< 730 Tage)
+
+
+def test_beides_prefers_longterm_for_robust_coin_and_falls_back_to_short(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = _lt_cfg(tmp_path)
+    assert cfg.strategy_mode == "beides"
+    sug, _, _ = Advisor(cfg, _lt_client()).scan()
+    assert sug and sug[0].horizon == "lang" and sug[0].long_term_only and sug[0].instalments >= 1     # robust -> zum Halten
+    # junger Coin (zu wenig Historie): kein Langfrist-Vorschlag; ein starkes Kurzfrist-Signal bleibt aber möglich oder wird erklärt
+    sug2, _, ov2 = Advisor(_lt_cfg(tmp_path, min_volume_musd=1.0), _lt_client(days=200)).scan()
+    for s in sug2:
+        assert s.horizon == "kurz" or s.long_term_only          # nie „lang“ ohne bestandenen Robustheits-Check
+    assert sug2 or ov2                                          # entweder Kurzfrist-Vorschlag oder erklärter Grund
+
+
+def test_settings_default_is_beides_and_old_langfristig_is_migrated(tmp_path, monkeypatch):
+    import json
+    from trading_bot import settings
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    assert settings.to_config(dict(settings.DEFAULTS)).strategy_mode == "beides"
+    (tmp_path / "settings.json").write_text(json.dumps({"settings_version": 2, "strategy_mode": "langfristig", "budget_eur": 100}), encoding="utf-8")
+    s = settings.load()
+    assert s["strategy_mode"] == "beides (automatisch)" and s["settings_version"] == 3
+    (tmp_path / "settings.json").write_text(json.dumps({"settings_version": 3, "strategy_mode": "kurzfristig"}), encoding="utf-8")
+    assert settings.load()["strategy_mode"] == "kurzfristig"                    # bewusste Wahl bleibt erhalten

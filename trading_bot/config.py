@@ -131,7 +131,7 @@ class Config:
             forecast_horizon=int(g("FORECAST_HORIZON", "24")),
             disabled_factors=[x.strip() for x in g("DISABLED_FACTORS", "").split(",") if x.strip()],
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "10000000")), blacklist=_list("BLACKLIST"),
-            strategy_mode=g("STRATEGY_MODE", "langfrist").strip().lower(), longterm_max_rank=int(g("LONGTERM_MAX_RANK", "60")),
+            strategy_mode=g("STRATEGY_MODE", "beides").strip().lower(), longterm_max_rank=int(g("LONGTERM_MAX_RANK", "60")),
             longterm_min_days=int(g("LONGTERM_MIN_DAYS", "730")), greed_limit=int(g("GREED_LIMIT", "75")), instalments=int(g("INSTALMENTS", "3")),
             longterm_mode=g("LONGTERM_MODE", "auto").strip().lower(), longterm_assets=_list("LONGTERM_ASSETS"),
             longterm_stop_pct=float(g("LONGTERM_STOP_PCT", "50")), longterm_trail_pct=float(g("LONGTERM_TRAIL_PCT", "50")),

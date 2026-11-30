@@ -54,6 +54,7 @@ class Suggestion:
     instalment_eur: float = 0.0
     greed: int | None = None
     news: list = field(default_factory=list)      # Warnhinweise aus Nachrichten (NewsItem)
+    horizon: str = ""                             # "lang" = zum Halten, "kurz" = kurzer Trade (Tage)
 
 
 @dataclass
@@ -171,7 +172,7 @@ class Advisor:
         if hit and time.time() - hit[0] < 3600:
             return hit[1]
         try:
-            hist = getattr(self.client, "history", None) if self.cfg.strategy_mode == "langfrist" else None
+            hist = getattr(self.client, "history", None)
             # Langfrist braucht ≥ 2 Jahre Tageskerzen (mehr als die 1000 pro Abruf) -> Paging über history()
             df = hist(sym, "1d", max(1100, self.cfg.longterm_min_days + 200)) if hist else self.client.klines(sym, "1d", 400)
         except Exception:
@@ -382,12 +383,14 @@ class Advisor:
 
         # Stufe 2: nur aussichtsreiche Coins bekommen die tiefe Analyse (Modell, Zusatzdaten)
         lt_mode = c.strategy_mode == "langfrist"
+        both = c.strategy_mode == "beides"            # beides: je Coin prüfen, ob Halten oder ein kurzer Trade passt
+        horizon: dict = {}
         deep_on = (c.use_extras or c.use_model) and not lt_mode
         floor = max(0, c.min_buy_score - 2) if deep_on else c.min_buy_score
         cands = sorted([q for q in quick if q[3].action != "SELL" and q[3].score >= floor],
                        key=lambda q: (-q[3].score, -q[1]["quote_volume"]))[:max(1, c.deep_candidates)]
         cand_syms = {q[0] for q in cands}
-        for sym, t, df, sig in ([] if lt_mode else quick):
+        for sym, t, df, sig in ([] if (lt_mode or both) else quick):
             if sym not in cand_syms:
                 overview.append(Overview(sym, t["price"], sig.action, sig.score, (sig.why or sig.reasons[-1]),
                                          [float(x) for x in df["close"].tail(48)], None, sig.factors,
@@ -409,6 +412,18 @@ class Advisor:
         else:
             deep = [(q[0], q[1], q[2], dynamic_cfg(q[2], c), q[3], None) for q in cands]
 
+        if both:                                      # Langfrist-Prüfung für ALLE Coins, Kurzfrist-Analyse nur für Kandidaten; je Coin ein Urteil
+            long_map = {d[0]: d for d in self._longterm_entries(quick, tick)}
+            short_map = {d[0]: d for d in deep}
+            deep = []
+            for sym in list(long_map) + [x for x in short_map if x not in long_map]:
+                l, s = long_map.get(sym), short_map.get(sym)
+                if l and l[4].action == "BUY":
+                    deep.append(l); horizon[sym] = "lang"                   # robust genug zum Halten: Langfrist hat Vorrang
+                elif s and s[4].action == "BUY":
+                    deep.append(s); horizon[sym] = "kurz"                   # sonst: kurzer Trade, falls das Signal passt
+                else:
+                    deep.append(s or l)
         pref_usdt = c.prefer_coin_price_eur * self.eur_rate if (c.prefer_coin_price_eur and self.eur_rate) else 0.0
         deep.sort(key=lambda d: (-round((d[4].ev_pct if d[4].ev_pct is not None else 0.0) / 0.25), -d[4].score,    # Bewertung zuerst …
                                  1 if (pref_usdt and d[1]["price"] > pref_usdt) else 0))                           # … bei Gleichstand günstigere Coins zuerst
@@ -433,8 +448,9 @@ class Advisor:
                 continue
             lt_check = self.long_term(sym, df, t["price"], sig.prob, sig.ev_pct, bool(model and model.useful))
             hurdle = self.fee_roundtrip()
-            long_only = True if lt_mode else fee_gate_active(c, dyn)           # Gebühren ≥ 80 % des kurzfristigen Ziels
-            if long_only and not lt_mode:
+            is_lt = lt_mode or horizon.get(sym) == "lang"
+            long_only = True if is_lt else fee_gate_active(c, dyn)           # Gebühren ≥ 80 % des kurzfristigen Ziels
+            if long_only and not is_lt:
                 lv0 = assess(self._daily(sym), self.ranks.get(sym) or self._volume_ranks(tick).get(sym), c.longterm_max_rank, c.longterm_min_days)
                 if not (lv0.eligible and lv0.quality >= 70):
                     overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score,
@@ -478,14 +494,15 @@ class Advisor:
                 eff.stop_loss_pct, eff.take_profit_pct, sig.prob, sig.ev_pct, sig.model_note,
                 model.metrics if model else {}, sig.factors, sig.range_low, sig.range_high, sig.atr_pct,
                 lt_check,
-                None if lt_mode else self._edge(sym, df, dyn), eur_amount,
+                None if is_lt else self._edge(sym, df, dyn), eur_amount,
                 (eur_amount * (c.buy_fee_pct or c.fee_pct) / 100) if eur_amount else None, self.fee_roundtrip(),
                 long_only, self._topup(size, committed)))
             sg = suggestions[-1]
             sg.lv = self.lt_views.get(sym)
             sg.greed = self.market.get("fear_greed")
             sg.news = nws
-            if lt_mode and eur_amount:                                             # Kauf in Raten (je mind. 5 €)
+            sg.horizon = "lang" if (is_lt or long_only) else "kurz"
+            if is_lt and eur_amount:                                             # Kauf in Raten (je mind. 5 €)
                 n_r = max(1, min(int(c.instalments), int(eur_amount // 5)))
                 sg.instalments, sg.instalment_eur = n_r, eur_amount / n_r
             committed += size
@@ -509,7 +526,7 @@ class Advisor:
             for x in suggestions:
                 track.record(c.suggestions_file, x, now, self.fee_roundtrip(), c.interval, c.forecast_horizon)
             track.evaluate_open(c.suggestions_file, self.client.klines, now)
-            self.track = track.summary(c.suggestions_file, short_only=not lt_mode)
+            self.track = track.summary(c.suggestions_file, short_only=not (lt_mode))
         except Exception as e:                                 # die Bilanz darf die Analyse nie stören
             self.notes.append(f"Vorschlags-Bilanz nicht verfügbar ({str(e)[:50]})")
         return suggestions, advices, overview

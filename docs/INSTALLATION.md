@@ -186,7 +186,11 @@ Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-
 
 Der Assistent prüft die Binance-Ankündigungen und Krypto-News (Cointelegraph, CoinDesk) auf harte Risiken. **Binance-Delisting / Monitoring-Tag:** kein Kaufvorschlag für den Coin („Nachrichten-Sperre“ unter *Märkte*). **Hack, Klage, Insolvenz in den News:** gelber Hinweis mit anklickbarer Überschrift auf der Karte – nur zur Info. Auch bei deinen Positionen. Es ist **keine Kursprognose**; abschaltbar unter *Einstellungen → Analyse → Nachrichten-Warnungen*. Es ist nur Internetzugang nötig (keine Schlüssel, keine Anmeldung); ist eine Quelle nicht erreichbar, läuft alles ohne sie weiter.
 
-## Langfristig kaufen & halten (Standard seit v1.2)
+## Halten oder kurzer Trade? – „Beides“ (Standard)
+
+Unter *Einstellungen → Strategie* steht **Beides (automatisch)**. Der Assistent prüft jeden Coin: Besteht er den Langfrist-Check (etabliert, liquide, kein Absturz), lautet der Vorschlag **„Zum Halten“** (Notfall-Stop, Ratenplan). Sonst gibt es nur bei starkem kurzfristigem Signal und tragbarer Gebühr einen **„Kurzen Trade“** mit Stop und Ziel. Pro Kauf ein Coin, Halten hat Vorrang. Für kurze Trades ist an echten Daten kein Vorteil belegt; der Wächter sichert standardmäßig mit dem weiten Notfall-Stop (Einstellung *Langfrist-Modus*). Wer nur eine Art will, wählt *langfristig* oder *kurzfristig*.
+
+## Langfristig kaufen & halten
 
 Unter *Einstellungen → Strategie* steht **Langfristig** als Standard. Dann gilt:
 - Vorschläge nur für etablierte Coins (≥ 2 Jahre Historie, Top 60 nach Volumen, kein Absturz) und nur bei Stimmung unter „extreme Gier“ (Fear&Greed ≤ 75).

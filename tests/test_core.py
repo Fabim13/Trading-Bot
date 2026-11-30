@@ -625,7 +625,7 @@ def test_longterm_suggestion_has_own_risk_budget_and_wide_stop(tmp_path):
     assert 15 <= s.eur_amount <= 22                                                    # 100 € × 3 % ÷ 15 % = 20 €
     from trading_bot import settings
     st = settings.to_config(dict(settings.DEFAULTS))
-    assert st.longterm_mode == "always" and st.longterm_stop_pct == 50.0 and st.strategy_mode == "langfrist"      # neue Standardwerte
+    assert st.longterm_mode == "always" and st.longterm_stop_pct == 50.0 and st.strategy_mode == "beides"      # neue Standardwerte
     assert settings.to_config(dict(settings.DEFAULTS, longterm_mode="nie", longterm_assets="SOL, eth")).longterm_assets == ["SOL", "ETH"]
     assert settings.validate(dict(settings.DEFAULTS, longterm_stop_pct=2)) and not settings.validate(dict(settings.DEFAULTS))
 

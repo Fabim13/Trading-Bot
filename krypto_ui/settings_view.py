@@ -67,7 +67,7 @@ class SettingsView(tk.Frame):
         b._r += 1
         cb.bind("<<ComboboxSelected>>", lambda e: self.prof.configure(text=PROFILE_TXT.get(self.v["risk_profile"].get(), "")))
 
-        b = self._sec(root, "Strategie", "Langfristig (empfohlen): Der Assistent sucht etablierte Coins zum Halten und rät nur im Notfall zum Verkauf. Kurzfristig: Handelssignale über Tage – dafür ist an echten Daten kein Vorteil belegt.")
+        b = self._sec(root, "Strategie", "Beides (Standard): Der Assistent prüft jeden Coin – lohnt sich Halten (etablierter Coin, Verkauf nur im Notfall) oder nur ein kurzer Trade? Halten hat Vorrang. Langfristig/Kurzfristig: nur eine der beiden Arten. Für kurze Signale ist an echten Daten kein Vorteil belegt.")
         sm = ttk.Combobox(b, textvariable=self.v["strategy_mode"], values=list(st.STRATEGY_MODES), state="readonly", width=18)
         self._row(b, "Strategie", sm)
         self._row(b, "Keine Käufe ab Fear&Greed", ttk.Entry(b, textvariable=self.v["greed_limit"], width=8), "Bei extremer Gier (über diesem Wert, Standard 75) ist der Einstieg historisch schlecht – dann kommt kein Kaufvorschlag. 0 = aus.")

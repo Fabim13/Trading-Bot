@@ -162,6 +162,8 @@ class OverviewView(tk.Frame):
         l.pack(side="left")
         tk.Label(l, text=s.symbol[:-4], font=font(16, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
         tk.Label(l, text=" /USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left", pady=(5, 0))
+        if s.horizon:
+            badge(l, "Zum Halten" if s.horizon == "lang" else "Kurzer Trade", "acc" if s.horizon == "lang" else "warn").pack(side="left", padx=(8, 0))
         badge(l, f"Score {s.score:+d}", "pos").pack(side="left", padx=8)
         spark(top, s.spark, 120, 38).pack(side="right")
         per = f"Kurs {fmt_price(s.price)} USDT" + (f"  ·  ≈ {s.price / self.app.snap.eur_rate:,.3f} € pro Stück" if (self.app.snap and self.app.snap.eur_rate) else "")
@@ -190,7 +192,10 @@ class OverviewView(tk.Frame):
             if s.prob is not None:
                 kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
                 kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
-        if s.long_term_only:
+        if s.horizon == "kurz":
+            tk.Label(body, text="Kurzer Trade (Tage): Der Coin besteht den Langfrist-Check nicht. Für kurze Signale ist an echten Daten kein Vorteil belegt – nur mit Geld, dessen Verlust du verkraftest.",
+                     font=font(9), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=8, pady=4, wraplength=340, justify="left").pack(fill="x", pady=(8, 0))
+        if s.long_term_only and s.horizon != "lang":
             tk.Label(body, text="⚠ Nur langfristig sinnvoll – Gebühren ≈ kurzfristiges Ziel. Der Wächter sichert im Langfrist-Modus (weiter Stop, kein enges Ziel).", font=font(9, "bold"), fg=C["warn"],
                      bg=C["warnbg"], anchor="w", padx=8, pady=4, wraplength=340, justify="left").pack(fill="x", pady=(8, 0))
         if s.topup_eur > 0.5:

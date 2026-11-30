@@ -9,9 +9,9 @@ from .secure_store import protect, unprotect
 SECRET_FIELDS = ("api_secret", "telegram_token")
 
 DEFAULTS = {
-    "settings_version": 2,
+    "settings_version": 3,
     "first_run_done": False,
-    "strategy_mode": "langfristig",   # langfristig (halten, Verkauf nur im Notfall) / kurzfristig (Vorteil nicht belegt)
+    "strategy_mode": "beides (automatisch)",   # beides = je Coin prüfen · langfristig (halten, Verkauf nur im Notfall) · kurzfristig (Vorteil nicht belegt)
     "instalments": 3,                 # Kauf in Raten (Langfrist): so viele Teilkäufe
     "greed_limit": 75,                # bei Fear&Greed darüber keine Käufe vorschlagen (0 = aus)
     "budget_eur": 100.0,
@@ -57,7 +57,7 @@ RISK_PROFILES = {
 }
 
 
-STRATEGY_MODES = {"langfristig": "langfrist", "kurzfristig": "kurzfrist"}
+STRATEGY_MODES = {"beides (automatisch)": "beides", "langfristig": "langfrist", "kurzfristig": "kurzfrist"}
 LONGTERM_MODES = {"automatisch": "auto", "immer": "always", "nie": "never"}
 BUY_ROUTES = {"apple pay / karte": 2.0, "karten-einzahlung (3,6–4,1 %)": 3.9, "spot (guthaben im konto)": 0.1, "eigene angabe": None}
 
@@ -91,9 +91,13 @@ def load() -> dict:
             pass
         return s
     if int(raw.get("settings_version", 1) or 1) < 2:                         # v1.1.x -> v1.2: Langfrist wird Standard
-        for k, v in (("strategy_mode", "langfristig"), ("longterm_mode", "immer"), ("longterm_stop_pct", 50.0),
-                     ("longterm_risk_pct", 10.0), ("greed_limit", 75), ("instalments", 3), ("settings_version", 2)):
+        for k, v in (("strategy_mode", "beides (automatisch)"), ("longterm_mode", "immer"), ("longterm_stop_pct", 50.0),
+                     ("longterm_risk_pct", 10.0), ("greed_limit", 75), ("instalments", 3), ("settings_version", 3)):
             raw[k] = v
+    if int(raw.get("settings_version", 1) or 1) < 3:                         # v1.2.0 -> v1.2.1: „beides“ wird Standard
+        if str(raw.get("strategy_mode", "")).lower() in ("", "langfristig"):
+            raw["strategy_mode"] = "beides (automatisch)"
+        raw["settings_version"] = 3
     if "purchase_min_eur" not in raw and "min_position_eur" in raw:           # v1.1.x: Betrag galt pro Coin -> jetzt pro Kauf
         s["purchase_min_eur"], s["purchase_max_eur"] = float(raw["min_position_eur"]), float(raw.get("max_position_eur", 50))
         raw = {k: v for k, v in raw.items() if k not in ("min_position_eur", "max_position_eur")}
@@ -180,7 +184,7 @@ def to_config(s: dict) -> Config:
     budget, max_eur = float(s["budget_eur"]), float(s["purchase_max_eur"])
     pos = min(100.0, max(pos, max_eur / budget * 100 * 1.05))      # dein Kaufbetrag-Rahmen darf nicht von der Prozent-Grenze gekappt werden
     expo = min(100.0, max(expo, pos))
-    lt = STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "langfrist") == "langfrist"
+    lt = STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides") in ("langfrist", "beides")
     if lt:                                                           # Langfrist: Budget darf breit auf mehrere Coins verteilt werden (Streuung)
         pos, expo, n_open = max(pos, 50.0), 100.0, max(n_open, 5)
     return Config(
@@ -193,7 +197,7 @@ def to_config(s: dict) -> Config:
         min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["purchase_max_eur"]),
         purchase_min_eur=float(s["purchase_min_eur"]), purchase_max_eur=float(s["purchase_max_eur"]),
         max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
-        strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "langfrist"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
+        strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         news_on=bool(s.get("news_on", True)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
