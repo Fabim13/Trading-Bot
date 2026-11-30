@@ -182,6 +182,10 @@ python backtest.py BTCUSDT 3000 --compare
 Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).
 
 
+## Nachrichten-Warnungen (seit v1.2)
+
+Der Assistent prüft die Binance-Ankündigungen und Krypto-News (Cointelegraph, CoinDesk) auf harte Risiken. **Binance-Delisting / Monitoring-Tag:** kein Kaufvorschlag für den Coin („Nachrichten-Sperre“ unter *Märkte*). **Hack, Klage, Insolvenz in den News:** gelber Hinweis mit anklickbarer Überschrift auf der Karte – nur zur Info. Auch bei deinen Positionen. Es ist **keine Kursprognose**; abschaltbar unter *Einstellungen → Analyse → Nachrichten-Warnungen*. Es ist nur Internetzugang nötig (keine Schlüssel, keine Anmeldung); ist eine Quelle nicht erreichbar, läuft alles ohne sie weiter.
+
 ## Langfristig kaufen & halten (Standard seit v1.2)
 
 Unter *Einstellungen → Strategie* steht **Langfristig** als Standard. Dann gilt:

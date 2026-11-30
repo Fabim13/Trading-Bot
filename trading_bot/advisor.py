@@ -14,6 +14,7 @@ from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys, stable_l
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .longterm import LongTermView, assess
+from .news import NewsProvider
 from .strategy import Signal, analyze
 
 
@@ -52,6 +53,7 @@ class Suggestion:
     instalments: int = 0                   # empfohlene Anzahl Raten
     instalment_eur: float = 0.0
     greed: int | None = None
+    news: list = field(default_factory=list)      # Warnhinweise aus Nachrichten (NewsItem)
 
 
 @dataclass
@@ -68,6 +70,7 @@ class HoldingAdvice:
     spark: list = field(default_factory=list)
     hold: HoldVerdict | None = None        # Halte-Check: lohnt es sich, den Coin zu halten?
     longterm: bool = False                 # Wächter sichert diese Position im Langfrist-Modus (weiter Stop)
+    news: list = field(default_factory=list)
 
 
 @dataclass
@@ -97,6 +100,8 @@ class Advisor:
         self.scanned = 0
         self.fgp = ContextProvider(self.client, cfg.interval)          # Fear&Greed unabhängig von USE_EXTRAS
         self.ranks: dict = {}
+        self.newsp = NewsProvider() if cfg.news_on else None
+        self.news_status = ""
         self.lt_views: dict = {}
         self.universe_info: dict = {}
         self.no_buy_reasons: list = []
@@ -214,6 +219,23 @@ class Advisor:
         btc = None if sym == "BTCUSDT" else self._daily("BTCUSDT")
         return hold_check(self._daily(sym), btc, short, price, prob, ev, useful, is_btc=sym == "BTCUSDT")
 
+    def _refresh_news(self):
+        if not self.newsp:
+            return
+        try:
+            self.newsp.refresh()
+            self.news_status = self.newsp.status
+        except Exception as e:                                  # Nachrichten sind optional und dürfen die Analyse nie stören
+            self.news_status = f"Nachrichten nicht verfügbar ({str(e)[:40]})"
+
+    def _news_for(self, sym: str) -> list:
+        if not self.newsp:
+            return []
+        try:
+            return self.newsp.for_coin(sym[:-4] if sym.endswith("USDT") else sym)
+        except Exception:
+            return []
+
     def _volume_ranks(self, tick: dict) -> dict:
         usdt = [s for s, x in tick.items() if s.endswith("USDT") and s[:-4] not in STABLES and not stable_like(x)]
         return {s: i + 1 for i, s in enumerate(sorted(usdt, key=lambda s: -tick[s]["quote_volume"]))}
@@ -316,10 +338,12 @@ class Advisor:
         c = self.cfg
         self.notes = [n for n in self.notes if "Binance-Konto" in n or "Einkaufspreis" in n or "kein USDT" in n]
         held = self.load_holdings()
+        self._refresh_news()
         advices, invested = [], 0.0
         for sym, h in held.items():
             try:
                 a = self.advise_holding(sym, h)
+                a.news = self._news_for(sym)
                 advices.append(a); invested += a.qty * a.price
             except BinanceError:
                 continue
@@ -399,6 +423,11 @@ class Advisor:
                                          f"Weiterer Kandidat – pro Kauf {'nur 1 Coin' if c.max_coins_per_purchase == 1 else str(c.max_coins_per_purchase) + ' Coins'} (der beste steht oben)",
                                          spark, sig.prob, sig.factors, **extra))
                 continue
+            nws = self._news_for(sym)
+            bad = [n for n in nws if n.level == "danger"]
+            if bad:
+                overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, f"Nachrichten-Sperre: {bad[0].text} ({bad[0].source})", spark, sig.prob, sig.factors, **extra))
+                continue
             if len(held) + len(suggestions) >= c.max_open_positions:
                 overview.append(Overview(sym, t["price"], "BUY-Signal", sig.score, "Max. Positionen erreicht", spark, sig.prob, sig.factors, **extra))
                 continue
@@ -455,6 +484,7 @@ class Advisor:
             sg = suggestions[-1]
             sg.lv = self.lt_views.get(sym)
             sg.greed = self.market.get("fear_greed")
+            sg.news = nws
             if lt_mode and eur_amount:                                             # Kauf in Raten (je mind. 5 €)
                 n_r = max(1, min(int(c.instalments), int(eur_amount // 5)))
                 sg.instalments, sg.instalment_eur = n_r, eur_amount / n_r

@@ -28,6 +28,22 @@ def hold_text(hv) -> str:
 
 
 # ------------------------------------------------------------------ Übersicht
+def news_block(body, items):
+    """Warnhinweise aus Nachrichten (Überschrift klickbar -> Browser). Beschreibend, keine Prognose."""
+    import webbrowser
+    for n in (items or [])[:2]:
+        danger = n.level == "danger"
+        box = tk.Frame(body, bg=C["negbg"] if danger else C["warnbg"])
+        box.pack(fill="x", pady=(6, 0))
+        tk.Label(box, text=("⛔ " if danger else "⚠ ") + (n.text or "Nachricht"), font=font(9, "bold"), fg=C["neg"] if danger else C["warn"],
+                 bg=box["bg"], anchor="w", padx=8, pady=2, wraplength=330, justify="left").pack(fill="x")
+        t = tk.Label(box, text=f"{n.source}: {n.title}", font=font(8), fg=C["mute"], bg=box["bg"], anchor="w", padx=8, wraplength=330, justify="left",
+                     cursor="hand2" if n.url else "")
+        t.pack(fill="x", pady=(0, 3))
+        if n.url:
+            t.bind("<Button-1>", lambda e, u=n.url: webbrowser.open(u))
+
+
 class OverviewView(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg=C["bg"])
@@ -189,6 +205,7 @@ class OverviewView(tk.Frame):
                    else f"nur {e['n_eff']} Signale – zu wenig", signed_color((e['hit_rate'] - e['base_rate']) if ok else 0), ok)
         if s.lt:
             kv_row(body, "Trend-Lage (keine Prognose)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
+        news_block(body, s.news)
         tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(s.symbol)).pack(anchor="w")
         return c
@@ -217,6 +234,7 @@ class OverviewView(tk.Frame):
             tk.Label(hb, text="Trend-Lage (keine Prognose)", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
             badge(hb, hold_text(a.hold), HOLD_BADGE[a.hold.level]).pack(side="right")
             tk.Label(body, text=a.hold.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(4, 0))
+        news_block(body, a.news)
         tk.Label(body, text=a.note, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(a.symbol)).pack(anchor="w")
         return c

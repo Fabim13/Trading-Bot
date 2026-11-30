@@ -67,7 +67,7 @@ def _lt_client(price=1.0, days=900):
 
 def _lt_cfg(tmp_path, **kw):
     from trading_bot import settings
-    base = dict(settings.DEFAULTS, budget_eur=100, coin_mode="list", symbols="ETHUSDT", use_model=False, use_extras=False, dry_run=True)
+    base = dict(settings.DEFAULTS, budget_eur=100, coin_mode="list", symbols="ETHUSDT", use_model=False, use_extras=False, dry_run=True, news_on=False)
     base.update(kw)
     cfg = settings.to_config(base)
     cfg.holdings_file = str(tmp_path / "h.json")

@@ -4,6 +4,7 @@ import time
 
 from trading_bot.advisor import HoldingAdvice, Overview, Suggestion
 from trading_bot.holdcheck import HoldVerdict
+from trading_bot.news import NewsItem
 from .engine import Snapshot
 
 
@@ -48,6 +49,8 @@ def demo_snapshot() -> Snapshot:
            HoldingAdvice("XRPUSDT", 2.55, xrp[-1], 9.0, (xrp[-1] / 2.55 - 1) * 100, "VERKAUFEN",
                          "Verkaufssignal: EMA9<EMA21 (Abwärtstrend)", 2.51, 2.63, xrp,
                          _hv("Trend abwärts", -3, "Dagegen: Kurs unter dem 200-Tage-Durchschnitt; schwächer als Bitcoin (90 Tage).", -18, -27, -31, -58, 96))]
+    sug[0].news = [NewsItem("warn", "legal", "Regulator prüft Solana-Staking-Produkt (Beispiel)", "Cointelegraph", "https://cointelegraph.com", text="Klage / Ermittlung")]
+    adv[1].news = [NewsItem("danger", "delist", "Binance Will Delist XRP/BNB Pair (Beispiel)", "Binance", "https://www.binance.com", text="Binance entfernt XRP/BNB (USDT-Handel bleibt)")]
     names = [("BTCUSDT", btc, "HOLD", -1, "RSI 72 überkauft", .31, -0.8, 9e9), ("DOGEUSDT", doge, "SELL", -2, "EMA9<EMA21 (Abwärtstrend)", None, -3.4, 8e8),
              ("BNBUSDT", series(620, .004, .004), "HOLD", 1, "Kurs unter EMA200", None, 0.4, 7e8),
              ("AVAXUSDT", series(38, .01, .015, phase=5), "HOLD", 2, "Modell rät vom Kauf ab", .22, 2.2, 3e8),

@@ -76,6 +76,7 @@ class Config:
     strategy_mode: str = "kurzfrist"     # "langfrist" = Standard der App; "kurzfrist" = kurze Trades (Vorteil NICHT belegt)
     longterm_max_rank: int = 60          # Robustheit: Platz beim Handelsvolumen höchstens
     longterm_min_days: int = 730         # Robustheit: mindestens so viele Tage Kurshistorie
+    news_on: bool = False                # Nachrichten-Warnschicht (Binance-Ankündigungen, Krypto-News)
     greed_limit: int = 75                # bei Fear&Greed darüber keine Käufe vorschlagen (0 = aus)
     instalments: int = 3                 # Kauf in so vielen Raten empfehlen
     # --- Langfrist-Modus: weite Stops, kein enges Ziel, kein Verkauf bei Kurzfrist-Signal ---
@@ -123,7 +124,7 @@ class Config:
             buy_fee_pct=float(g("BUY_FEE_PCT", "0")), buy_from_balance=_bool("BUY_FROM_BALANCE", False),
             stop_loss_pct=float(g("STOP_LOSS_PCT", "1.5")), take_profit_pct=float(g("TAKE_PROFIT_PCT", "3.0")),
             trailing_stop_pct=float(g("TRAILING_STOP_PCT", "1.0")), min_buy_score=int(g("MIN_BUY_SCORE", "3")),
-            use_extras=_bool("USE_EXTRAS", True), use_model=_bool("USE_MODEL", True),
+            news_on=_bool("NEWS", True), use_extras=_bool("USE_EXTRAS", True), use_model=_bool("USE_MODEL", True),
             min_ev_pct=float(g("MIN_EV_PCT", "0")), use_atr_stops=_bool("USE_ATR_STOPS", True),
             atr_stop_mult=float(g("ATR_STOP_MULT", "2.5")), atr_sl_min=float(g("ATR_SL_MIN", "1.0")),
             atr_sl_max=float(g("ATR_SL_MAX", "5.0")), reward_risk=float(g("REWARD_RISK", "2.0")),

@@ -112,6 +112,12 @@ Folgerung für das Design: Qualitätsfilter (Alter, Marktbedeutung, kein Absturz
 
 Zusatz-Test Kurzfrist (6 Coins, 1 h, 3000 Kerzen): nach Gebühren −3,0 % (mit ATR −1,8 %) gegenüber Buy&Hold +14,1 %; Kern-Signal-Trefferquote 0 % vs. Basisrate 9,8 %.
 
+## 10. Nachrichten (Warnschicht)
+
+Quellen: Binance-Ankündigungen (Delisting, Monitoring-Tag; amtlich, deshalb Kaufsperre) und RSS von Cointelegraph/CoinDesk (Schlagwörter: Hack, Exploit, Klage, Insolvenz, Auszahlungsstopp, Ausfall; höchstens Hinweis). Entfernte Handelspaare ohne USDT-Paar (z. B. HBAR/BNB) sind nur ein Hinweis; Futures-/Margin-Meldungen werden ignoriert; aus dem Monitoring-Tag entfernte Coins nicht mehr gewarnt.
+
+Bewusst **nicht** im Score: Es gibt keine historischen, zeitgestempelten Nachrichten, um einen Vorhersagewert zu prüfen, und Schlagwort-Stimmung ist ungenau. Nachrichten dienen nur dazu, seltene harte Risiken nicht zu übersehen. Bekannte Grenze: Der Coin-Treffer arbeitet mit Ticker (GROSS, ab 3 Zeichen) und Namen großer Coins; Fehlalarme (z. B. Hack bei einer Plattform, die den Coin nur erwähnt) sind möglich.
+
 ## Grenzen – bitte ernst nehmen
 - Märkte sind überwiegend effizient: Indikator-Vorteile sind klein und verschwinden. Das Modell zeigt oft „keine Vorhersagekraft" – das ist eine ehrliche Antwort.
 - Mehr Faktoren ≠ bessere Signale: zusätzliche Faktoren können Rauschen addieren. Deshalb gibt es `python backtest.py BTCUSDT 3000 --compare` (Basis vs. Erweiterungen vs. +ATR) und `--model` (Modellgüte). **Entscheide anhand dieser Zahlen** und schalte per `.env` Bausteine ab, die nichts bringen (`USE_EXTRAS`, `USE_MODEL`, `USE_ATR_STOPS`).

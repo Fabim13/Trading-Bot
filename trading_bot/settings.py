@@ -41,6 +41,7 @@ DEFAULTS = {
     "longterm_risk_pct": 10.0,        # max. Verlust beim weiten Stop in % des Budgets (10 % ÷ 50 % Stop = 20 % des Budgets je Coin)
     "ignore_assets": "",
     "refresh_minutes": 5,
+    "news_on": True,
     "use_extras": True,
     "use_model": True,
     "use_atr_stops": True,
@@ -194,7 +195,7 @@ def to_config(s: dict) -> Config:
         max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
         strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "langfrist"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
-        use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
+        news_on=bool(s.get("news_on", True)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
         longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),

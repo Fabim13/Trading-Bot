@@ -132,6 +132,7 @@ class SettingsView(tk.Frame):
         b._r += 0
 
         b = self._sec(root, "Analyse")
+        self._check(b, "news_on", "Nachrichten-Warnungen", "Prüft Binance-Ankündigungen (Delisting, Monitoring-Tag) und Krypto-News auf Hack, Klage, Insolvenz. Binance-Delisting sperrt den Kaufvorschlag, alles andere ist nur ein Hinweis mit Link.")
         self._check(b, "use_extras", "Zusatzdaten nutzen", "Volumen, Trendstärke, übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding, Orderbuch")
         self._check(b, "use_model", "Wahrscheinlichkeitsmodell nutzen", "Prüft sich selbst und wird bei fehlender Güte ignoriert.")
         self._check(b, "use_atr_stops", "Stops nach Schwankung (ATR)", "Aus = feste Prozentwerte.")
