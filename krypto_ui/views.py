@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
 from trading_bot import coininfo as coininfo_mod
+from trading_bot import onboarding
 from trading_bot.plain import FACTOR_LABELS
 from trading_bot import plan as plan_mod
 from trading_bot.portfolio import portfolio_risk
@@ -64,6 +65,23 @@ class OverviewView(tk.Frame):
         for n in snap.notes:
             tk.Label(root, text="⚠  " + n, font=font(9), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=12, pady=6,
                      wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        if onboarding.pending(self.app.settings, cfg):
+            box = tk.Frame(root, bg=C["card"], highlightthickness=1, highlightbackground=C["acc"])
+            box.pack(fill="x", padx=14, pady=(10, 0))
+            hd = tk.Frame(box, bg=C["card"])
+            hd.pack(fill="x")
+            tk.Label(hd, text="🚀 Erste Schritte", font=font(11, "bold"), fg=C["acc"], bg=C["card"], padx=12, pady=8).pack(side="left")
+            ttk.Button(hd, text="Nicht mehr anzeigen", command=lambda: self.app.mark_done("onboarding_hidden")).pack(side="right", padx=10, pady=4)
+            for key, done, title, hint, must in onboarding.steps(self.app.settings, cfg):
+                row = tk.Frame(box, bg=C["card"])
+                row.pack(fill="x", padx=12, pady=1)
+                tk.Label(row, text="✔" if done else "○", font=font(11, "bold"), fg=C["pos"] if done else C["mute"], bg=C["card"], width=3).pack(side="left", anchor="n")
+                col = tk.Frame(row, bg=C["card"])
+                col.pack(side="left", fill="x", expand=True)
+                tk.Label(col, text=title + ("" if must else "  (empfohlen)"), font=font(10, "bold" if not done else "normal"), fg=C["text"] if not done else C["mute"], bg=C["card"], anchor="w").pack(fill="x")
+                if not done:
+                    tk.Label(col, text=hint, font=font(9), fg=C["mute"], bg=C["card"], anchor="w", wraplength=900, justify="left").pack(fill="x")
+            tk.Frame(box, height=8, bg=C["card"]).pack()
         if snap.since and snap.since[1] and not getattr(self, "_since_off", False):
             title, rows = snap.since
             box = tk.Frame(root, bg=C["accbg"])
@@ -132,7 +150,7 @@ class OverviewView(tk.Frame):
                              (signed_color(tr["avg_ret"]) if ok else C["mute"])))
             else:
                 kpis.append(("Trefferquote der Vorschläge", "noch keine", f"{tr['n_open']} Vorschlag/Vorschläge werden beobachtet", C["mute"]))
-        per_row = 4 if len(kpis) > 5 else len(kpis)                          # ab 6 Kacheln in zwei Reihen, damit nichts abgeschnitten wird
+        per_row = 4 if len(kpis) > 4 else len(kpis)                          # ab 6 Kacheln in zwei Reihen, damit nichts abgeschnitten wird
         for i, (t, v, h, col) in enumerate(kpis):
             k.columnconfigure(i % per_row, weight=1, uniform="k")
             c = Card(k)

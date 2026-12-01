@@ -94,6 +94,18 @@ class MainWindow(tk.Tk):
         self.apply_settings(self.settings)
         messagebox.showinfo("Wiederherstellen", f"{len(done)} Datei(en) wiederhergestellt. Schriftgröße wirkt nach einem Neustart.")
 
+    def mark_done(self, key: str, value: bool = True):
+        """Merkt sich einen erledigten Schritt der Erste-Schritte-Liste und aktualisiert die Übersicht."""
+        if self.settings.get(key) == value:
+            return
+        self.settings[key] = value
+        try:
+            st.save(self.settings)
+        except OSError:
+            pass
+        if self.snap is not None:
+            self.overview.render(self.snap, self.cfg)
+
     def report_callback_exception(self, exc, val, tb):
         """Unerwarteter Fehler in einer Oberflächen-Aktion: ins Protokoll schreiben, verständlich melden, Fehlerbericht anbieten
         (die .exe hat keine Konsole – ohne das würde der Fehler unsichtbar bleiben)."""
@@ -266,6 +278,7 @@ class MainWindow(tk.Tk):
                 elif m[0] == "probe":
                     from trading_bot import probe
                     self.set_status("")
+                    self.mark_done("probe_done")
                     SelfCheckDialog(self, m[1], title="Probelauf der Schutzaufträge", head="Würde Binance die Schutzaufträge annehmen?", summary=probe.summary(m[1]),
                                     foot="Es wurde nichts aufgegeben – Binance hat die Aufträge nur geprüft.")
                 elif m[0] == "taxyear":
@@ -273,6 +286,7 @@ class MainWindow(tk.Tk):
                     TaxYearDialog(self, m[1])
                 elif m[0] == "selfcheck":
                     self.set_status("")
+                    self.mark_done("selfcheck_done")
                     SelfCheckDialog(self, m[1])
                 elif m[0] == "update":
                     self._show_update(m[1], m[2])

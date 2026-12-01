@@ -397,3 +397,29 @@ def test_positions_show_euro_values(tmp_path, monkeypatch):
         assert any("€  ·" in t for t in texts(w.overview))                              # Karte: Wert und Ergebnis in Euro
     finally:
         w.destroy()
+
+
+def test_onboarding_card_shows_and_can_be_hidden(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    w = _window()
+    try:
+        snap = demo_snapshot()
+        w.apply_snapshot(snap)
+        w.update()
+
+        def texts(widget):
+            for c in widget.winfo_children():
+                yield from texts(c)
+                try:
+                    yield c.cget("text")
+                except Exception:
+                    pass
+        assert any("Erste Schritte" in t for t in texts(w.overview))
+        w.mark_done("onboarding_hidden")
+        w.update()
+        assert not any("Erste Schritte" in t for t in texts(w.overview))
+        assert w.settings["onboarding_hidden"] is True
+    finally:
+        w.destroy()

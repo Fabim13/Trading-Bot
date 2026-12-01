@@ -1364,3 +1364,19 @@ def test_missing_trade_history_is_logged_not_silent(caplog):
     with caplog.at_level(logging.INFO, logger="holdings"):
         held, _, notes = holdings.from_exchange(C(), set())
     assert held["XRPUSDT"]["entry"] == 2.0 and any("Trade-Verlauf nicht abrufbar" in r.getMessage() and "Rate limit" in r.getMessage() for r in caplog.records)
+
+
+# ---------- Erste Schritte ----------
+def test_onboarding_steps_and_visibility():
+    from trading_bot import onboarding, settings
+    s = dict(settings.DEFAULTS)
+    cfg = settings.to_config(dict(s))
+    st = onboarding.steps(s, cfg)
+    assert [k for k, *_ in st] == ["key", "selfcheck", "probe", "guardian", "live"] and [done for _, done, *_ in st] == [False, False, False, True, False]     # Wächter ist standardmäßig im Testlauf an
+    assert onboarding.pending(s, cfg)
+    s2 = dict(s, api_key="K" * 64, api_secret="S" * 64, selfcheck_done=True, probe_done=True, guardian_on=True, dry_run=False)
+    cfg2 = settings.to_config(s2)
+    assert all(done for _, done, *_ in onboarding.steps(s2, cfg2)) and not onboarding.pending(s2, cfg2)          # alles erledigt -> Karte verschwindet
+    assert not onboarding.pending(dict(s, onboarding_hidden=True), cfg)                                           # vom Nutzer ausgeblendet
+    s3 = dict(s, api_key="K" * 64, api_secret="S" * 64, selfcheck_done=True, probe_done=False, guardian_on=False)
+    assert onboarding.pending(s3, settings.to_config(s3))                                                         # Wächter-Schritte noch offen
