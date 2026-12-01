@@ -1073,3 +1073,17 @@ def test_from_exchange_returns_lots_and_advisor_sets_tax(tmp_path):
     holdings._HIST.clear()
     adv = Advisor(cfg, C({})).scan()[1]
     assert adv and adv[0].tax and adv[0].tax.free_qty == 20 and adv[0].tax.young_qty == 0
+
+
+def test_portfolio_risk_stop_loss_and_concentration():
+    from trading_bot.advisor import HoldingAdvice
+    from trading_bot.portfolio import portfolio_risk
+    a = HoldingAdvice("AUSDT", 10.0, 10.0, 6.0, 0.0, "HALTEN", "", 5.0)      # Wert 60, Stop 5 -> Verlust 30
+    b = HoldingAdvice("BUSDT", 10.0, 10.0, 4.0, 0.0, "HALTEN", "", 8.0)      # Wert 40, Stop 8 -> Verlust 8
+    r = portfolio_risk([a, b])
+    assert abs(r.value - 100) < 1e-9 and abs(r.stop_loss - 38) < 1e-9
+    assert r.shares[0][0] == "A" and abs(r.top_share - 60) < 1e-9 and r.concentrated        # > 50 % in einem Coin
+    assert not portfolio_risk([a, HoldingAdvice("CUSDT", 10.0, 10.0, 6.0, 0.0, "HALTEN", "", 5.0)]).concentrated
+    assert portfolio_risk([]) is None
+    gone = HoldingAdvice("DUSDT", 10.0, 4.0, 5.0, 0.0, "VERKAUFEN", "", 5.0)                # Kurs schon unter Stop -> kein weiterer Stop-Verlust
+    assert portfolio_risk([gone]).stop_loss == 0

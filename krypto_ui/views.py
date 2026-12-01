@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
+from trading_bot.portfolio import portfolio_risk
 
 from .theme import C, blend, font
 from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, fmt_qty, kv_row, levels, signed_color, smooth_text, spark
@@ -93,6 +94,10 @@ class OverviewView(tk.Frame):
                 *([("Guthaben im Konto", f"{snap.cash_usdt:,.2f} USDT", eur(snap.cash_usdt) + " kaufbar", C["text"] if snap.cash_usdt >= 15 else C["warn"])]
                   if snap.cash_usdt is not None and cfg.buy_from_balance else []),
                 ("Signale", f"{len(snap.suggestions)} Kauf · {n_sell} Verkauf", f"{snap.scanned} Coins geprüft", C["pos"] if snap.suggestions else C["text"])]
+        pr = portfolio_risk(snap.advices)
+        if pr:
+            pct = pr.stop_loss / budget * 100 if budget else 0
+            kpis.append(("Verlust bei allen Stops", f"−{pr.stop_loss:,.2f} USDT", (eur(pr.stop_loss) + f" · {pct:.0f} % des Budgets").strip(" ·"), C["warn"]))
         tr = snap.track or {}
         if tr.get("n_total"):
             if tr["n_closed"] >= 1:
@@ -103,18 +108,25 @@ class OverviewView(tk.Frame):
                              (signed_color(tr["avg_ret"]) if ok else C["mute"])))
             else:
                 kpis.append(("Trefferquote der Vorschläge", "noch keine", f"{tr['n_open']} Vorschlag/Vorschläge werden beobachtet", C["mute"]))
+        per_row = 4 if len(kpis) > 5 else len(kpis)                          # ab 6 Kacheln in zwei Reihen, damit nichts abgeschnitten wird
         for i, (t, v, h, col) in enumerate(kpis):
-            k.columnconfigure(i, weight=1, uniform="k")
+            k.columnconfigure(i % per_row, weight=1, uniform="k")
             c = Card(k)
-            c.grid(row=0, column=i, sticky="nsew", padx=6, pady=6)
+            c.grid(row=i // per_row, column=i % per_row, sticky="nsew", padx=6, pady=6)
             tk.Label(c, text=t, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", padx=14, pady=(12, 0))
             tk.Label(c, text=v, font=font(17, "bold"), fg=col, bg=C["card"]).pack(anchor="w", padx=14)
-            tk.Label(c, text=h, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", padx=14, pady=(0, 12))
+            tk.Label(c, text=h, font=font(9), fg=C["mute"], bg=C["card"], wraplength=230, justify="left").pack(anchor="w", padx=14, pady=(0, 12))
             if t == "Budget genutzt":
                 bar = tk.Canvas(c, height=5, bg=C["card"], highlightthickness=0)
                 bar.pack(fill="x", padx=14, pady=(0, 10))
                 bar.bind("<Configure>", lambda e, b=bar, u=used: (b.delete("all"), b.create_rectangle(0, 0, e.width, 5, fill=C["card2"], outline=""),
                                                                      b.create_rectangle(0, 0, e.width * u / 100, 5, fill=C["acc"], outline="")))
+
+        if pr and len(pr.shares) >= 1:
+            txt = "Verteilung: " + " · ".join(f"{n} {p:.0f} %" for n, p in pr.shares[:6])
+            if pr.concentrated:
+                txt += f"   ⚠ {pr.shares[0][0]} macht {pr.top_share:.0f} % des Depots aus – ein Absturz dieses Coins trifft dich stark."
+            tk.Label(root, text=txt, font=font(9), fg=C["warn"] if pr.concentrated else C["mute"], bg=C["bg"], anchor="w", wraplength=1000, justify="left").pack(fill="x", padx=16, pady=(0, 2))
 
         section(root, "Kaufvorschläge", len(snap.suggestions))
         tot = sum(x.eur_amount or 0 for x in snap.suggestions)
