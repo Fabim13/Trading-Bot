@@ -108,6 +108,7 @@ class SettingsView(tk.Frame):
         self.show = tk.BooleanVar()
         ttk.Checkbutton(row, text="Secret anzeigen", variable=self.show, command=lambda: self.secret.configure(show="" if self.show.get() else "•")).pack(side="left")
         ttk.Button(row, text="Verbindung testen", command=self._test).pack(side="left", padx=14)
+        ttk.Button(row, text="Alles prüfen …", command=self._selfcheck).pack(side="left")
         self._row(b, "", row)
 
         b = self._sec(root, "Welche Coins werden geprüft?")
@@ -187,6 +188,22 @@ class SettingsView(tk.Frame):
                 return
         self.app.apply_settings(s)
         messagebox.showinfo("Gespeichert", "Einstellungen gespeichert und angewendet.")
+
+    def _selfcheck(self):
+        s = self.collect()
+        self.app.set_status("Prüfe alle Datenquellen …")
+
+        def work():
+            from trading_bot import selfcheck, settings as st_
+            from trading_bot.client import BinanceClient
+            try:
+                cfg = st_.to_config(s)
+                c = BinanceClient(s["api_key"].strip(), s["api_secret"].strip(), testnet=False)
+                res = selfcheck.run(cfg, c)
+                self.app.q.put(("selfcheck", res))
+            except Exception as e:
+                self.app.q.put(("msg", "Prüfung nicht möglich", str(e)[:200]))
+        threading.Thread(target=work, daemon=True).start()
 
     def _test(self):
         s = self.collect()

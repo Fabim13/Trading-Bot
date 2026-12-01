@@ -17,7 +17,7 @@ from .engine import Engine, QueueLogHandler, Snapshot
 from .helptext import HELP
 from .settings_view import SettingsView
 from .theme import C, font
-from .views import DetailDialog, LogView, MarketView, OverviewView, PositionsView
+from .views import DetailDialog, SelfCheckDialog, LogView, MarketView, OverviewView, PositionsView
 from .widgets import badge, smooth_text
 
 APP_NAME = "Krypto-Assistent"
@@ -195,6 +195,9 @@ class MainWindow(tk.Tk):
                     self.set_status(f"{txt} {d}/{t}")
                 elif m[0] == "log":
                     self.logv.add(m[1], m[2], m[3])
+                elif m[0] == "selfcheck":
+                    self.set_status("")
+                    SelfCheckDialog(self, m[1])
                 elif m[0] == "update":
                     self._show_update(m[1], m[2])
                 elif m[0] == "msg":

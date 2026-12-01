@@ -751,3 +751,30 @@ class DetailDialog(tk.Toplevel):
         self._factor_tree(sf, d["factors"], 8, "Für diesen Coin wurde nur die schnelle Vorprüfung gemacht (kein aussichtsreiches Signal).")
         nb.add(sf, text="  Kurzfrist-Signal  ")
         ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(4, 14))
+
+
+class SelfCheckDialog(tk.Toplevel):
+    """Ergebnis der Daten-Selbstprüfung in einfachen Sätzen."""
+    def __init__(self, app, results):
+        super().__init__(app)
+        from trading_bot import selfcheck
+        self.title("Alles prüfen")
+        self.configure(bg=C["bg"])
+        self.geometry("720x620")
+        self.transient(app)
+        tk.Label(self, text="Prüfung aller Datenquellen", font=font(14, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(16, 2))
+        bad = any(r[1] == "fail" for r in results)
+        tk.Label(self, text=selfcheck.summary(results), font=font(10, "bold"), fg=C["neg"] if bad else C["pos"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(0, 8))
+        sf = ScrollFrame(self)
+        sf.pack(fill="both", expand=True, padx=12, pady=4)
+        icon = {"ok": ("✔", C["pos"]), "warn": ("●", C["warn"]), "fail": ("✖", C["neg"])}
+        for name, lvl, txt in results:
+            row = tk.Frame(sf.inner, bg=C["card"])
+            row.pack(fill="x", padx=6, pady=3)
+            sym, col = icon.get(lvl, ("•", C["mute"]))
+            tk.Label(row, text=sym, font=font(12, "bold"), fg=col, bg=C["card"], width=3).pack(side="left", anchor="n", pady=8)
+            box = tk.Frame(row, bg=C["card"])
+            box.pack(side="left", fill="x", expand=True, pady=6)
+            tk.Label(box, text=name, font=font(10, "bold"), fg=C["text"], bg=C["card"], anchor="w").pack(fill="x")
+            tk.Label(box, text=txt, font=font(9), fg=C["mute"], bg=C["card"], anchor="w", justify="left", wraplength=560).pack(fill="x")
+        ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(6, 14))

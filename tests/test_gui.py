@@ -288,3 +288,16 @@ def test_engine_serialises_guardian_run_and_manual_sell(monkeypatch):
         _t.sleep(0.05)
     e.stop()
     assert seen.get("guardian_locked") is True and seen.get("sell_locked") is True       # beide halten die gemeinsame Sperre
+
+
+def test_selfcheck_dialog_renders(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.views import SelfCheckDialog
+    w = _window()
+    try:
+        d = SelfCheckDialog(w, [("Marktdaten (Binance)", "ok", "Kurse werden gelesen."), ("Earn-Zinsen", "warn", "Nicht abrufbar."), ("Datenordner", "fail", "Nicht beschreibbar.")])
+        w.update()
+        d.destroy()
+    finally:
+        w.destroy()
