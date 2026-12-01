@@ -25,6 +25,10 @@ def shot(name, win=None):
     ImageGrab.grab(bbox=(x, y, x + ww, y + hh), xdisplay=os.environ["DISPLAY"]).save(f"{out}/{name}.png")
 
 
+w.nb.select(0)
+shot("erste_schritte")                                    # mit Erste-Schritte-Karte
+w.settings["onboarding_hidden"] = True                    # für die übrigen Fotos ausblenden
+w.apply_snapshot(demo_snapshot())
 for i, name in enumerate(["uebersicht", "maerkte", "positionen", "protokoll", "einstellungen", "hilfe"]):
     w.nb.select(i)
     if name == "einstellungen":

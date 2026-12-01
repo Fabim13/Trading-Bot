@@ -4,6 +4,10 @@ Ein eigenständiges Windows-Programm mit **eigener Oberfläche**. Es braucht **k
 
 ![Übersicht](img/uebersicht.png)
 
+Beim ersten Start zeigt die Übersicht oben eine **Erste-Schritte-Liste** (Schlüssel eintragen, „Alles prüfen“, Schutzaufträge prüfen, Wächter einschalten). Sie hakt sich selbst ab und lässt sich ausblenden:
+
+![Erste Schritte](img/erste_schritte.png)
+
 ## Was das Programm macht
 - Prüft laufend **viele Coins** bei Binance (standardmäßig die 30 liquidesten USDT-Paare, nicht nur Bitcoin) und schlägt dir **Käufe** vor: Betrag, Höchstpreis, Stop-Loss, Ziel, Gewinnchance und alle Gründe.
 - Liest (mit API-Key) deine **Bestände** und sagt dir, ob du halten oder verkaufen solltest.
@@ -117,7 +121,7 @@ Das Secret wird auf deinem PC mit **Windows-DPAPI verschlüsselt** gespeichert (
 
 **Trend-Lage:** Bei jeder Position steht „Trend klar aufwärts / aufwärts / seitwärts / abwärts“ auf Basis von Tages-Trend, 30/90-Tage-Entwicklung, Stärke gegenüber Bitcoin und Abstand zum Jahreshoch. Das ist **beschreibend, keine Prognose** (an echten Daten ohne Vorhersagewert) und verkauft nie automatisch.
 
-![Halte-Check](img/detail_halten.png)
+![Trend-Lage einer Position](img/detail_halten.png)
 
 **Märkte:** alle geprüften Coins mit Signal, Score, Gewinnchance. Spalten anklicken = sortieren, **Doppelklick = Details** (Kursverlauf und jede einzelne Begründung).
 
