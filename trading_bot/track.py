@@ -30,6 +30,7 @@ def _save(path: str, rows: list) -> None:
 
 
 def record(path: str, sug, now_ms: int, fee_roundtrip_pct: float, interval: str, horizon_bars: int, long_horizon_days: int = 30) -> bool:
+    # Langfrist-Vorschläge werden mit Tageskerzen über long_horizon_days bewertet (der Aufrufer übergibt dafür interval="1d")
     """Erfasst einen Vorschlag (außer es gibt für den Coin schon einen offenen/frischen Eintrag). True = neu erfasst."""
     rows = _load(path)
     for r in rows:
@@ -77,6 +78,18 @@ def evaluate_open(path: str, fetch, now_ms: int) -> int:
         before = r["status"]
         _judge(r, [(int(a), float(b), float(c), float(d)) for a, b, c, d in candles])
         changed += r["status"] != before
+        if r["status"] != "open" and r.get("long_term") and r.get("btc_ret_pct") is None and r["symbol"] != "BTCUSDT":
+            try:                                                        # Vergleich: dasselbe Zeitfenster bei Bitcoin (gleiche Gebühr)
+                bd = fetch("BTCUSDT", r["interval"], max(5, min(1000, need)))
+                if "open" in bd:
+                    bc = [(int(a), float(o), float(c)) for a, o, c in zip(bd["open_time"], bd["open"], bd["close"])]
+                    start = next((o for ot, o, c in bc if ot > r["ts"]), None)
+                    end = next((c for ot, o, c in bc if ot == r["closed_ts"]), None)
+                    if start and end:
+                        r["btc_ret_pct"] = (end / start - 1) * 100 - r["fee_pct"]
+                        changed += 1
+            except Exception:
+                pass
     if changed:
         _save(path, rows)
     return changed
@@ -88,7 +101,14 @@ def summary(path: str, short_only: bool = True, recent: int = 8) -> dict:
     closed = [r for r in pool if r["status"] != "open"]
     wins = [r for r in closed if r["ret_pct"] is not None and r["ret_pct"] > 0]
     rets = [r["ret_pct"] for r in closed if r["ret_pct"] is not None]
-    return {"n_total": len(rows), "n_closed": len(closed), "n_open": sum(1 for r in rows if r["status"] == "open"),
+    lrows = [r for r in rows if r["long_term"]]
+    lclosed = [r for r in lrows if r["status"] != "open" and r["ret_pct"] is not None]
+    lb = [r for r in lclosed if r.get("btc_ret_pct") is not None]
+    long = {"n_total": len(lrows), "n_closed": len(lclosed), "n_open": sum(1 for r in lrows if r["status"] == "open"),
+            "avg_ret": (sum(r["ret_pct"] for r in lclosed) / len(lclosed)) if lclosed else None,
+            "n_vs_btc": len(lb), "avg_btc": (sum(r["btc_ret_pct"] for r in lb) / len(lb)) if lb else None,
+            "beat_btc": sum(1 for r in lb if r["ret_pct"] > r["btc_ret_pct"])}
+    return {"long": long, "n_short": sum(1 for r in rows if not r["long_term"]), "n_total": len(rows), "n_closed": len(closed), "n_open": sum(1 for r in pool if r["status"] == "open"),
             "wins": len(wins), "hit_rate": (len(wins) / len(closed)) if closed else None,
             "avg_ret": (sum(rets) / len(rets)) if rets else None,
             "targets": sum(1 for r in closed if r["status"] == "ziel"), "stops": sum(1 for r in closed if r["status"] == "stop"),

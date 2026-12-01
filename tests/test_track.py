@@ -74,3 +74,21 @@ def test_advisor_records_suggestions_and_exposes_summary(tmp_path):
     assert sug_ and adv.track["n_total"] == 1 and adv.track["n_open"] + adv.track["n_closed"] == 1
     adv.scan()
     assert adv.track["n_total"] == 1                                                    # zweiter Lauf: kein Duplikat
+
+
+def test_long_term_suggestions_are_compared_with_bitcoin(tmp_path):
+    day = 86_400_000
+    p = str(tmp_path / "long.json")
+    s = sug("ALTUSDT", 100.0, 50.0, 200.0, lt=True)
+    assert track.record(p, s, 0, 2.0, "1d", 24, long_horizon_days=3)                      # 3 Tage Horizont (Test)
+
+    def fetch(sym, iv, n):
+        if sym == "BTCUSDT":                                                              # BTC: +10 % vom Start bis zum Ende
+            return pd.DataFrame([{"open_time": (i + 1) * day, "open": 100 + 5 * i, "high": 130, "low": 90, "close": 105 + 5 * i} for i in range(3)])
+        return pd.DataFrame([{"open_time": (i + 1) * day, "open": 100, "high": 110, "low": 95, "close": 100 + 6 * (i + 1)} for i in range(3)])   # Alt: +18 % (Schluss 118)
+    track.evaluate_open(p, fetch, 10**13)
+    r = track._load(p)[0]
+    assert r["status"] == "abgelaufen" and abs(r["ret_pct"] - (18.0 - 2.0)) < 1e-9
+    assert abs(r["btc_ret_pct"] - ((115 / 100 - 1) * 100 - 2.0)) < 1e-9                  # BTC-Schluss 115 / Start-Open 100 (erste Kerze nach dem Vorschlag)
+    lg = track.summary(p)["long"]
+    assert lg["n_closed"] == 1 and lg["n_vs_btc"] == 1 and lg["beat_btc"] == 1 and track.summary(p)["n_short"] == 0

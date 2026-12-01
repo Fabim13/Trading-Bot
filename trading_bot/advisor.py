@@ -597,9 +597,9 @@ class Advisor:
             import time as _t
             now = int(_t.time() * 1000)
             for x in suggestions:
-                track.record(c.suggestions_file, x, now, self.fee_roundtrip(), c.interval, c.forecast_horizon)
+                track.record(c.suggestions_file, x, now, self.fee_roundtrip(), "1d" if x.long_term_only else c.interval, c.forecast_horizon, long_horizon_days=90)
             track.evaluate_open(c.suggestions_file, self.client.klines, now)
-            self.track = track.summary(c.suggestions_file, short_only=not (lt_mode))
+            self.track = track.summary(c.suggestions_file, short_only=True)
         except Exception as e:                                 # die Bilanz darf die Analyse nie stören
             self.notes.append(f"Vorschlags-Bilanz nicht verfügbar ({str(e)[:50]})")
         return suggestions, advices, overview

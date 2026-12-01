@@ -112,7 +112,16 @@ class OverviewView(tk.Frame):
             pct = pr.stop_loss / budget * 100 if budget else 0
             kpis.append(("Verlust bei allen Stops", f"−{pr.stop_loss:,.2f} USDT", (eur(pr.stop_loss) + f" · {pct:.0f} % des Budgets").strip(" ·"), C["warn"]))
         tr = snap.track or {}
-        if tr.get("n_total"):
+        lg = tr.get("long") or {}
+        if lg.get("n_total"):
+            if lg.get("n_vs_btc", 0) >= 1:
+                ok = lg["n_vs_btc"] >= 10
+                kpis.append(("Langfrist-Vorschläge (90 Tage)", f"{lg['avg_ret']:+.1f} % vs. BTC {lg['avg_btc']:+.1f} %",
+                             f"nach Gebühren · schlägt Bitcoin: {lg['beat_btc']} von {lg['n_vs_btc']}" + ("" if ok else " – erst ab ca. 10 aussagekräftig") + f" · {lg['n_open']} offen",
+                             signed_color(lg["avg_ret"] - lg["avg_btc"]) if ok else C["mute"]))
+            else:
+                kpis.append(("Langfrist-Vorschläge (90 Tage)", "noch keine Bewertung", f"{lg['n_open']} Vorschlag/Vorschläge werden 90 Tage beobachtet und mit Bitcoin verglichen", C["mute"]))
+        if tr.get("n_short"):
             if tr["n_closed"] >= 1:
                 ok = tr["n_closed"] >= 10
                 kpis.append(("Trefferquote der Vorschläge", f"{tr['hit_rate'] * 100:.0f} %" if ok else f"{tr['hit_rate'] * 100:.0f} % (n={tr['n_closed']})",
