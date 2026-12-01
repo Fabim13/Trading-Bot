@@ -2,7 +2,12 @@
 (Ziel oder Stop zuerst erreicht? Pessimistisch: bei Gleichzeitigkeit gewinnt der Stop), abzüglich Gebühren.
 So entsteht aus ECHTEN Marktdaten eine ehrliche Trefferquote – unabhängig von Backtests. Es werden keine Orders gesendet."""
 import json
+import logging
 import os
+
+from .logutil import warn_once
+
+log = logging.getLogger("track")
 
 INTERVAL_MS = {"m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
 DEDUPE_MS = 24 * 3_600_000          # derselbe Coin wird höchstens einmal pro 24 h neu erfasst
@@ -88,8 +93,8 @@ def evaluate_open(path: str, fetch, now_ms: int) -> int:
                     if start and end:
                         r["btc_ret_pct"] = (end / start - 1) * 100 - r["fee_pct"]
                         changed += 1
-            except Exception:
-                pass
+            except Exception as e:
+                warn_once(log, "track-btc", "Bitcoin-Vergleich für die Langfrist-Bilanz nicht möglich: %s", str(e)[:80])
     if changed:
         _save(path, rows)
     return changed

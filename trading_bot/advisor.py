@@ -1,5 +1,6 @@
 """Berater-Modus: prüft den Markt und gibt Kauf-/Verkaufsvorschläge. Es werden KEINE Orders gesendet
 und KEINE API-Keys benötigt (nur öffentliche Marktdaten)."""
+import logging
 import os
 import time
 from dataclasses import dataclass, field, replace
@@ -17,11 +18,14 @@ from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_
 from .longterm import LongTermView, assess
 from .coininfo import CoinInfoProvider, refresh_notes as coininfo_refresh
 from . import unlocks as unlocks_mod
+from .logutil import warn_once
 from .news import NewsProvider
 from .strategy import Signal, analyze
 from . import plan as plan_mod
 from .fmt import price as price_fmt, qty as qty_fmt
 
+
+log = logging.getLogger("advisor")
 
 @dataclass
 class Suggestion:
@@ -185,8 +189,8 @@ class Advisor:
             try:
                 hist = self.client.history(symbol, self.cfg.interval, 1500)
                 model, prob, ev = self._model(symbol, hist, dyn)
-            except Exception:
-                pass
+            except Exception as e:
+                warn_once(log, "model-hold", "Rechenmodell für Positionen nicht berechenbar: %s", str(e)[:80])
         hv = self.long_term(symbol, df, price, prob, ev, bool(model and model.useful))
         if h.get("spot_qty", h["qty"]) < h["qty"] * 0.99:
             note += "  ·  Teil liegt nicht im Spot-Wallet (Earn/Funding) – für Stop/Verkauf erst ins Spot-Wallet übertragen"
@@ -301,8 +305,8 @@ class Advisor:
                 out = []
         try:                                                                       # eigene Freischaltungs-Termine (nur Hinweis)
             out += unlocks_mod.warnings(self.unlock_items, base, int(time.time() * 1000))
-        except Exception:
-            pass
+        except Exception as e:
+            warn_once(log, "unlocks", "Freischaltungs-Hinweise nicht berechenbar: %s", str(e)[:80])
         return out
 
     def _volume_ranks(self, tick: dict) -> dict:
@@ -615,15 +619,15 @@ class Advisor:
                 apr = self.client.earn_flexible()
                 for ad in advices:
                     ad.earn_apr = apr.get(ad.symbol[:-4])
-            except Exception:
-                pass
+            except Exception as e:
+                warn_once(log, "earn", "Earn-Zinsen nicht abrufbar: %s", str(e)[:80])
         try:                                                                       # Ratenplan: Käufe erkennen, Stand je Position
             st = plan_mod.update(os.path.join(os.path.dirname(c.holdings_file) or ".", "plans.json"), advices, suggestions,
                                  int(time.time() * 1000), c.instalment_days)
             for ad in advices:
                 ad.plan = st.get(ad.symbol)
-        except Exception:
-            pass
+        except Exception as e:
+            warn_once(log, "plan", "Ratenplan nicht aktualisierbar: %s", str(e)[:80])
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
         self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []

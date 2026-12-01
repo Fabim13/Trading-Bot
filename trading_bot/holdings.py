@@ -1,8 +1,13 @@
 """Eigene (manuell gekaufte) Positionen. Der Berater kennt sie nur, wenn du sie einträgst."""
 import json
+import logging
 import os
 import time
 from dataclasses import dataclass
+
+from .logutil import warn_once
+
+log = logging.getLogger("holdings")
 
 
 def load(path: str) -> dict:
@@ -153,12 +158,12 @@ def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigre
         trades = []
         try:
             trades += list(client.my_trades(base + "USDT"))
-        except Exception:
-            pass
+        except Exception as e:
+            warn_once(log, "ty-trades-" + base, "%s: Trades nicht abrufbar (Steuerjahr): %s", base, str(e)[:80])
         try:
             trades += extra_trades(client, base, eur_rate, hist) + other_pair_trades(client, base, eur_rate)
-        except Exception:
-            pass
+        except Exception as e:
+            warn_once(log, "ty-extra", "Zusätzliche Kaufquellen nicht abrufbar (Steuerjahr): %s", str(e)[:80])
         if not trades:
             continue
         r = realized(trades, base, year, days)
@@ -386,14 +391,14 @@ def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: li
         trades = []
         try:
             trades = list(client.my_trades(sym))
-        except Exception:
-            pass
+        except Exception as e:
+            warn_once(log, "trades-" + sym, "%s: Trade-Verlauf nicht abrufbar (%s) – Einstiegspreis evtl. nur geschätzt.", sym, str(e)[:80])
         eur = prices.get("EURUSDT", 0.0)
         try:                                                           # auch bei von dir eingetragenem Preis: Kaufdaten für die Haltefrist
             trades += extra_trades(client, asset, eur, purchase_history(client))
             trades += other_pair_trades(client, asset, eur)
-        except Exception:
-            pass
+        except Exception as e:
+            warn_once(log, "extra-" + asset, "%s: Karten-/Convert-Verlauf nicht abrufbar (%s) – Kaufdatum/Einstieg evtl. unvollständig.", asset, str(e)[:80])
         try:
             lots = lots_fifo(trades, asset)
         except Exception:

@@ -1337,3 +1337,30 @@ def test_tax_year_summary_and_freigrenze_text():
     big = dict(d, taxable_eur=1200.0, over=True)
     assert any(l == "neg" and "GANZE" in t for l, t in holdings.tax_year_text(big))
     assert holdings.tax_year_text({"rows": [], "year": 2025, "taxable_eur": 0, "freigrenze": 1000})[0][1].startswith("Für 2025 wurden keine")
+
+
+def test_swallowed_errors_are_logged_once(caplog):
+    import logging
+    from trading_bot import logutil
+    logutil.reset()
+    lg = logging.getLogger("t-once")
+    with caplog.at_level(logging.INFO, logger="t-once"):
+        for _ in range(5):
+            logutil.warn_once(lg, "k1", "Fehler %s", "A")
+        logutil.warn_once(lg, "k2", "Fehler %s", "B")
+    assert [r.getMessage() for r in caplog.records] == ["Fehler A", "Fehler B"]          # je Ursache nur einmal
+
+
+def test_missing_trade_history_is_logged_not_silent(caplog):
+    import logging
+    from trading_bot import holdings, logutil
+    logutil.reset()
+    holdings._HIST.clear()
+
+    class C:
+        def balances(self): return {"XRP": 20.0}
+        def all_prices(self): return {"XRPUSDT": 2.0, "EURUSDT": 1.1}
+        def my_trades(self, s, limit=1000): raise RuntimeError("Rate limit")
+    with caplog.at_level(logging.INFO, logger="holdings"):
+        held, _, notes = holdings.from_exchange(C(), set())
+    assert held["XRPUSDT"]["entry"] == 2.0 and any("Trade-Verlauf nicht abrufbar" in r.getMessage() and "Rate limit" in r.getMessage() for r in caplog.records)

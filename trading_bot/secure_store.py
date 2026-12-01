@@ -30,8 +30,10 @@ def protect(text: str) -> str:
     if sys.platform == "win32":
         try:
             return "dpapi:" + base64.b64encode(_dpapi(raw, True)).decode()
-        except Exception:
-            pass
+        except Exception as e:
+            from .logutil import warn_once
+            import logging
+            warn_once(logging.getLogger("secure"), "dpapi", "WARNUNG: Windows-Verschlüsselung (DPAPI) nicht möglich (%s) – das Secret wird nur einfach kodiert gespeichert.", str(e)[:80])
     return "plain:" + base64.b64encode(raw).decode()
 
 

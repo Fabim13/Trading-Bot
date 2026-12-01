@@ -302,8 +302,9 @@ class MainWindow(tk.Tk):
                 ev, self._alert_keys = alerts.events(self._alert_keys, snap.advices, snap.suggestions)
                 if ev:
                     popup.show(self, ev)
-            except Exception:
-                pass
+            except Exception as e:
+                from trading_bot.logutil import warn_once
+                warn_once(logging.getLogger("app"), "popup", "Hinweisfenster nicht anzeigbar: %s", str(e)[:80])
         new = {s.symbol for s in snap.suggestions} - self.known_buys
         if new and not self._first:
             self.bell()
