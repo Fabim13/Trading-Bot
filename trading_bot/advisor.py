@@ -3,6 +3,7 @@ und KEINE API-Keys benötigt (nur öffentliche Marktdaten)."""
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
 
 from . import holdings as hold
@@ -323,7 +324,6 @@ class Advisor:
             fg = None
         if fg is not None:
             self.market["fear_greed"] = fg
-        from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=6) as ex:
             dailies = list(ex.map(lambda q: self._daily(q[0]), quick))
         out = []
@@ -406,12 +406,8 @@ class Advisor:
         if cb:
             cb(done, total, text)
 
-    # ---- Hauptlauf ----
-    def scan(self):
-        c = self.cfg
-        self.notes = [n for n in self.notes if "Binance-Konto" in n or "Einkaufspreis" in n or "kein USDT" in n]
-        held = self.load_holdings()
-        self._refresh_news()
+    def _advise_all(self, held: dict):
+        """Bewertet alle eigenen Positionen; gibt (Liste, investierter Wert in USDT) zurück."""
         advices, invested = [], 0.0
         for sym, h in held.items():
             try:
@@ -420,6 +416,82 @@ class Advisor:
                 advices.append(a); invested += a.qty * a.price
             except BinanceError:
                 continue
+        return advices, invested
+
+    def _quick_all(self, symbols, tick, overview):
+        """Stufe 1: alle Coins parallel schnell prüfen; Fehler je Coin landen als „FEHLER“ in der Übersicht."""
+        quick = []
+        self._progress(0, len(symbols), "Prüfe Coins …")
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futs = {ex.submit(self._quick, sym, tick): sym for sym in symbols}
+            for i, f in enumerate(as_completed(futs), 1):
+                try:
+                    quick.append(f.result())
+                except BinanceError as e:
+                    overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
+                except Exception as e:
+                    overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
+                self._progress(i, len(symbols), "Prüfe Coins …")
+
+        return quick
+
+    def _enrich(self, advices, suggestions, overview, capital, invested, tick):
+        """Ergänzt Positionen und Vorschläge um Nachkauf-Hinweis, Steckbrief, Earn-Zins und Ratenplan (alles optional, Fehler werden protokolliert)."""
+        c = self.cfg
+        for ad in advices:                                                       # Nachkauf-Hinweise für bereits gehaltene Coins
+            try:
+                ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"))
+            except Exception:
+                ad.addon = None
+        if self.coininfo:                                                          # Steckbriefe (CoinGecko) für alles, was angezeigt wird
+            try:
+                self.coininfo.refresh()
+                bases = {x.symbol[:-4] for x in suggestions} | {x.symbol[:-4] for x in advices} | {o.symbol[:-4] for o in overview[:60]}
+                now_ms = int(time.time() * 1000)
+                for info_b, info in sorted(getattr(self.coininfo, "by_symbol", {}).items(), key=lambda kv: kv[1].rank or 10**6)[:150]:
+                    self.supply.record(info_b, info.circulating, now_ms)           # Umlaufmenge aufzeichnen (beobachtetes Wachstum)
+                self.coininfo_map = {b: self.coininfo.get(b) for b in bases if self.coininfo.get(b)}
+                for info_b, info in self.coininfo_map.items():
+                    info.growth = self.supply.growth(info_b, now_ms)
+                    coininfo_refresh(info)
+                self.supply.save()
+            except Exception:
+                self.coininfo_map = {}
+        if getattr(self.client, "api_key", "") and hasattr(self.client, "earn_flexible") and any(ad for ad in advices):
+            try:                                                                   # Earn-Zinsen der gehaltenen Coins (nur Lesen)
+                apr = self.client.earn_flexible()
+                for ad in advices:
+                    ad.earn_apr = apr.get(ad.symbol[:-4])
+            except Exception as e:
+                warn_once(log, "earn", "Earn-Zinsen nicht abrufbar: %s", str(e)[:80])
+        try:                                                                       # Ratenplan: Käufe erkennen, Stand je Position
+            st = plan_mod.update(os.path.join(os.path.dirname(c.holdings_file) or ".", "plans.json"), advices, suggestions,
+                                 int(time.time() * 1000), c.instalment_days)
+            for ad in advices:
+                ad.plan = st.get(ad.symbol)
+        except Exception as e:
+            warn_once(log, "plan", "Ratenplan nicht aktualisierbar: %s", str(e)[:80])
+
+    def _track(self, suggestions):
+        """Vorschlags-Bilanz: neue Vorschläge merken, offene bewerten (darf die Analyse nie stören)."""
+        c = self.cfg
+        try:                                                   # Vorschlags-Bilanz: neue Vorschläge merken, offene bewerten
+            import time as _t
+            now = int(_t.time() * 1000)
+            for x in suggestions:
+                track.record(c.suggestions_file, x, now, self.fee_roundtrip(), "1d" if x.long_term_only else c.interval, c.forecast_horizon, long_horizon_days=90)
+            track.evaluate_open(c.suggestions_file, self.client.klines, now)
+            self.track = track.summary(c.suggestions_file, short_only=True)
+        except Exception as e:                                 # die Bilanz darf die Analyse nie stören
+            self.notes.append(f"Vorschlags-Bilanz nicht verfügbar ({str(e)[:50]})")
+
+    # ---- Hauptlauf ----
+    def scan(self):
+        c = self.cfg
+        self.notes = [n for n in self.notes if "Binance-Konto" in n or "Einkaufspreis" in n or "kein USDT" in n]
+        held = self.load_holdings()
+        self._refresh_news()
+        advices, invested = self._advise_all(held)
         try:
             self.eur_rate = float(self.client.price("EURUSDT"))
         except Exception:
@@ -439,19 +511,7 @@ class Advisor:
         suggestions, overview, quick = [], [], []
         round_left = float(c.purchase_max_eur)       # noch freier Betrag der Einkaufsrunde (EUR)
         committed = 0.0                              # Summe der bereits vorgeschlagenen Käufe (Guthaben wird nur einmal verplant)
-        self._progress(0, len(symbols), "Prüfe Coins …")
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            futs = {ex.submit(self._quick, sym, tick): sym for sym in symbols}
-            for i, f in enumerate(as_completed(futs), 1):
-                try:
-                    quick.append(f.result())
-                except BinanceError as e:
-                    overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
-                except Exception as e:
-                    overview.append(Overview(futs[f], 0, "FEHLER", 0, str(e)[:60]))
-                self._progress(i, len(symbols), "Prüfe Coins …")
-
+        quick = self._quick_all(symbols, tick, overview)
         if quick:                                   # Marktbreite: Anteil der Coins über ihrem 50er-Durchschnitt
             from . import indicators as _ind
             above = [float(q[2]["close"].iloc[-1]) > float(_ind.ema(q[2]["close"], 50).iloc[-1]) for q in quick if len(q[2]) >= 60]
@@ -595,51 +655,11 @@ class Advisor:
                                              f"Gesamtbetrag nur {total:.0f} € – unter dem Mindestbetrag pro Kauf ({c.purchase_min_eur:.0f} €), Risiko-Limit erlaubt nicht mehr",
                                              x.spark, x.prob, x.factors))
                 suggestions = []
-        for ad in advices:                                                       # Nachkauf-Hinweise für bereits gehaltene Coins
-            try:
-                ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"))
-            except Exception:
-                ad.addon = None
-        if self.coininfo:                                                          # Steckbriefe (CoinGecko) für alles, was angezeigt wird
-            try:
-                self.coininfo.refresh()
-                bases = {x.symbol[:-4] for x in suggestions} | {x.symbol[:-4] for x in advices} | {o.symbol[:-4] for o in overview[:60]}
-                now_ms = int(time.time() * 1000)
-                for info_b, info in sorted(getattr(self.coininfo, "by_symbol", {}).items(), key=lambda kv: kv[1].rank or 10**6)[:150]:
-                    self.supply.record(info_b, info.circulating, now_ms)           # Umlaufmenge aufzeichnen (beobachtetes Wachstum)
-                self.coininfo_map = {b: self.coininfo.get(b) for b in bases if self.coininfo.get(b)}
-                for info_b, info in self.coininfo_map.items():
-                    info.growth = self.supply.growth(info_b, now_ms)
-                    coininfo_refresh(info)
-                self.supply.save()
-            except Exception:
-                self.coininfo_map = {}
-        if getattr(self.client, "api_key", "") and hasattr(self.client, "earn_flexible") and any(ad for ad in advices):
-            try:                                                                   # Earn-Zinsen der gehaltenen Coins (nur Lesen)
-                apr = self.client.earn_flexible()
-                for ad in advices:
-                    ad.earn_apr = apr.get(ad.symbol[:-4])
-            except Exception as e:
-                warn_once(log, "earn", "Earn-Zinsen nicht abrufbar: %s", str(e)[:80])
-        try:                                                                       # Ratenplan: Käufe erkennen, Stand je Position
-            st = plan_mod.update(os.path.join(os.path.dirname(c.holdings_file) or ".", "plans.json"), advices, suggestions,
-                                 int(time.time() * 1000), c.instalment_days)
-            for ad in advices:
-                ad.plan = st.get(ad.symbol)
-        except Exception as e:
-            warn_once(log, "plan", "Ratenplan nicht aktualisierbar: %s", str(e)[:80])
+        self._enrich(advices, suggestions, overview, capital, invested, tick)
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
         self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []
-        try:                                                   # Vorschlags-Bilanz: neue Vorschläge merken, offene bewerten
-            import time as _t
-            now = int(_t.time() * 1000)
-            for x in suggestions:
-                track.record(c.suggestions_file, x, now, self.fee_roundtrip(), "1d" if x.long_term_only else c.interval, c.forecast_horizon, long_horizon_days=90)
-            track.evaluate_open(c.suggestions_file, self.client.klines, now)
-            self.track = track.summary(c.suggestions_file, short_only=True)
-        except Exception as e:                                 # die Bilanz darf die Analyse nie stören
-            self.notes.append(f"Vorschlags-Bilanz nicht verfügbar ({str(e)[:50]})")
+        self._track(suggestions)
         return suggestions, advices, overview
 
 
