@@ -56,7 +56,9 @@ def test_selfcheck_reports_problems_in_plain_language(tmp_path):
 def test_selfcheck_without_key_and_unwritable_folder(tmp_path):
     class NoKey(Good):
         api_key = ""
-    cfg = Cfg(); cfg.holdings_file = "/proc/nope/h.json"
+    blocker = tmp_path / "datei.txt"                                     # Ordner unter einer Datei lässt sich auf jedem System nicht anlegen
+    blocker.write_text("x", encoding="utf-8")
+    cfg = Cfg(); cfg.holdings_file = str(blocker / "unter" / "h.json")
     res = selfcheck.run(cfg, NoKey(), news=FakeNews(), coin=FakeCoin(), fear_greed=50)
     lv = levels(res)
     assert lv["Binance-Konto lesen"] == "warn" and lv["Datenordner"] == "fail" and "Apple-Pay-/Karten-Käufe" not in lv
