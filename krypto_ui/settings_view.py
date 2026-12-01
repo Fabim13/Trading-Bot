@@ -136,6 +136,10 @@ class SettingsView(tk.Frame):
         self._row(b, "Nie anfassen (Langzeit)", ttk.Entry(b, textvariable=self.v["ignore_assets"], width=58), "z. B. BTC, ETH – dafür gibt es weder Verkaufstipps noch automatischen Verkauf")
 
         b = self._sec(root, "Wächter (sichert & verkauft – kauft nie)", "Braucht einen API-Key mit „Lesen“ + „Spot-Handel“ (ohne Auszahlung).")
+        pr = tk.Frame(b, bg=C["card"])
+        ttk.Button(pr, text="Schutzaufträge prüfen (nichts wird aufgegeben) …", command=self._probe).pack(side="left")
+        tk.Label(pr, text="Prüft bei Binance, ob die geplanten Stop-/Gewinn-Aufträge angenommen würden – vor dem Scharfschalten.", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left", padx=10)
+        self._row(b, "Probelauf", pr)
         self._check(b, "guardian_on", "Wächter einschalten", "Setzt Stop-Loss + Take-Profit bei Binance für deine Coins.")
         self._check(b, "dry_run", "Testlauf: nur anzeigen, KEINE Orders senden", "Erst nach einer Testphase ausschalten!")
         self._check(b, "auto_sell_on_signal", "Bei Verkaufssignal selbst verkaufen", "Aus = nur Stop-Loss/Take-Profit bei Binance.")
@@ -197,6 +201,14 @@ class SettingsView(tk.Frame):
                 return
         self.app.apply_settings(s)
         messagebox.showinfo("Gespeichert", "Einstellungen gespeichert und angewendet.")
+
+    def _probe(self):
+        s = self.collect()
+        if not s["api_key"] or not s["api_secret"]:
+            messagebox.showinfo("Schutzaufträge prüfen", "Bitte zuerst API-Key und Secret eintragen (mit Recht „Spot-Handel“).")
+            return
+        self.app.set_status("Prüfe Schutzaufträge bei Binance …")
+        self.app.engine.probe()
 
     def _selfcheck(self):
         s = self.collect()

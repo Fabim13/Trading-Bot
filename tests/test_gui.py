@@ -331,3 +331,17 @@ def test_tax_year_dialog_renders(tmp_path, monkeypatch):
         dlg.destroy()
     finally:
         w.destroy()
+
+
+def test_probe_dialog_renders(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.views import SelfCheckDialog
+    w = _window()
+    try:
+        d = SelfCheckDialog(w, [("XRP", "ok", "Schutzauftrag wäre gültig."), ("PEPE", "fail", "zu klein")], title="Probelauf der Schutzaufträge",
+                            head="Würde Binance die Schutzaufträge annehmen?", summary="1 Position(en) würden abgelehnt.", foot="Es wurde nichts aufgegeben.")
+        w.update()
+        d.destroy()
+    finally:
+        w.destroy()

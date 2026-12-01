@@ -199,6 +199,20 @@ class BinanceClient:
             "belowPrice": f"{limit:.8f}".rstrip("0").rstrip("."), "belowTimeInForce": "GTC",
         }, signed=True)
 
+    @staticmethod
+    def _num(x: float) -> str:
+        return f"{x:.8f}".rstrip("0").rstrip(".")
+
+    def test_protection(self, symbol: str, qty: float, tp: float, stop: float) -> None:
+        """Prüft über Binances Test-Schnittstelle (/order/test – führt NICHTS aus), ob die beiden Teile des Schutzauftrags
+        (Gewinnziel = LIMIT_MAKER, Verlustgrenze = STOP_LOSS_LIMIT) angenommen würden. Wirft BinanceError, wenn Binance ablehnen würde."""
+        tp, stop = self.round_price(symbol, tp), self.round_price(symbol, stop)
+        limit = self.round_price(symbol, stop * 0.998)
+        q = self._num(qty)
+        self._request("POST", self.trade_url, "/api/v3/order/test", {"symbol": symbol, "side": "SELL", "type": "LIMIT_MAKER", "quantity": q, "price": self._num(tp)}, signed=True)
+        self._request("POST", self.trade_url, "/api/v3/order/test", {"symbol": symbol, "side": "SELL", "type": "STOP_LOSS_LIMIT", "quantity": q, "price": self._num(limit),
+                                                                       "stopPrice": self._num(stop), "timeInForce": "GTC"}, signed=True)
+
     def cancel_oco(self, symbol: str, order_list_id: int) -> dict:
         return self._request("DELETE", self.trade_url, "/api/v3/orderList",
                              {"symbol": symbol, "orderListId": order_list_id}, signed=True)

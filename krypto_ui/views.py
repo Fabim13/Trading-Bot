@@ -767,16 +767,16 @@ class DetailDialog(tk.Toplevel):
 
 class SelfCheckDialog(tk.Toplevel):
     """Ergebnis der Daten-Selbstprüfung in einfachen Sätzen."""
-    def __init__(self, app, results):
+    def __init__(self, app, results, title="Alles prüfen", head="Prüfung aller Datenquellen", summary=None, foot=""):
         super().__init__(app)
         from trading_bot import selfcheck
-        self.title("Alles prüfen")
+        self.title(title)
         self.configure(bg=C["bg"])
         self.geometry("720x620")
         self.transient(app)
-        tk.Label(self, text="Prüfung aller Datenquellen", font=font(14, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(16, 2))
+        tk.Label(self, text=head, font=font(14, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(16, 2))
         bad = any(r[1] == "fail" for r in results)
-        tk.Label(self, text=selfcheck.summary(results), font=font(10, "bold"), fg=C["neg"] if bad else C["pos"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(0, 8))
+        tk.Label(self, text=summary or selfcheck.summary(results), font=font(10, "bold"), fg=C["neg"] if bad else C["pos"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(0, 8))
         sf = ScrollFrame(self)
         sf.pack(fill="both", expand=True, padx=12, pady=4)
         icon = {"ok": ("✔", C["pos"]), "warn": ("●", C["warn"]), "fail": ("✖", C["neg"])}
@@ -789,6 +789,8 @@ class SelfCheckDialog(tk.Toplevel):
             box.pack(side="left", fill="x", expand=True, pady=6)
             tk.Label(box, text=name, font=font(10, "bold"), fg=C["text"], bg=C["card"], anchor="w").pack(fill="x")
             tk.Label(box, text=txt, font=font(9), fg=C["mute"], bg=C["card"], anchor="w", justify="left", wraplength=560).pack(fill="x")
+        if foot:
+            tk.Label(self, text=foot, font=font(9), fg=C["mute"], bg=C["bg"]).pack(anchor="w", padx=18)
         ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(6, 14))
 
 

@@ -247,6 +247,11 @@ class MainWindow(tk.Tk):
                 elif m[0] == "log":
                     self.logv.add(m[1], m[2], m[3])
                     self.log_ring.append(f"{m[2]} {m[1]:7} {m[3]}")
+                elif m[0] == "probe":
+                    from trading_bot import probe
+                    self.set_status("")
+                    SelfCheckDialog(self, m[1], title="Probelauf der Schutzaufträge", head="Würde Binance die Schutzaufträge annehmen?", summary=probe.summary(m[1]),
+                                    foot="Es wurde nichts aufgegeben – Binance hat die Aufträge nur geprüft.")
                 elif m[0] == "taxyear":
                     self.set_status("")
                     TaxYearDialog(self, m[1])

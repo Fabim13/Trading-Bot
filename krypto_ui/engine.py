@@ -103,6 +103,22 @@ class Engine:
                 self.q.put(("msg", "Export nicht möglich", f"{str(e)[:200]}"))
         threading.Thread(target=work, daemon=True).start()
 
+    def probe(self):
+        """Probelauf der Schutzaufträge (Hintergrund): prüft bei Binance, ohne etwas aufzugeben. Ergebnis als ("probe", Liste)."""
+        def work():
+            from trading_bot import holdings as hold_, probe
+            try:
+                if self.adv is None:
+                    self._build()
+                with self.lock:
+                    held, _c, _n = hold_.from_exchange(self.adv.client, set(self.cfg.ignore_assets), self.cfg.min_holding_usdt, None, hold_.overrides(self.cfg.holdings_file))
+                    advices = [self.adv.advise_holding(sym, h) for sym, h in held.items()]
+                    res = probe.run(self.cfg, self.adv.client, advices, held)
+                self.q.put(("probe", res))
+            except Exception as ex:
+                self.q.put(("msg", "Probelauf nicht möglich", str(ex)[:200]))
+        threading.Thread(target=work, daemon=True).start()
+
     def tax_year(self, year: int, bases):
         """Steuerjahr-Übersicht (Hintergrund, nur Lesen). Ergebnis als Meldung ("taxyear")."""
         def work():
