@@ -185,6 +185,9 @@ Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-
 
 ## Weitere Funktionen (seit v1.2.7)
 
+- **Schutzaufträge prüfen** (Einstellungen → Wächter): Binance prüft über seine Test-Schnittstelle, ob die geplanten Stop-/Gewinn-Aufträge für jede Position angenommen würden – es wird **nichts aufgegeben**. Vor dem Scharfschalten des Wächters empfohlen (braucht „Spot-Handel“).
+- **Erste-Schritte-Liste** auf der Übersicht, **Erklärungen per Mauszeiger**, **Euro-Werte** bei Positionen und ein **Absturzschutz**, der Fehler meldet und einen Fehlerbericht anbietet.
+
 - **Alles prüfen** (Einstellungen): testet jede Datenquelle einzeln und erklärt das Ergebnis in einfachen Sätzen.
 - **Fehlerbericht speichern:** Textdatei ohne API-Schlüssel für den Fall, dass etwas nicht funktioniert.
 - **Einstellungen & Daten sichern / wiederherstellen:** ZIP ohne API-Schlüssel (Einstellungen, Einstiegspreis-Korrekturen, Ratenpläne, Vorschlags-Bilanz, Protokoll).
