@@ -345,3 +345,30 @@ def test_probe_dialog_renders(tmp_path, monkeypatch):
         d.destroy()
     finally:
         w.destroy()
+
+
+def test_unexpected_gui_error_is_reported_not_swallowed(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    import logging
+    from tkinter import messagebox
+    asked = []
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: asked.append(a) or False)
+    w = _window()
+    recs = []
+
+    class H(logging.Handler):
+        def emit(self, r): recs.append(r.getMessage())
+    h = H()
+    logging.getLogger("app").addHandler(h)
+    try:
+        try:
+            raise ValueError("kaputt im Test")
+        except ValueError as e:
+            w.report_callback_exception(type(e), e, e.__traceback__)
+            w.report_callback_exception(type(e), e, e.__traceback__)           # zweiter Fehler direkt danach: kein zweites Fenster
+        assert len(asked) == 1 and "Fehlerbericht" in asked[0][1]
+        assert any("kaputt im Test" in r for r in recs) and len(recs) == 2          # beide stehen im Protokoll
+    finally:
+        logging.getLogger("app").removeHandler(h)
+        w.destroy()

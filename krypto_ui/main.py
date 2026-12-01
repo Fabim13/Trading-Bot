@@ -48,6 +48,7 @@ class MainWindow(tk.Tk):
         self.snap: Snapshot | None = None
         self.log_ring: collections.deque = collections.deque(maxlen=400)
         self._alert_keys = None            # erster Lauf: nur merken, nichts melden
+        self._last_crash_dialog = 0.0
         self.known_buys, self._first = set(), True
         self.details: dict = {}
         self._build()
@@ -92,6 +93,21 @@ class MainWindow(tk.Tk):
         self.settingsv.load(self.settings)
         self.apply_settings(self.settings)
         messagebox.showinfo("Wiederherstellen", f"{len(done)} Datei(en) wiederhergestellt. Schriftgröße wirkt nach einem Neustart.")
+
+    def report_callback_exception(self, exc, val, tb):
+        """Unerwarteter Fehler in einer Oberflächen-Aktion: ins Protokoll schreiben, verständlich melden, Fehlerbericht anbieten
+        (die .exe hat keine Konsole – ohne das würde der Fehler unsichtbar bleiben)."""
+        import traceback
+        logging.getLogger("app").error("Unerwarteter Fehler: %s", "".join(traceback.format_exception(exc, val, tb))[-1800:])
+        if time.time() - self._last_crash_dialog < 20:
+            return                                           # nicht bei jeder Folgemeldung ein Fenster
+        self._last_crash_dialog = time.time()
+        try:
+            if messagebox.askyesno("Unerwarteter Fehler", "Es ist ein unerwarteter Fehler aufgetreten. Das Programm läuft weiter, einzelne Funktionen können aber gestört sein.\n\n"
+                                   f"Kurz: {str(val)[:150]}\n\nSoll ein Fehlerbericht (ohne API-Schlüssel) gespeichert werden, den du weitergeben kannst?"):
+                self.save_report()
+        except Exception:
+            pass
 
     def save_report(self):
         from tkinter import filedialog
@@ -363,6 +379,9 @@ def run(argv=None):
         r = tk.Tk(); r.withdraw()
         messagebox.showinfo(APP_NAME, "Der Krypto-Assistent läuft bereits.")
         return 0
+    def _thread_hook(args):                          # Fehler in Hintergrund-Threads nicht verschlucken
+        logging.getLogger("app").error("Fehler im Hintergrund-Thread %s: %s", getattr(args.thread, "name", "?"), args.exc_value)
+    threading.excepthook = _thread_hook
     w = MainWindow()
     if "--minimiert" in argv:
         w.iconify()                                  # Autostart: leise im Hintergrund starten
