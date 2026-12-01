@@ -7,12 +7,12 @@ from tkinter import messagebox, ttk
 from trading_bot import holdings as hold
 from trading_bot import coininfo as coininfo_mod
 from trading_bot import onboarding
-from trading_bot.plain import FACTOR_LABELS
+from trading_bot.plain import FACTOR_LABELS, TIPS
 from trading_bot import plan as plan_mod
 from trading_bot.portfolio import portfolio_risk
 
 from .theme import C, blend, font
-from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, fmt_qty, kv_row, levels, signed_color, smooth_text, spark
+from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, fmt_qty, kv_row, levels, signed_color, smooth_text, spark, tip
 
 SIGNAL_TXT = {"KAUFEN": "KAUFEN", "BUY-Signal": "Kauf (Limit)", "HOLD": "abwarten", "SELL": "meiden/verkaufen", "FEHLER": "Fehler"}
 
@@ -155,7 +155,7 @@ class OverviewView(tk.Frame):
             k.columnconfigure(i % per_row, weight=1, uniform="k")
             c = Card(k)
             c.grid(row=i // per_row, column=i % per_row, sticky="nsew", padx=6, pady=6)
-            tk.Label(c, text=t, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", padx=14, pady=(12, 0))
+            tip(tk.Label(c, text=t, font=font(9), fg=C["mute"], bg=C["card"]), TIPS.get(t)).pack(anchor="w", padx=14, pady=(12, 0))
             tk.Label(c, text=v, font=font(17, "bold"), fg=col, bg=C["card"]).pack(anchor="w", padx=14)
             tk.Label(c, text=h, font=font(9), fg=C["mute"], bg=C["card"], wraplength=230, justify="left").pack(anchor="w", padx=14, pady=(0, 12))
             if t == "Budget genutzt":

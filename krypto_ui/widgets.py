@@ -1,5 +1,6 @@
 import sys
 from trading_bot.fmt import price as _price, qty as _qty
+from trading_bot.plain import TIPS
 import tkinter as tk
 from tkinter import ttk
 
@@ -202,11 +203,59 @@ def fmt_qty(q: float) -> str:
     return _qty(q)
 
 
+class Tooltip:
+    """Kurze Erklärung beim Darüberfahren mit der Maus (erscheint nach 0,4 s, verschwindet beim Verlassen)."""
+    def __init__(self, widget, text: str, wrap: int = 340):
+        self.w, self.text, self.wrap, self.win, self._job = widget, text, wrap, None, None
+        widget.bind("<Enter>", self._enter, add="+")
+        widget.bind("<Leave>", self._leave, add="+")
+        widget.bind("<Destroy>", self._leave, add="+")
+
+    def _enter(self, _e=None):
+        self._leave()
+        self._job = self.w.after(400, self._show)
+
+    def _show(self):
+        self._job = None
+        try:
+            x, y = self.w.winfo_rootx() + 12, self.w.winfo_rooty() + self.w.winfo_height() + 6
+            self.win = tk.Toplevel(self.w)
+            self.win.overrideredirect(True)
+            self.win.attributes("-topmost", True)
+            tk.Label(self.win, text=self.text, font=font(9), fg=C["text"], bg=C["card2"], justify="left", wraplength=self.wrap, padx=10, pady=6,
+                     highlightthickness=1, highlightbackground=C["acc"]).pack()
+            self.win.geometry(f"+{x}+{y}")
+        except tk.TclError:
+            self.win = None
+
+    def _leave(self, _e=None):
+        if self._job:
+            try:
+                self.w.after_cancel(self._job)
+            except (tk.TclError, ValueError):
+                pass
+            self._job = None
+        if self.win is not None:
+            try:
+                self.win.destroy()
+            except tk.TclError:
+                pass
+            self.win = None
+
+
+def tip(widget, text: str | None):
+    if text:
+        Tooltip(widget, text)
+    return widget
+
+
 def kv_row(parent, key, value, color=None, bold=False, bg=None):
     bg = bg or parent["bg"]
     tk.Frame(parent, height=1, bg=C["line"]).pack(fill="x")
     r = tk.Frame(parent, bg=bg)
     r.pack(fill="x", pady=5)
-    tk.Label(r, text=key, font=font(9), fg=C["mute"], bg=bg).pack(side="left")
+    lab = tk.Label(r, text=key, font=font(9), fg=C["mute"], bg=bg)
+    lab.pack(side="left")
+    tip(lab, TIPS.get(key))
     tk.Label(r, text=value, font=font(10, "bold" if bold else "normal"), fg=color or C["text"], bg=bg).pack(side="right")
     return r

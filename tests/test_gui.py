@@ -423,3 +423,30 @@ def test_onboarding_card_shows_and_can_be_hidden(tmp_path, monkeypatch):
         assert w.settings["onboarding_hidden"] is True
     finally:
         w.destroy()
+
+
+def test_tooltips_show_and_hide(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    import tkinter as tk
+    from krypto_ui.widgets import Tooltip, kv_row
+    from trading_bot.plain import TIPS
+    w = _window()
+    try:
+        w.update()
+        lab = tk.Label(w, text="Beispiel")
+        lab.pack()
+        t = Tooltip(lab, "Eine Erklärung")
+        w.update()
+        t._show()
+        w.update()
+        assert t.win is not None and t.win.winfo_exists()
+        t._leave()
+        assert t.win is None
+        # kv_row hängt Erklärungen für bekannte Fachbegriffe automatisch an
+        f = tk.Frame(w, bg="#000000")
+        f.pack()
+        r = kv_row(f, "Gebühren", "0,30 €")
+        assert "Gebühren" in TIPS and r.winfo_children()[0].bind("<Enter>")
+    finally:
+        w.destroy()
