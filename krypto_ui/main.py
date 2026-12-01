@@ -4,11 +4,13 @@ import os
 import queue
 import socket
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from trading_bot import settings as st
+from trading_bot.version import VERSION
 
 from . import theme
 from .engine import Engine, QueueLogHandler, Snapshot
@@ -49,11 +51,27 @@ class MainWindow(tk.Tk):
         self.after(300, self._poll)
         self.after(1000, self._tick)
         self.protocol("WM_DELETE_WINDOW", self._close)
+        if start_engine and self.cfg.update_check:
+            threading.Thread(target=self._check_update, daemon=True).start()
         if start_engine:
             if not self.settings["first_run_done"]:
                 self.after(400, self._wizard)
             else:
                 self.engine.start()
+
+    def _check_update(self):
+        from trading_bot import updater
+        res = updater.check()
+        if res:
+            self.q.put(("update", res[0], res[1]))
+
+    def _show_update(self, ver, url):
+        import webbrowser
+        bar = tk.Frame(self, bg=C["accbg"])
+        bar.pack(fill="x", before=self.winfo_children()[0])
+        tk.Label(bar, text=f"🆕 Neue Version {ver} verfügbar (du hast {VERSION}).", font=font(10, "bold"), fg=C["acc"], bg=C["accbg"], padx=14, pady=6).pack(side="left")
+        ttk.Button(bar, text="Zur Download-Seite", command=lambda: webbrowser.open(url)).pack(side="left", padx=6, pady=4)
+        ttk.Button(bar, text="Später", command=bar.destroy).pack(side="right", padx=10, pady=4)
 
     # ---------- Aufbau ----------
     def _build(self):
@@ -176,6 +194,8 @@ class MainWindow(tk.Tk):
                     self.set_status(f"{txt} {d}/{t}")
                 elif m[0] == "log":
                     self.logv.add(m[1], m[2], m[3])
+                elif m[0] == "update":
+                    self._show_update(m[1], m[2])
                 elif m[0] == "msg":
                     messagebox.showinfo(m[1], m[2])
                     self.set_status("")

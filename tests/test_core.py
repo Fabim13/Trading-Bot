@@ -1163,3 +1163,23 @@ def test_export_collects_all_sources_and_writes_german_csv(tmp_path):
     assert export.write_csv(f, rows) == 4
     txt = open(f, encoding="utf-8-sig").read().splitlines()
     assert txt[0].startswith("Datum;Coin;Art;Menge;Preis") and "2,5" in txt[1] and "Karte/Apple Pay" in txt[1]
+
+
+# ---------- Update-Hinweis ----------
+def test_updater_compares_versions_and_is_harmless_offline():
+    from trading_bot import updater
+    assert updater.newer("v1.2.8", "1.2.7") and updater.newer("2.0.0", "1.9.9") and not updater.newer("v1.2.7", "1.2.7") and not updater.newer("v1.2.6", "1.2.7")
+    assert not updater.newer("kaputt", "1.2.7")
+
+    class S:
+        def __init__(self, tag, fail=False): self.tag, self.fail = tag, fail
+        def get(self, url, timeout=None, headers=None):
+            if self.fail:
+                raise OSError("offline")
+            tag = self.tag
+            class R:
+                def raise_for_status(self): pass
+                def json(self): return {"tag_name": tag, "html_url": "https://example.invalid/r"}
+            return R()
+    assert updater.check(session=S("v99.0.0")) == ("99.0.0", "https://example.invalid/r")
+    assert updater.check(session=S("v0.0.1")) is None and updater.check(session=S("x", fail=True)) is None

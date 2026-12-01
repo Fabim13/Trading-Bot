@@ -41,12 +41,21 @@ def _tk_or_skip():
         pytest.skip("kein Bildschirm verfügbar")
 
 
+def _window():
+    """Hauptfenster erzeugen; fällt Tk auf dem Testrechner zufällig aus (z. B. „Can't find a usable init.tcl“), wird der Test übersprungen."""
+    from krypto_ui.main import MainWindow
+    import tkinter
+    try:
+        return MainWindow(start_engine=False)
+    except tkinter.TclError as e:
+        pytest.skip(f"Tk nicht verfügbar: {str(e)[:60]}")
+
+
 def test_gui_builds_and_renders_demo(tmp_path, monkeypatch):
     _tk_or_skip()
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     from krypto_ui.demo import demo_snapshot
-    from krypto_ui.main import MainWindow
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         w.apply_snapshot(demo_snapshot())
         w.update()
@@ -64,9 +73,8 @@ def test_positions_tab_warns_when_account_unreadable_and_diagnosis_opens(tmp_pat
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     from dataclasses import replace
     from krypto_ui.demo import demo_snapshot
-    from krypto_ui.main import MainWindow
     from krypto_ui.views import AccountDialog
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         snap = demo_snapshot()
         snap.source, snap.advices = "manuell (data/holdings.json)", []       # Lesen fehlgeschlagen -> manuelle Liste
@@ -95,9 +103,8 @@ def test_smooth_wheel_scrolling_handles_small_deltas_and_child_widgets(tmp_path,
     _tk_or_skip()
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     import tkinter as tk
-    from krypto_ui.main import MainWindow
     from krypto_ui.widgets import _on_wheel, _wheel_pixels
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         w.geometry("900x600+0+0")
         sf = w.overview.sf
@@ -148,8 +155,7 @@ def test_sell_button_asks_confirmation_and_calls_engine(tmp_path, monkeypatch):
     from dataclasses import replace
     from krypto_ui import views
     from krypto_ui.demo import demo_snapshot
-    from krypto_ui.main import MainWindow
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         calls, asked = [], []
         w.engine.sell_now = lambda s: calls.append(s)
@@ -176,8 +182,7 @@ def test_positions_full_note_is_readable_below_table(tmp_path, monkeypatch):
     _tk_or_skip()
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     from krypto_ui.demo import demo_snapshot
-    from krypto_ui.main import MainWindow
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         snap = demo_snapshot()
         long_note = "Stop-Loss bei Binance auf 0.9267 setzen/nachziehen  ·  Zusatzinfo zur Trend-Lage: " + "Dagegen: Kurs unter dem 200-Tage-Durchschnitt. " * 4
@@ -200,8 +205,7 @@ def test_overview_explains_few_coins_and_missing_suggestions(tmp_path, monkeypat
     _tk_or_skip()
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     from krypto_ui.demo import demo_snapshot
-    from krypto_ui.main import MainWindow
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         def texts():
             out = []
@@ -231,8 +235,7 @@ def test_price_cap_banner_and_per_piece_price_on_card(tmp_path, monkeypatch):
     _tk_or_skip()
     monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
     from krypto_ui.demo import demo_snapshot
-    from krypto_ui.main import MainWindow
-    w = MainWindow(start_engine=False)
+    w = _window()
     try:
         snap = demo_snapshot()
         snap.universe = {"mode": "auto", "wanted": 30, "min_volume": 1e7, "above_volume": 30, "fallback": "", "max_price_eur": 5.0, "price_filtered": 12}
