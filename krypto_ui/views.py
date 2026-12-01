@@ -6,7 +6,7 @@ from tkinter import messagebox, ttk
 from trading_bot import holdings as hold
 
 from .theme import C, blend, font
-from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, kv_row, levels, signed_color, smooth_text, spark
+from .widgets import Card, CardGrid, ScrollFrame, badge, draw_spark, fmt_price, fmt_qty, kv_row, levels, signed_color, smooth_text, spark
 
 SIGNAL_TXT = {"KAUFEN": "KAUFEN", "BUY-Signal": "Kauf (Limit)", "HOLD": "abwarten", "SELL": "meiden/verkaufen", "FEHLER": "Fehler"}
 
@@ -172,7 +172,7 @@ class OverviewView(tk.Frame):
             kv_row(body, "Kaufbetrag (Apple Pay)", f"{s.eur_amount:.0f} €   (≈ {s.size_usdt:,.2f} USDT)", bold=True)
         else:
             kv_row(body, "Kaufbetrag", f"{s.size_usdt:,.2f} USDT  {eur(s.size_usdt)}", bold=True)
-        kv_row(body, "Menge", f"{s.qty:g} {s.symbol[:-4]}")
+        kv_row(body, "Menge", f"{fmt_qty(s.qty)} {s.symbol[:-4]}")
         kv_row(body, "Nur kaufen bis", fmt_price(s.entry_max))
         if s.long_term_only:
             kv_row(body, f"Max. Verlust beim Stop (−{s.sl_pct:.0f} %)", f"−{s.risk_usdt:,.2f} USDT", C["warn"])
@@ -229,7 +229,7 @@ class OverviewView(tk.Frame):
         if a.longterm:
             badge(l, "Langfrist", "acc").pack(side="left")
         spark(top, a.spark, 120, 38).pack(side="right")
-        tk.Label(body, text=f"{a.qty:g} Stück · Einstieg {fmt_price(a.entry)}", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
+        tk.Label(body, text=f"{fmt_qty(a.qty)} Stück · Einstieg {fmt_price(a.entry)}", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
         kv_row(body, "Aktuell", f"{fmt_price(a.price)}  ({a.pnl_pct:+.2f} %)", signed_color(a.pnl_pct), True)
         kv_row(body, "Wert / Ergebnis", f"{a.qty * a.price:,.2f} USDT  ·  {(a.price - a.entry) * a.qty:+,.2f}")
         levels(body, a.stop, a.entry, a.price, a.tp, 340).pack(pady=(6, 0))
@@ -376,7 +376,7 @@ class PositionsView(tk.Frame):
             if len(short) > 70:
                 short = short[:67] + "…"
             self.tv.insert("", "end", iid=a.symbol, tags=("sell" if a.action == "VERKAUFEN" else "hold",), values=(
-                a.symbol[:-4], f"{a.qty:g}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action,
+                a.symbol[:-4], f"{fmt_qty(a.qty)}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action,
                 hold_text(a.hold) if a.hold else "–", fmt_price(a.stop), short))
         for k in keep:
             if k in self.advices:
@@ -428,7 +428,7 @@ class PositionsView(tk.Frame):
         eur = f" (≈ {value / self.snap.eur_rate:,.2f} €)" if self.snap.eur_rate else ""
         if not messagebox.askyesno(
                 f"{sym[:-4]} jetzt verkaufen?",
-                f"ECHTE ORDER bei Binance:\n\n• Verkauf von {a.qty:g} {sym[:-4]} zum aktuellen Marktpreis\n• Wert ca. {value:,.2f} USDT{eur}\n• Ergebnis vs. Einstieg: {(a.price - a.entry) * a.qty:+,.2f} USDT ({a.pnl_pct:+.1f} %)\n"
+                f"ECHTE ORDER bei Binance:\n\n• Verkauf von {fmt_qty(a.qty)} {sym[:-4]} zum aktuellen Marktpreis\n• Wert ca. {value:,.2f} USDT{eur}\n• Ergebnis vs. Einstieg: {(a.price - a.entry) * a.qty:+,.2f} USDT ({a.pnl_pct:+.1f} %)\n"
                 f"• Ein Stop-/Ziel-Auftrag des Wächters für diesen Coin wird vorher abgebrochen\n• Gebühr ca. 0,1 %\n\nDas lässt sich nicht rückgängig machen. Jetzt verkaufen?", icon="warning"):
             return
         self.app.set_status(f"Verkaufe {sym[:-4]} …")
@@ -496,9 +496,9 @@ class AccountDialog(tk.Toplevel):
         tv.tag_configure("ok", foreground=C["pos"])
         tv.tag_configure("skip", foreground=C["mute"])
         for r in snap.account_rows:
-            where = ", ".join(f"{n} {v:g}" for n, v in (("Spot", r["spot"]), ("Earn", r["earn"]), ("Funding", r["funding"])) if v > 0)
+            where = ", ".join(f"{n} {fmt_qty(v)}" for n, v in (("Spot", r["spot"]), ("Earn", r["earn"]), ("Funding", r["funding"])) if v > 0)
             tv.insert("", "end", tags=("ok" if r["status"] == "ok" else "skip",),
-                      values=(r["asset"], f"{r['qty']:g}", where, f"{r['value_usdt']:,.2f}", STATUS_TEXT.get(r["status"], r["status"])))
+                      values=(r["asset"], fmt_qty(r['qty']), where, f"{r['value_usdt']:,.2f}", STATUS_TEXT.get(r["status"], r["status"])))
         if not snap.account_rows:
             tv.insert("", "end", values=("–", "", "", "", "keine Bestände gelesen"))
         tv.pack(fill="both", expand=True)

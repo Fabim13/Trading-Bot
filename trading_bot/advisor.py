@@ -16,6 +16,7 @@ from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_
 from .longterm import LongTermView, assess
 from .news import NewsProvider
 from .strategy import Signal, analyze
+from .fmt import price as price_fmt, qty as qty_fmt
 
 
 @dataclass
@@ -140,7 +141,7 @@ class Advisor:
         for row in df[df["open_time"] > h["ts"]].itertuples():     # Zeit seit deinem Kauf nachspielen
             hit = intrabar_exit(pos, row.open, row.high, row.low, c.stop_loss_pct, c.take_profit_pct, c.trailing_stop_pct)
             if hit:
-                note = f"{hit[0]} wurde seit deinem Kauf erreicht (ca. {hit[1]:.4f}) – prüfe, ob verkauft wurde!"
+                note = f"{hit[0]} wurde seit deinem Kauf erreicht (ca. {price_fmt(hit[1])}) – prüfe, ob verkauft wurde!"
                 return HoldingAdvice(symbol, h["entry"], price, h["qty"], (price / h["entry"] - 1) * 100,
                                      "VERKAUFEN", note, hit[1], tp, spark, self.long_term(symbol, df, price))
         reason = exit_reason(pos, price, c.stop_loss_pct, c.take_profit_pct, c.trailing_stop_pct)
@@ -152,8 +153,8 @@ class Advisor:
             action, note = "VERKAUFEN", "Verkaufssignal: " + "; ".join(sig.reasons[:2])
         else:
             action = "HALTEN"
-            note = (f"Langfrist-Modus: weiter Stop bei {stop:.4f} (−{c.stop_loss_pct:.0f} % bzw. {c.trailing_stop_pct:.0f} % unter dem Höchstkurs)" if lt
-                    else f"Stop-Loss bei Binance auf {stop:.4f} setzen/nachziehen")
+            note = (f"Langfrist-Modus: weiter Stop bei {price_fmt(stop)} (−{c.stop_loss_pct:.0f} % bzw. {c.trailing_stop_pct:.0f} % unter dem Höchstkurs)" if lt
+                    else f"Stop-Loss bei Binance auf {price_fmt(stop)} setzen/nachziehen")
         model = prob = ev = None
         if self.cfg.use_model and getattr(self.client, "history", None):
             try:
@@ -547,7 +548,7 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
     if advices:
         L.append("DEINE POSITIONEN")
         for a in advices:
-            L.append(f"  [{a.action}] {a.symbol}: Kauf {a.entry:.4f} → jetzt {a.price:.4f} ({a.pnl_pct:+.2f}%) | {a.note}")
+            L.append(f"  [{a.action}] {a.symbol}: Kauf {price_fmt(a.entry)} → jetzt {price_fmt(a.price)} ({a.pnl_pct:+.2f}%) | {a.note}")
             if a.hold:
                 L.append(f"      Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
         L.append("")
@@ -556,9 +557,9 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
         L.append("KAUFVORSCHLÄGE" + (f" – Einkaufsrunde: insgesamt {tot:.0f} € auf {len(suggestions)} Coin(s)" if tot else ""))
         for s in suggestions:
             L += [f"  >> {s.symbol}  (Score {s.score})",
-                  (f"     Kaufen:      {s.eur_amount:.0f} € (≈ {s.size_usdt:.2f} USDT) = ca. {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})" if s.eur_amount else f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {s.qty:g} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {s.entry_max:.4f} (aktuell {s.price:.4f})"),
-                  f"     Stop-Loss:   {s.stop:.4f}  → max. Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
-                  f"     Take-Profit: {s.tp:.4f}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
+                  (f"     Kaufen:      {s.eur_amount:.0f} € (≈ {s.size_usdt:.2f} USDT) = ca. {qty_fmt(s.qty)} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {price_fmt(s.entry_max)} (aktuell {price_fmt(s.price)})" if s.eur_amount else f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {qty_fmt(s.qty)} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {price_fmt(s.entry_max)} (aktuell {price_fmt(s.price)})"),
+                  f"     Stop-Loss:   {price_fmt(s.stop)}  → max. Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
+                  f"     Take-Profit: {price_fmt(s.tp)}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
                   "     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
                   "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
@@ -577,7 +578,7 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                 L.append(f"     Modell: {s.prob * 100:.0f}% Chance, Ziel vor Stop zu erreichen (Erwartungswert {s.ev_pct:+.2f}% pro Trade) – "
                          f"Güte AUC {m.get('auc', '?')}, {s.model_note}")
             if s.range_low:
-                L.append(f"     Statistische 1σ-Spanne ({cfg.forecast_horizon} Kerzen): {s.range_low:.4f} – {s.range_high:.4f}  (ATR {s.atr_pct:.2f}%, Stop {s.sl_pct:.1f}% / Ziel {s.tp_pct:.1f}%)")
+                L.append(f"     Statistische 1σ-Spanne ({cfg.forecast_horizon} Kerzen): {price_fmt(s.range_low)} – {price_fmt(s.range_high)}  (ATR {s.atr_pct:.2f}%, Stop {s.sl_pct:.1f}% / Ziel {s.tp_pct:.1f}%)")
     else:
         L.append("KEINE KAUFVORSCHLÄGE – abwarten ist auch eine Entscheidung.")
     if overview:

@@ -1,4 +1,5 @@
 import sys
+from trading_bot.fmt import price as _price, qty as _qty
 import tkinter as tk
 from tkinter import ttk
 
@@ -57,9 +58,9 @@ def levels(parent, stop, entry, price, tp, w=320):
     cv.create_rectangle(x(entry), 8, w - 4, 16, fill=blend(C["pos"], bg, 0.62), outline="")
     cv.create_line(x(entry), 5, x(entry), 19, fill=C["mute"], width=2)
     cv.create_rectangle(x(price) - 2, 4, x(price) + 2, 20, fill=C["acc"], outline="")
-    cv.create_text(4, 30, text=f"Stop {stop:,.4f}", anchor="w", fill=C["neg"], font=font(8))
-    cv.create_text(w / 2, 30, text=f"Jetzt {price:,.4f}", fill=C["mute"], font=font(8))
-    cv.create_text(w - 4, 30, text=f"Ziel {tp:,.4f}", anchor="e", fill=C["pos"], font=font(8))
+    cv.create_text(4, 30, text=f"Stop {fmt_price(stop)}", anchor="w", fill=C["neg"], font=font(8))
+    cv.create_text(w / 2, 30, text=f"Jetzt {fmt_price(price)}", fill=C["mute"], font=font(8))
+    cv.create_text(w - 4, 30, text=f"Ziel {fmt_price(tp)}", anchor="e", fill=C["pos"], font=font(8))
     return cv
 
 
@@ -194,15 +195,11 @@ class CardGrid(tk.Frame):
 
 
 def fmt_price(p: float) -> str:
-    if p >= 1000:
-        return f"{p:,.2f}"
-    if p >= 1:
-        return f"{p:,.4f}"
-    if not p:
-        return "0"
-    import math
-    dec = max(4, 3 - int(math.floor(math.log10(p))))                  # mind. 4 wertige Stellen (0,0000035 statt 0,000004)
-    return f"{p:.{dec}f}".rstrip("0").rstrip(".")
+    return _price(p)
+
+
+def fmt_qty(q: float) -> str:
+    return _qty(q)
 
 
 def kv_row(parent, key, value, color=None, bold=False, bg=None):

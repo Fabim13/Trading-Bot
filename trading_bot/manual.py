@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from . import holdings as hold
 from .client import BinanceError
 from .journal import log_trade
+from .fmt import price as price_fmt, qty as qty_fmt
 
 
 @dataclass
@@ -78,4 +79,4 @@ def sell_all(client, cfg, symbol: str, state: dict) -> SellResult:
     pnl = (avg - h["entry"]) * eq
     log_trade(cfg.journal_file, symbol, "SELL", eq, avg, "Manueller Verkauf (Programm)", pnl)
     state.pop(symbol, None)
-    return SellResult(True, f"{eq:g} {base} verkauft zu {avg:,.4f} USDT (Ergebnis {pnl:+.2f} USDT).", eq, avg, pnl)
+    return SellResult(True, f"{qty_fmt(eq)} {base} verkauft zu {price_fmt(avg)} USDT (Ergebnis {pnl:+.2f} USDT).", eq, avg, pnl)

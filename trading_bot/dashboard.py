@@ -1,4 +1,5 @@
 """Erzeugt ein eigenständiges HTML-Dashboard (kein Internet nötig, nur Inline-CSS/SVG)."""
+from .fmt import price as price_fmt, qty as qty_fmt
 import csv
 import json
 import os
@@ -27,8 +28,8 @@ def _levels(stop, entry, price, tp) -> str:
             f'<div class="zone gain" style="left:{pos(entry):.1f}%;width:{100 - pos(entry):.1f}%"></div>'
             f'<i class="mk entry" style="left:{pos(entry):.1f}%" title="Einstieg"></i>'
             f'<i class="mk now" style="left:{pos(price):.1f}%" title="Aktuell"></i></div>'
-            f'<div class="lv"><span class="neg">Stop {stop:,.4f}</span><span>Jetzt {price:,.4f}</span>'
-            f'<span class="pos">Ziel {tp:,.4f}</span></div></div>')
+            f'<div class="lv"><span class="neg">Stop {price_fmt(stop)}</span><span>Jetzt {price_fmt(price)}</span>'
+            f'<span class="pos">Ziel {price_fmt(tp)}</span></div></div>')
 
 
 def _score(n: int) -> str:
@@ -54,7 +55,7 @@ def _model_block(s, cfg) -> str:
                 f'<div class="note">Modell-Güte AUC {m.get("auc", "–")} (0,5 = Zufall) · {e(s.model_note)}</div>')
     if s.range_low:
         out += (f'<div class="row"><span>Statistische Spanne ({cfg.forecast_horizon} Kerzen, 1σ ≈ 68 %)</span>'
-                f'<span class="num">{s.range_low:,.4f} – {s.range_high:,.4f}</span></div>')
+                f'<span class="num">{price_fmt(s.range_low)} – {price_fmt(s.range_high)}</span></div>')
     return out
 
 
@@ -180,10 +181,10 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
         for s in suggestions:
             o.append(
                 f'<div class="card"><div class="top"><div><span class="sym">{e(s.symbol[:-4])}<span class="coin">/USDT</span></span><div class="sub num">'
-                f'{s.price:,.4f} · {_score(s.score)}</div></div>{_spark(s.spark)}</div>'
+                f'{price_fmt(s.price)} · {_score(s.score)}</div></div>{_spark(s.spark)}</div>'
                 f'<div class="row"><span>Kaufbetrag</span><b class="num">{s.size_usdt:,.2f} USDT <small class="sub">{eur(s.size_usdt)}</small></b></div>'
-                f'<div class="row"><span>Menge</span><b class="num">{s.qty:g} {e(s.symbol[:-4])}</b></div>'
-                f'<div class="row"><span>Nur kaufen bis</span><b class="num">{s.entry_max:,.4f}</b></div>'
+                f'<div class="row"><span>Menge</span><b class="num">{qty_fmt(s.qty)} {e(s.symbol[:-4])}</b></div>'
+                f'<div class="row"><span>Nur kaufen bis</span><b class="num">{price_fmt(s.entry_max)}</b></div>'
                 f'<div class="row"><span>Max. Verlust / Ziel</span><span class="num"><span class="neg">−{s.risk_usdt:,.2f}</span> / <span class="pos">+{s.reward_usdt:,.2f}</span> USDT</span></div>'
                 f'{_levels(s.stop, s.price, s.price, s.tp)}'
                 f'{_model_block(s, cfg)}'
@@ -205,8 +206,8 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
             sell = a.action == "VERKAUFEN"
             o.append(
                 f'<div class="card {"sell" if sell else "hold"}"><div class="top"><div><span class="sym">{e(a.symbol[:-4])}<span class="coin">/USDT</span></span>'
-                f'<div class="sub num">{a.qty:g} · Einstieg {a.entry:,.4f}</div></div>{_spark(a.spark)}</div>'
-                f'<div class="row"><span>Aktuell</span><b class="num">{a.price:,.4f} ({_signed(a.pnl_pct, " %")})</b></div>'
+                f'<div class="sub num">{qty_fmt(a.qty)} · Einstieg {price_fmt(a.entry)}</div></div>{_spark(a.spark)}</div>'
+                f'<div class="row"><span>Aktuell</span><b class="num">{price_fmt(a.price)} ({_signed(a.pnl_pct, " %")})</b></div>'
                 f'<div class="row"><span>Wert / Ergebnis</span><span class="num">{a.qty * a.price:,.2f} USDT · {_signed((a.price - a.entry) * a.qty)}</span></div>'
                 f'{_levels(st.get("oco_stop") or a.stop, a.entry, a.price, st.get("oco_tp") or a.tp)}'
                 f'<div class="chips"><span class="badge {"neg" if sell else "pos"}">{e(a.action)}</span>{prot}</div>'
@@ -221,7 +222,7 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
     rows = list(overview) + [type("S", (), dict(symbol=s.symbol, price=s.price, action="KAUFEN", score=s.score, note="Siehe Kaufvorschlag", spark=s.spark, prob=s.prob))() for s in suggestions]
     for r in sorted(rows, key=lambda r: -r.score):
         cls = "pos" if r.action == "KAUFEN" else "neg" if r.action == "SELL" else "mid"
-        o.append(f'<tr><td><b>{e(r.symbol[:-4])}</b></td><td class="r num">{r.price:,.4f}</td><td class="hs">{_spark(r.spark, 110, 30)}</td>'
+        o.append(f'<tr><td><b>{e(r.symbol[:-4])}</b></td><td class="r num">{price_fmt(r.price)}</td><td class="hs">{_spark(r.spark, 110, 30)}</td>'
                  f'<td class="{cls}"><b>{e(r.action)}</b></td><td class="r">{_score(r.score)}</td><td class="r num hs">{f"{r.prob * 100:.0f} %" if getattr(r, "prob", None) is not None else "–"}</td><td class="sub hs">{e(r.note)}</td></tr>')
     if not rows:
         o.append('<tr><td colspan="7" class="empty">Keine Daten.</td></tr>')
@@ -234,7 +235,7 @@ def build_dashboard(cfg, suggestions, advices, overview, source="", notes=None, 
         for r in journal:
             pnl_v = float(r.get("pnl_usdt") or 0)
             o.append(f'<tr><td class="sub nw">{e(r["time"][5:16])}</td><td><b>{e(r["symbol"][:-4])}</b></td>'
-                     f'<td class="r num hs">{e(r["qty"])}</td><td class="r num">{float(r["price"]):,.4f}</td><td class="r num">{_signed(pnl_v)}</td><td class="sub hs">{e(r["reason"])}</td></tr>')
+                     f'<td class="r num hs">{e(r["qty"])}</td><td class="r num">{price_fmt(float(r["price"]))}</td><td class="r num">{_signed(pnl_v)}</td><td class="sub hs">{e(r["reason"])}</td></tr>')
         o.append('</tbody></table>')
     else:
         o.append('<div class="empty">Noch keine Verkäufe protokolliert.</div>')

@@ -1003,3 +1003,13 @@ def test_history_endpoint_failure_falls_back_to_current_price():
     fiat = [{"cryptoCurrency": "XRP", "fiatCurrency": "EUR", "sourceAmount": "8.0", "obtainAmount": "8.0", "status": "Completed", "createTime": 1}]
     held2, _, notes2 = holdings.from_exchange(_entry_client(fiat), set())                                       # nur 8 von 20 Stück bekannt
     assert any("nur aus 40 %" in n for n in notes2)
+
+
+# ---------- Zahlenformate (Kleinstpreise) ----------
+def test_number_formats_for_tiny_prices_and_big_quantities():
+    from trading_bot.fmt import price, qty
+    assert price(0.00000374) == "0.00000374" and price(0.00000361) == "0.00000361"
+    assert price(0.9448) == "0.9448" and price(3085.0) == "3,085.00" and price(0) == "0"
+    assert qty(4891240.0) == "4,891,240" and qty(16.2215575643) == "16.2216" and qty(0.0000123) == "0.0000123"
+    from krypto_ui.widgets import fmt_price, fmt_qty
+    assert fmt_price(0.00000374) == "0.00000374" and fmt_qty(4891240.0) == "4,891,240"

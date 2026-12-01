@@ -18,6 +18,7 @@ from .config import Config
 from .journal import log_trade
 from .risk import Position, effective_cfg, stop_level
 from .strategy import analyze
+from .fmt import price as price_fmt, qty as qty_fmt
 
 log = logging.getLogger("guardian")
 
@@ -119,8 +120,8 @@ class Guardian:
         st = self.state.setdefault(sym, {"oco_id": None, "oco_stop": 0.0, "oco_tp": 0.0})
         st.update(high=pos.high, last_check=now_ms(), longterm=lt)
         if lv.emergency and not st.get("oco_id"):
-            self.say(f"{sym}: liegt unter dem Stop-Niveau deines Einstiegs ({h['entry']:.4f}). "
-                     f"Notfall-Stop bei {lv.stop:.4f} (-{c.stop_loss_pct}% vom Kurs). Entscheide selbst, ob du verkaufst.")
+            self.say(f"{sym}: liegt unter dem Stop-Niveau deines Einstiegs ({price_fmt(h['entry'])}). "
+                     f"Notfall-Stop bei {price_fmt(lv.stop)} (-{c.stop_loss_pct}% vom Kurs). Entscheide selbst, ob du verkaufst.")
         if not st.get("oco_id") or lv.stop > st["oco_stop"] * 1.003:
             self._protect(sym, h, st, lv, price)
 
@@ -141,7 +142,7 @@ class Guardian:
             log.error("%s: OCO nicht möglich (%s) – evtl. sind die Coins schon in einer eigenen Order gebunden.", sym, str(e)[:120])
             return
         st.update(oco_id=o["orderListId"], oco_stop=lv.stop, oco_tp=lv.tp)
-        self.say(f"Schutz gesetzt: {sym} Stop {lv.stop:.4f} / Take-Profit {lv.tp:.4f}")
+        self.say(f"Schutz gesetzt: {sym} Stop {price_fmt(lv.stop)} / Take-Profit {price_fmt(lv.tp)}")
 
     def _sell(self, sym: str, h: dict, st: dict | None, price: float, reason: str):
         if self.cfg.dry_run:
@@ -162,4 +163,4 @@ class Guardian:
     def _record_sale(self, sym: str, entry: float, qty: float, price: float, reason: str):
         pnl = (price - entry) * qty
         log_trade(self.cfg.journal_file, sym, "SELL", qty, price, reason, pnl)
-        self.say(f"VERKAUFT {sym} {qty:g} @ {price:.4f} ({reason}) Ergebnis {pnl:+.2f} USDT")
+        self.say(f"VERKAUFT {sym} {qty_fmt(qty)} @ {price_fmt(price)} ({reason}) Ergebnis {pnl:+.2f} USDT")
