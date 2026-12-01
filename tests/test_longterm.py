@@ -115,3 +115,41 @@ def test_settings_default_is_beides_and_old_langfristig_is_migrated(tmp_path, mo
     assert s["strategy_mode"] == "beides (automatisch)" and s["settings_version"] == 3
     (tmp_path / "settings.json").write_text(json.dumps({"settings_version": 3, "strategy_mode": "kurzfristig"}), encoding="utf-8")
     assert settings.load()["strategy_mode"] == "kurzfristig"                    # bewusste Wahl bleibt erhalten
+
+
+def _held_cfg(tmp_path, entry, qty, **kw):
+    from trading_bot import holdings as hold
+    cfg = _lt_cfg(tmp_path, **kw)
+    hold.add(cfg.holdings_file, "ETHUSDT", entry, qty, ts_ms=1_000 + 299 * 3_600_000)
+    return cfg
+
+
+def test_addon_hint_for_held_robust_coin_below_entry(tmp_path):
+    from trading_bot.advisor import Advisor
+    cfg = _held_cfg(tmp_path, entry=1.6, qty=10.0, budget_eur=200, news_on=False)       # Kurs ≈ 1,6 · hier: Einstieg deutlich über Kurs? Kurs 1,0-1,6
+    sug, adv, _ = Advisor(cfg, _lt_client(price=1.0)).scan()
+    a = adv[0]
+    assert a.addon and a.addon.kind == "guenstiger" and a.addon.dip_pct < -10
+    assert 5 <= a.addon.eur <= 50 and a.addon.eur == int(a.addon.eur)
+    assert a.addon.new_entry < a.entry and a.addon.new_entry > a.price * 0.5              # Durchschnitt sinkt
+
+
+def test_no_addon_when_not_robust_or_greedy_or_news_or_position_full(tmp_path):
+    from trading_bot.advisor import Advisor
+    from trading_bot.news import NewsItem
+    cfg = _held_cfg(tmp_path, entry=1.6, qty=10.0, budget_eur=200, news_on=False)
+    assert not Advisor(cfg, _lt_client(price=1.0, days=200)).scan()[1][0].addon          # zu junger Coin -> kein Nachkauf
+
+    class Fixed:
+        status = ""
+        def __init__(self, items): self.items = items
+        def refresh(self): pass
+        def for_coin(self, base): return self.items
+    cfg2 = _held_cfg(tmp_path, entry=1.6, qty=10.0, budget_eur=200, news_on=True)
+    adv = Advisor(cfg2, _lt_client(price=1.0))
+    adv.newsp = Fixed([NewsItem("danger", "delist", "Binance Will Delist ETH", "Binance", text="Delisting", coins=["ETH"])])
+    assert not adv.scan()[1][0].addon                                                    # Nachrichten-Sperre
+    big = _held_cfg(tmp_path, entry=1.0, qty=1000.0, budget_eur=100, news_on=False)       # Position viel größer als erlaubter Anteil
+    assert not Advisor(big, _lt_client(price=1.0)).scan()[1][0].addon
+    kurz = _held_cfg(tmp_path, entry=1.6, qty=10.0, budget_eur=200, news_on=False, strategy_mode="kurzfristig")
+    assert not Advisor(kurz, _lt_client(price=1.0)).scan()[1][0].addon                   # nur Langfrist/Beides

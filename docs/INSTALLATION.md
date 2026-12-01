@@ -179,6 +179,10 @@ python backtest.py BTCUSDT 3000 --compare
 Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).
 
 
+## Nachkaufen (seit v1.2.5)
+
+Bei deinen Positionen zeigt der Assistent einen grünen Hinweis **„Nachkaufen“**, wenn der Coin den Langfrist-Check besteht (Robustheit ≥ 70, nicht überhitzt), keine Nachrichten-Sperre und keine extreme Gier vorliegen und im Budget Platz ist (max. Anteil je Coin). Er zeigt Betrag, Ratenplan und den **neuen Durchschnitts-Einstieg**. Auslöser: Kurs mind. 10 % unter deinem Einstieg oder Position noch klein. Nachkaufen bei fallendem Kurs ist riskant (keine belegte Erholung). Nur im Modus *Beides*/*Langfristig*.
+
 ## Nachrichten-Warnungen (seit v1.2)
 
 Der Assistent prüft die Binance-Ankündigungen und Krypto-News (Cointelegraph, CoinDesk) auf harte Risiken. **Binance-Delisting / Monitoring-Tag:** kein Kaufvorschlag für den Coin („Nachrichten-Sperre“ unter *Märkte*). **Hack, Klage, Insolvenz in den News:** gelber Hinweis mit anklickbarer Überschrift auf der Karte – nur zur Info. Auch bei deinen Positionen. Es ist **keine Kursprognose**; abschaltbar unter *Einstellungen → Analyse → Nachrichten-Warnungen*. Es ist nur Internetzugang nötig (keine Schlüssel, keine Anmeldung); ist eine Quelle nicht erreichbar, läuft alles ohne sie weiter.

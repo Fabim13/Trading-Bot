@@ -240,6 +240,17 @@ class OverviewView(tk.Frame):
             badge(hb, hold_text(a.hold), HOLD_BADGE[a.hold.level]).pack(side="right")
             tk.Label(body, text=a.hold.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(4, 0))
         news_block(body, a.news)
+        ad = a.addon
+        if ad:
+            box = tk.Frame(body, bg=C["posbg"])
+            box.pack(fill="x", pady=(8, 0))
+            tk.Label(box, text=("➕ Nachkaufen: Kurs unter deinem Einstieg" if ad.kind == "guenstiger" else "➕ Nachkaufen möglich (Position noch klein)"),
+                     font=font(9, "bold"), fg=C["pos"], bg=C["posbg"], anchor="w", padx=8, pady=3).pack(fill="x")
+            plan = f"{ad.instalments} × ca. {ad.instalment_eur:.0f} €" if ad.instalments > 1 else f"{ad.eur:.0f} €"
+            tk.Label(box, text=f"{plan} (zusammen {ad.eur:.0f} €) · neuer Durchschnitts-Einstieg {fmt_price(ad.new_entry)} (bisher {fmt_price(a.entry)})",
+                     font=font(9), fg=C["text"], bg=C["posbg"], anchor="w", padx=8, wraplength=330, justify="left").pack(fill="x")
+            tk.Label(box, text="  ·  ".join(ad.reasons) + "  ·  Kein Beleg, dass der Kurs wieder steigt – nur Geld, das du lange entbehren kannst.",
+                     font=font(8), fg=C["mute"], bg=C["posbg"], anchor="w", padx=8, wraplength=330, justify="left").pack(fill="x", pady=(0, 3))
         tk.Label(body, text=a.note, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(a.symbol)).pack(anchor="w")
         return c
@@ -402,6 +413,8 @@ class PositionsView(tk.Frame):
             self.detail.configure(text="Position auswählen, um den vollständigen Hinweis zu lesen (Doppelklick = alle Faktoren).", fg=C["mute"])
             return
         parts = [f"{a.symbol[:-4]}: {a.note}"]
+        if a.addon:
+            parts.append(f"Nachkaufen lohnt sich: ca. {a.addon.eur:.0f} € ({'; '.join(a.addon.reasons)}) → neuer Durchschnitts-Einstieg {fmt_price(a.addon.new_entry)}. Kein Beleg, dass der Kurs wieder steigt.")
         if a.hold:
             parts.append(f"Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
         self.detail.configure(text="\n\n".join(parts), fg=C["text"])

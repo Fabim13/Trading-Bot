@@ -59,6 +59,19 @@ class Suggestion:
 
 
 @dataclass
+class AddOn:
+    """Hinweis: Nachkaufen eines bereits gehaltenen Coins lohnt sich (Robustheits-Check bestanden, Platz im Budget)."""
+    kind: str                  # "guenstiger" (Kurs deutlich unter deinem Einstieg) | "aufstocken" (Position noch klein)
+    eur: float
+    qty: float
+    new_entry: float           # neuer Durchschnitts-Einstieg nach dem Kauf (inkl. Gebühr)
+    dip_pct: float             # aktueller Kurs gegenüber deinem Einstieg in %
+    instalments: int = 1
+    instalment_eur: float = 0.0
+    reasons: list = field(default_factory=list)
+
+
+@dataclass
 class HoldingAdvice:
     symbol: str
     entry: float
@@ -73,6 +86,7 @@ class HoldingAdvice:
     hold: HoldVerdict | None = None        # Halte-Check: lohnt es sich, den Coin zu halten?
     longterm: bool = False                 # Wächter sichert diese Position im Langfrist-Modus (weiter Stop)
     news: list = field(default_factory=list)
+    addon: AddOn | None = None             # Nachkauf-Hinweis
 
 
 @dataclass
@@ -220,6 +234,42 @@ class Advisor:
     def long_term(self, sym: str, short, price: float, prob=None, ev=None, useful=False) -> HoldVerdict:
         btc = None if sym == "BTCUSDT" else self._daily("BTCUSDT")
         return hold_check(self._daily(sym), btc, short, price, prob, ev, useful, is_btc=sym == "BTCUSDT")
+
+    def _addon(self, a: HoldingAdvice, capital: float, invested: float, tick: dict, fg) -> AddOn | None:
+        """Lohnt sich ein Nachkauf? Nur im Langfrist-/Beides-Modus; verlangt bestandenen Robustheits-Check (wie ein neuer Kauf),
+        keine Nachrichten-Sperre, keine extreme Gier, Platz im Budget und je Coin (max. Positionsanteil). Keine Renditeprognose."""
+        c = self.cfg
+        if c.strategy_mode not in ("langfrist", "beides") or a.action == "VERKAUFEN" or not self.eur_rate or not c.budget_eur:
+            return None
+        if any(n.level == "danger" for n in a.news):
+            return None
+        if fg is not None and c.greed_limit and fg > c.greed_limit:
+            return None
+        lv = assess(self._daily(a.symbol), (self.ranks or self._volume_ranks(tick)).get(a.symbol), c.longterm_max_rank, c.longterm_min_days)
+        if not (lv.eligible and lv.quality >= 70) or lv.stretched:
+            return None
+        value_eur = a.qty * a.price / self.eur_rate
+        cap_eur = c.max_position_pct / 100 * c.budget_eur                   # so viel darf ein Coin höchstens vom Budget ausmachen
+        free_eur = max(0.0, (capital - invested) / self.eur_rate)
+        amount = int(min(c.purchase_max_eur or 50.0, cap_eur - value_eur, free_eur))
+        if amount < max(c.purchase_min_eur, 5.0):
+            return None
+        dip = (a.price / a.entry - 1) * 100
+        small = value_eur < 0.5 * cap_eur
+        if dip <= -10.0:
+            kind = "guenstiger"
+        elif small:
+            kind = "aufstocken"
+        else:
+            return None
+        fee = (c.buy_fee_pct or c.fee_pct) / 100
+        add_qty = amount * self.eur_rate * (1 - fee) / a.price
+        new_entry = (a.qty * a.entry + amount * self.eur_rate) / (a.qty + add_qty)
+        n_r = max(1, min(int(c.instalments), amount // 5))
+        why = [f"Robustheit {lv.quality}/100 (etabliert, liquide, kein Absturz)"]
+        why.append(f"Kurs {abs(dip):.0f} % unter deinem Einstieg – ein Nachkauf senkt deinen Durchschnitts-Einstieg" if kind == "guenstiger"
+                   else f"Position erst {value_eur / cap_eur * 100:.0f} % des erlaubten Anteils ({cap_eur:.0f} € je Coin)")
+        return AddOn(kind, float(amount), add_qty, new_entry, dip, n_r, amount / n_r, why)
 
     def _refresh_news(self):
         if not self.newsp:
@@ -518,6 +568,11 @@ class Advisor:
                                              f"Gesamtbetrag nur {total:.0f} € – unter dem Mindestbetrag pro Kauf ({c.purchase_min_eur:.0f} €), Risiko-Limit erlaubt nicht mehr",
                                              x.spark, x.prob, x.factors))
                 suggestions = []
+        for ad in advices:                                                       # Nachkauf-Hinweise für bereits gehaltene Coins
+            try:
+                ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"))
+            except Exception:
+                ad.addon = None
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
         self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []
@@ -548,6 +603,8 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
     if advices:
         L.append("DEINE POSITIONEN")
         for a in advices:
+            if a.addon:
+                L.append(f"  [NACHKAUF] {a.symbol}: ca. {a.addon.eur:.0f} € ({'; '.join(a.addon.reasons)}) → neuer Ø-Einstieg {price_fmt(a.addon.new_entry)}")
             L.append(f"  [{a.action}] {a.symbol}: Kauf {price_fmt(a.entry)} → jetzt {price_fmt(a.price)} ({a.pnl_pct:+.2f}%) | {a.note}")
             if a.hold:
                 L.append(f"      Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
