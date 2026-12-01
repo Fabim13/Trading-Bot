@@ -53,6 +53,95 @@ def cost_basis(trades: list, base: str):
     return (qty, cost / qty if qty > 1e-12 else 0.0, last_buy)
 
 
+_HIST: dict = {}                       # Zwischenspeicher: Kauf-/Convert-Verlauf je Client (1 Stunde)
+_STABLE_USD = {"USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USD1"}
+
+
+def purchase_history(client, now_ms: int | None = None, ttl: int = 3600) -> dict:
+    """Käufe, die NICHT in myTrades stehen: Karte/Apple Pay (fiat/payments) und Convert. Jede Quelle ist optional (Fehler -> leer)."""
+    key = id(client)
+    hit = _HIST.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    now = now_ms or int(time.time() * 1000)
+    day = 86_400_000
+    fiat, conv = [], []
+    f = getattr(client, "fiat_buys", None)
+    if f:
+        for k in range(8):                                   # ca. 2 Jahre in 90-Tage-Fenstern
+            try:
+                fiat += f(now - (k + 1) * 90 * day, now - k * 90 * day)
+            except Exception:
+                break
+    g = getattr(client, "convert_trades", None)
+    if g:
+        for k in range(12):                                  # 12 Monate in 30-Tage-Fenstern
+            try:
+                conv += g(now - (k + 1) * 30 * day, now - k * 30 * day)
+            except Exception:
+                break
+    seen, uniq = set(), []                                   # Fenster-Grenzen können einen Eintrag doppelt liefern
+    for x in fiat:
+        k = ("f", x.get("orderNo") or id(x))
+        if k not in seen:
+            seen.add(k); uniq.append(x)
+    fiat = uniq
+    seen, uniq = set(), []
+    for x in conv:
+        k = ("c", x.get("orderId") or x.get("quoteId") or id(x))
+        if k not in seen:
+            seen.add(k); uniq.append(x)
+    res = {"fiat": fiat, "convert": uniq}
+    _HIST[key] = (time.time(), res)
+    return res
+
+
+def extra_trades(client, asset: str, eurusdt: float, hist: dict) -> list:
+    """Wandelt Karten-/Apple-Pay-Käufe und Convert in Trades mit Preis in USDT um (Format wie myTrades).
+    Kosten inkl. Gebühr (bezahlter Betrag / erhaltene Menge). EUR -> USDT mit dem aktuellen Kurs (Näherung)."""
+    out = []
+    for p in hist.get("fiat", []):
+        try:
+            if p.get("cryptoCurrency") != asset or str(p.get("status", "")).lower() != "completed":
+                continue
+            src, got, cur = float(p["sourceAmount"]), float(p["obtainAmount"]), p.get("fiatCurrency", "")
+            rate = 1.0 if cur in _STABLE_USD else eurusdt if cur == "EUR" else None
+            if rate and got > 0:
+                out.append({"time": int(p.get("createTime", 0)), "qty": got, "price": src * rate / got, "isBuyer": True})
+        except (TypeError, ValueError, KeyError):
+            continue
+    for t in hist.get("convert", []):
+        try:
+            if str(t.get("orderStatus", "")).upper() != "SUCCESS":
+                continue
+            fa, ta, fm, tm = t["fromAsset"], t["toAsset"], float(t["fromAmount"]), float(t["toAmount"])
+            if ta == asset and tm > 0:                       # Kauf
+                rate = 1.0 if fa in _STABLE_USD else eurusdt if fa == "EUR" else None
+                if rate:
+                    out.append({"time": int(t.get("createTime", 0)), "qty": tm, "price": fm * rate / tm, "isBuyer": True})
+            elif fa == asset and fm > 0:                     # Verkauf der Menge (verringert die Menge, nicht den Durchschnitt)
+                rate = 1.0 if ta in _STABLE_USD else eurusdt if ta == "EUR" else None
+                if rate:
+                    out.append({"time": int(t.get("createTime", 0)), "qty": fm, "price": tm * rate / fm, "isBuyer": False})
+        except (TypeError, ValueError, KeyError):
+            continue
+    return out
+
+
+def other_pair_trades(client, asset: str, eurusdt: float) -> list:
+    """Käufe über EUR-/USDC-/FDUSD-Paare (z. B. XRP/EUR), umgerechnet in USDT-Preise."""
+    out = []
+    for quote, rate in (("EUR", eurusdt), ("USDC", 1.0), ("FDUSD", 1.0)):
+        if not rate:
+            continue
+        try:
+            for t in client.my_trades(asset + quote):
+                out.append(dict(t, price=float(t["price"]) * rate, commissionAsset=t.get("commissionAsset")))
+        except Exception:
+            continue                                         # Paar existiert nicht / keine Trades
+    return out
+
+
 STATUS_TEXT = {
     "ok": "wird überwacht",
     "stable": "Stablecoin (Guthaben, keine Position)",
@@ -132,8 +221,20 @@ def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: li
             continue
         asset, sym = r["asset"], r["asset"] + "USDT"
         price = prices[sym]
+        trades = []
         try:
-            q, avg, last_buy = cost_basis(client.my_trades(sym), asset)
+            trades = list(client.my_trades(sym))
+        except Exception:
+            pass
+        if not (entry_overrides and sym in entry_overrides):          # nur nötig, wenn du den Preis nicht selbst eingetragen hast
+            eur = prices.get("EURUSDT", 0.0)
+            try:
+                trades += extra_trades(client, asset, eur, purchase_history(client))
+                trades += other_pair_trades(client, asset, eur)
+            except Exception:
+                pass
+        try:
+            q, avg, last_buy = cost_basis(trades, asset)
         except Exception:
             q, avg, last_buy = 0.0, 0.0, 0
         if entry_overrides and sym in entry_overrides:
@@ -141,9 +242,13 @@ def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: li
             last_buy = last_buy or int(time.time() * 1000)
         elif avg <= 0 or q <= 0:
             avg, last_buy = price, int(time.time() * 1000)
-            notes.append(f"{asset}: Einkaufspreis unbekannt (Convert-/Apple-Pay-Käufe fehlen in der Trade-Historie) – aktueller Kurs als Einstieg angenommen. Du kannst ihn unter Positionen korrigieren.")
+            notes.append(f"{asset}: Einkaufspreis unbekannt (weder in Trades noch in Apple-Pay-/Karten-Käufen oder Convert gefunden) – aktueller Kurs als Einstieg angenommen. Du kannst ihn unter Positionen korrigieren.")
         if r["earn"] > 0 or r["funding"] > 0:
             where = ", ".join(x for x, v in (("Earn", r["earn"]), ("Funding-Wallet", r["funding"])) if v > 0)
             notes.append(f"{asset}: Teil des Bestands liegt in {where} – für Stop/Verkauf ins Spot-Wallet übertragen")
+        if avg > 0 and q > 0 and not (entry_overrides and sym in entry_overrides):
+            cover = min(1.0, q / r["qty"]) if r["qty"] > 0 else 1.0
+            if cover < 0.8:
+                notes.append(f"{asset}: Einstiegspreis stammt nur aus {cover * 100:.0f} % deiner Menge (Rest: Geschenk/Übertrag/Belohnung?) – bei Bedarf unter Positionen korrigieren.")
         out[sym] = {"entry": avg, "qty": r["qty"], "spot_qty": r["spot"], "ts": last_buy, "source": "binance"}
     return out, usdt, notes

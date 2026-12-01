@@ -949,3 +949,57 @@ def test_pumped_coins_are_not_bought_and_reason_is_truthful():
     assert low.action == "HOLD" and "nötig" in low.why and "Aufwärtstrend" not in low.why  # echte Ursache statt „EMA9>EMA21“
     down = analyze(make_df(np.linspace(100, 50, 100)))
     assert down.action == "SELL" and "Abwärtstrend" in down.why
+
+
+# ---------- Einstiegspreis aus Karten-/Apple-Pay-Käufen und Convert ----------
+def _entry_client(fiat=None, conv=None, eur_trades=None, fail=False):
+    class C:
+        def balances(self): return {"XRP": 20.0}
+        def all_prices(self): return {"XRPUSDT": 0.95, "EURUSDT": 1.10}
+        def my_trades(self, s, limit=1000):
+            if s == "XRPEUR" and eur_trades is not None:
+                return eur_trades
+            return []
+        def fiat_buys(self, b, e):
+            if fail:
+                raise RuntimeError("keine Berechtigung")
+            return (fiat or []) if e > 0 and b < e and not getattr(self, "_done", False) and not setattr(self, "_done", True) else []
+        def convert_trades(self, b, e):
+            if fail:
+                raise RuntimeError("keine Berechtigung")
+            return (conv or []) if not getattr(self, "_cdone", False) and not setattr(self, "_cdone", True) else []
+    return C()
+
+
+def test_entry_price_from_apple_pay_and_convert_history(tmp_path):
+    from trading_bot import holdings
+    holdings._HIST.clear()
+    fiat = [{"cryptoCurrency": "XRP", "fiatCurrency": "EUR", "sourceAmount": "15.0", "obtainAmount": "6.0", "status": "Completed", "createTime": 1_000},
+            {"cryptoCurrency": "XRP", "fiatCurrency": "EUR", "sourceAmount": "99", "obtainAmount": "1", "status": "Failed", "createTime": 2_000}]    # fehlgeschlagen -> ignoriert
+    conv = [{"orderStatus": "SUCCESS", "fromAsset": "USDT", "fromAmount": "14", "toAsset": "XRP", "toAmount": "14", "createTime": 3_000}]
+    held, _, notes = holdings.from_exchange(_entry_client(fiat, conv), set())
+    # (15 € × 1,10 + 14 USDT) / (6 + 14) = (16,5 + 14) / 20 = 1,525
+    assert abs(held["XRPUSDT"]["entry"] - 1.525) < 1e-9
+    assert not any("Einkaufspreis unbekannt" in n for n in notes)
+
+
+def test_entry_price_from_eur_pair_trades_and_override_wins(tmp_path):
+    from trading_bot import holdings
+    holdings._HIST.clear()
+    t = [{"time": 1, "qty": "20", "price": "0.80", "isBuyer": True, "commission": "0", "commissionAsset": "BNB"}]    # 20 XRP @ 0,80 €
+    held, _, _ = holdings.from_exchange(_entry_client(eur_trades=t), set())
+    assert abs(held["XRPUSDT"]["entry"] - 0.88) < 1e-9                                                          # 0,80 € × 1,10
+    holdings._HIST.clear()
+    held2, _, _ = holdings.from_exchange(_entry_client(eur_trades=t), set(), 5.0, None, {"XRPUSDT": 0.9448})
+    assert held2["XRPUSDT"]["entry"] == 0.9448                                                                  # dein Wert hat Vorrang
+
+
+def test_history_endpoint_failure_falls_back_to_current_price():
+    from trading_bot import holdings
+    holdings._HIST.clear()
+    held, _, notes = holdings.from_exchange(_entry_client(fail=True), set())
+    assert abs(held["XRPUSDT"]["entry"] - 0.95) < 1e-9 and any("Einkaufspreis unbekannt" in n for n in notes)
+    holdings._HIST.clear()
+    fiat = [{"cryptoCurrency": "XRP", "fiatCurrency": "EUR", "sourceAmount": "8.0", "obtainAmount": "8.0", "status": "Completed", "createTime": 1}]
+    held2, _, notes2 = holdings.from_exchange(_entry_client(fiat), set())                                       # nur 8 von 20 Stück bekannt
+    assert any("nur aus 40 %" in n for n in notes2)

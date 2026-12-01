@@ -252,6 +252,25 @@ class BinanceClient:
     def all_prices(self) -> dict:
         return {x["symbol"]: float(x["price"]) for x in self._request("GET", self.data_url, "/api/v3/ticker/price")}
 
+    def fiat_buys(self, begin_ms: int, end_ms: int) -> list:
+        """Käufe mit Karte/Apple Pay ('Krypto kaufen'), nicht in myTrades enthalten. Fenster max. 90 Tage. Braucht nur Lese-Recht."""
+        out, page = [], 1
+        while page <= 5:
+            r = self._request("GET", self.trade_url, "/sapi/v1/fiat/payments",
+                              {"transactionType": 0, "beginTime": begin_ms, "endTime": end_ms, "page": page, "rows": 500}, signed=True)
+            rows = (r or {}).get("data") or []
+            out += rows
+            if len(rows) < 500:
+                break
+            page += 1
+        return out
+
+    def convert_trades(self, start_ms: int, end_ms: int) -> list:
+        """Convert-Verlauf (nicht in myTrades enthalten). Fenster max. 30 Tage."""
+        r = self._request("GET", self.trade_url, "/sapi/v1/convert/tradeFlow",
+                          {"startTime": start_ms, "endTime": end_ms, "limit": 1000}, signed=True)
+        return (r or {}).get("list") or []
+
     def my_trades(self, symbol: str, limit: int = 1000) -> list:
         return self._request("GET", self.trade_url, "/api/v3/myTrades",
                              {"symbol": symbol, "limit": limit}, signed=True)
