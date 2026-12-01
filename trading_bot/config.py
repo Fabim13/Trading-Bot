@@ -81,6 +81,7 @@ class Config:
     freigrenze_eur: float = 1000.0       # Freigrenze für private Veräußerungsgewinne pro Jahr
     news_on: bool = False                # Nachrichten-Warnschicht (Binance-Ankündigungen, Krypto-News)
     greed_limit: int = 75                # bei Fear&Greed darüber keine Käufe vorschlagen (0 = aus)
+    instalment_days: int = 7             # Abstand zwischen zwei Raten (Tage)
     instalments: int = 3                 # Kauf in so vielen Raten empfehlen
     # --- Langfrist-Modus: weite Stops, kein enges Ziel, kein Verkauf bei Kurzfrist-Signal ---
     longterm_mode: str = "auto"          # auto = wenn die Kaufgebühr das kurzfristige Ziel auffrisst; always; never
@@ -133,7 +134,7 @@ class Config:
             disabled_factors=[x.strip() for x in g("DISABLED_FACTORS", "").split(",") if x.strip()],
             min_24h_quote_volume=float(g("MIN_24H_QUOTE_VOLUME", "10000000")), blacklist=_list("BLACKLIST"),
             strategy_mode=g("STRATEGY_MODE", "beides").strip().lower(), longterm_max_rank=int(g("LONGTERM_MAX_RANK", "60")),
-            longterm_min_days=int(g("LONGTERM_MIN_DAYS", "730")), greed_limit=int(g("GREED_LIMIT", "75")), instalments=int(g("INSTALMENTS", "3")),
+            longterm_min_days=int(g("LONGTERM_MIN_DAYS", "730")), greed_limit=int(g("GREED_LIMIT", "75")), instalments=int(g("INSTALMENTS", "3")), instalment_days=int(g("INSTALMENT_DAYS", "7")),
             longterm_mode=g("LONGTERM_MODE", "auto").strip().lower(), longterm_assets=_list("LONGTERM_ASSETS"),
             longterm_stop_pct=float(g("LONGTERM_STOP_PCT", "50")), longterm_trail_pct=float(g("LONGTERM_TRAIL_PCT", "50")),
             longterm_tp_pct=float(g("LONGTERM_TP_PCT", "100")), longterm_risk_pct=float(g("LONGTERM_RISK_PCT", "10")),

@@ -1112,3 +1112,30 @@ def test_since_summary_detects_changes(tmp_path):
     assert "unter dem Stop" in txt and "neue Warnung" in txt and "nicht mehr im Bestand" in txt and "Neuer Kaufvorschlag: C" in txt
     assert "Depotwert" in txt
     assert since.load(str(tmp_path / "nix.json")) is None and since.summarize(None, [a], []) is None
+
+
+# ---------- Ratenplan merkt sich Käufe ----------
+def test_instalment_plan_tracks_purchases(tmp_path):
+    from trading_bot import plan
+    from trading_bot.advisor import HoldingAdvice
+    f = str(tmp_path / "plans.json")
+    day = 86_400_000
+    t0 = 1_800_000_000_000
+
+    class S:                       # Vorschlag mit Ratenplan
+        symbol, instalments, instalment_eur = "AUSDT", 3, 6.0
+    assert plan.update(f, [], [S()], t0) == {}                                         # Plan angelegt, noch nichts gekauft
+    a = HoldingAdvice("AUSDT", 1.0, 1.0, 6.0, 0.0, "HALTEN", "", 0.5)                   # Menge 6 -> Rate 1 gekauft
+    st = plan.update(f, [a], [], t0 + day)["AUSDT"]
+    assert st.done == 1 and st.n == 3 and not st.due and not st.finished
+    assert plan.describe(st, t0 + day)[1] == "wait" and "1 von 3" in plan.describe(st, t0 + day)[0]
+    st2 = plan.update(f, [a], [], t0 + 9 * day)["AUSDT"]                                # 8 Tage später: nächste Rate fällig
+    assert st2.due and plan.describe(st2, t0 + 9 * day)[1] == "due"
+    a2 = HoldingAdvice("AUSDT", 1.0, 1.0, 12.0, 0.0, "HALTEN", "", 0.5)                 # Menge verdoppelt -> Rate 2
+    assert plan.update(f, [a2], [], t0 + 10 * day)["AUSDT"].done == 2
+    tiny = HoldingAdvice("AUSDT", 1.0, 1.0, 12.1, 0.0, "HALTEN", "", 0.5)               # +0,8 % (z. B. Earn-Zinsen) zählt NICHT als Kauf
+    assert plan.update(f, [tiny], [], t0 + 11 * day)["AUSDT"].done == 2
+    a3 = HoldingAdvice("AUSDT", 1.0, 1.0, 20.0, 0.0, "HALTEN", "", 0.5)
+    fin = plan.update(f, [a3], [], t0 + 17 * day)["AUSDT"]
+    assert fin.finished and plan.describe(fin, t0 + 17 * day)[1] == "ok"
+    assert plan.update(f, [a3], [], t0 + 60 * day) == {}                                # abgeschlossene Pläne verfallen nach 30 Tagen

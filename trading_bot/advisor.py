@@ -1,5 +1,6 @@
 """Berater-Modus: prüft den Markt und gibt Kauf-/Verkaufsvorschläge. Es werden KEINE Orders gesendet
 und KEINE API-Keys benötigt (nur öffentliche Marktdaten)."""
+import os
 import time
 from dataclasses import dataclass, field, replace
 
@@ -16,6 +17,7 @@ from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_
 from .longterm import LongTermView, assess
 from .news import NewsProvider
 from .strategy import Signal, analyze
+from . import plan as plan_mod
 from .fmt import price as price_fmt, qty as qty_fmt
 
 
@@ -88,6 +90,7 @@ class HoldingAdvice:
     news: list = field(default_factory=list)
     addon: AddOn | None = None             # Nachkauf-Hinweis
     tax: object = None                     # Steuer-Hinweis (holdings.TaxInfo)
+    plan: object = None                    # Ratenplan-Stand (plan.PlanStatus)
 
 
 @dataclass
@@ -580,6 +583,13 @@ class Advisor:
                 ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"))
             except Exception:
                 ad.addon = None
+        try:                                                                       # Ratenplan: Käufe erkennen, Stand je Position
+            st = plan_mod.update(os.path.join(os.path.dirname(c.holdings_file) or ".", "plans.json"), advices, suggestions,
+                                 int(time.time() * 1000), c.instalment_days)
+            for ad in advices:
+                ad.plan = st.get(ad.symbol)
+        except Exception:
+            pass
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
         self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []

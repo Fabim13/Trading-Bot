@@ -12,6 +12,7 @@ DEFAULTS = {
     "settings_version": 3,
     "first_run_done": False,
     "strategy_mode": "beides (automatisch)",   # beides = je Coin prüfen · langfristig (halten, Verkauf nur im Notfall) · kurzfristig (Vorteil nicht belegt)
+    "instalment_days": 7,
     "instalments": 3,                 # Kauf in Raten (Langfrist): so viele Teilkäufe
     "greed_limit": 75,                # bei Fear&Greed darüber keine Käufe vorschlagen (0 = aus)
     "budget_eur": 100.0,
@@ -201,7 +202,7 @@ def to_config(s: dict) -> Config:
         min_position_eur=float(s["min_position_eur"]), max_position_eur=float(s["purchase_max_eur"]),
         purchase_min_eur=float(s["purchase_min_eur"]), purchase_max_eur=float(s["purchase_max_eur"]),
         max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
-        strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
+        strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), instalment_days=max(1, int(float(s.get("instalment_days", 7)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
         news_on=bool(s.get("news_on", True)), tax_info=bool(s.get("tax_info", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),

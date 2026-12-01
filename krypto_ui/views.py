@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
+from trading_bot import plan as plan_mod
 from trading_bot.portfolio import portfolio_risk
 
 from .theme import C, blend, font
@@ -268,6 +269,9 @@ class OverviewView(tk.Frame):
         ts_ = hold.tax_summary(a.tax, int(time.time() * 1000))
         if ts_:
             kv_row(body, "Steuer (Haltefrist)", ts_[0], C["pos"] if ts_[1] == "ok" else C["warn"], True)
+        if a.plan:
+            ptxt, plv = plan_mod.describe(a.plan, int(time.time() * 1000))
+            kv_row(body, "Ratenplan", ptxt, C["pos"] if plv in ("ok", "due") else C["mute"], plv == "due")
         ad = a.addon
         if ad:
             box = tk.Frame(body, bg=C["posbg"])
