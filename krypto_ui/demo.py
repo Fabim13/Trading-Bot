@@ -67,7 +67,7 @@ def demo_snapshot() -> Snapshot:
               {"symbol": "ADAUSDT", "status": "stop", "ret_pct": -1.6, "closed_ts": now - 9_000_000, "long_term": False},
               {"symbol": "XRPUSDT", "status": "abgelaufen", "ret_pct": 0.4, "closed_ts": now - 20_000_000, "long_term": False}]
     track = {"n_total": 14, "n_closed": 12, "n_open": 2, "wins": 7, "hit_rate": 7 / 12, "avg_ret": 0.31, "targets": 5, "stops": 5, "recent": recent}
-    return Snapshot(ts=time.time(), track=track, suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
+    return Snapshot(ts=time.time(), since=("Seit deinem letzten Besuch (28.11. 18:40, vor 3 Tagen)", [("neg", "Depotwert (ohne Käufe/Verkäufe): −2.4 %"), ("neg", "XRP: jetzt Verkaufshinweis – Verkaufssignal: EMA9<EMA21"), ("warn", "ETH: neue Warnung – Klage / Ermittlung (Cointelegraph)"), ("info", "Neuer Kaufvorschlag: SOL")]), track=track, suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
                     eur_rate=1.08, market={"fear_greed": 28, "btc_up": True, "breadth": 0.54}, scanned=30, universe={"mode": "auto", "wanted": 30, "min_volume": 1e7, "above_volume": 30, "fallback": ""}, no_buy_reasons=[("Bitcoin im Abwärtstrend – keine Käufe von Altcoins", 14), ("Kurs unter EMA200 (kein Kauf im Abwärtstrend)", 9), ("EMA9<EMA21 (Abwärtstrend)", 5)],
                     notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)", cash_usdt=64.2,
                     account_rows=[{"asset": "ETH", "qty": 0.0072, "spot": 0.0072, "earn": 0.0, "funding": 0.0, "value_usdt": 22.8, "status": "ok"},

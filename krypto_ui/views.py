@@ -61,6 +61,18 @@ class OverviewView(tk.Frame):
         for n in snap.notes:
             tk.Label(root, text="⚠  " + n, font=font(9), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=12, pady=6,
                      wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        if snap.since and snap.since[1] and not getattr(self, "_since_off", False):
+            title, rows = snap.since
+            box = tk.Frame(root, bg=C["accbg"])
+            box.pack(fill="x", padx=14, pady=(10, 0))
+            hd = tk.Frame(box, bg=C["accbg"])
+            hd.pack(fill="x")
+            tk.Label(hd, text="🕘 " + title, font=font(10, "bold"), fg=C["acc"], bg=C["accbg"], anchor="w", padx=12, pady=6).pack(side="left")
+            ttk.Button(hd, text="Ausblenden", command=lambda: (setattr(self, "_since_off", True), self.render(snap, cfg))).pack(side="right", padx=10, pady=4)
+            colors = {"pos": C["pos"], "neg": C["neg"], "warn": C["warn"], "info": C["text"]}
+            for lvl, txt in rows[:12]:
+                tk.Label(box, text="•  " + txt, font=font(9), fg=colors.get(lvl, C["text"]), bg=C["accbg"], anchor="w", padx=14, wraplength=1000, justify="left").pack(fill="x")
+            tk.Frame(box, height=6, bg=C["accbg"]).pack()
         if snap.error:
             tk.Label(root, text="Daten gerade nicht abrufbar: " + snap.error + "  – nächster Versuch automatisch.",
                      font=font(10), fg=C["neg"], bg=C["negbg"], anchor="w", padx=12, pady=8, wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))

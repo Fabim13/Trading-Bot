@@ -1,9 +1,12 @@
 """Hintergrund-Motor: Markt prüfen, Wächter ausführen – ohne die Oberfläche zu blockieren."""
 import logging
+import os
 import queue
 import threading
 import time
 from dataclasses import dataclass, field
+
+from trading_bot import since
 
 log = logging.getLogger("engine")
 
@@ -26,6 +29,7 @@ class Snapshot:
     universe: dict = field(default_factory=dict)       # wie viele Coins warum geprüft wurden
     no_buy_reasons: list = field(default_factory=list) # häufigste Gründe, warum kein Kaufvorschlag entstand
     account_rows: list = field(default_factory=list)   # Konto-Diagnose (jeder Bestand + Status)
+    since: object = None                               # „Seit deinem letzten Besuch“ (Titel, Zeilen)
 
 
 class QueueLogHandler(logging.Handler):
@@ -106,6 +110,10 @@ class Engine:
                 self.guardian = Guardian(c, client)
                 self.guard_msg = "Wächter: Testlauf (keine Orders)" if c.dry_run else "Wächter: LIVE (sichert & verkauft, kauft nie)"
         self.reload_flag = False
+        self.prev_seen = since.load(self._since_path())     # Zustand des LETZTEN Programmlaufs (bleibt für die ganze Sitzung gleich)
+
+    def _since_path(self):
+        return os.path.join(os.path.dirname(self.cfg.holdings_file) or ".", "last_seen.json")
 
     def _loop(self):
         while not self.stop_ev.is_set():
@@ -122,6 +130,11 @@ class Engine:
                 snap.track = dict(getattr(self.adv, "track", {}) or {})
                 snap.no_buy_reasons = list(getattr(self.adv, "no_buy_reasons", []) or [])
                 snap.account_rows = list(getattr(self.adv, "account_rows", []))
+                try:
+                    snap.since = since.summarize(self.prev_seen, snap.advices, snap.suggestions)
+                    since.save(self._since_path(), snap.advices, snap.suggestions)
+                except Exception as e2:
+                    log.info("Seit-letztem-Besuch nicht verfügbar: %s", str(e2)[:80])
             except Exception as e:
                 log.warning("Aktualisierung fehlgeschlagen: %s", str(e)[:200])
                 snap.error = str(e)[:300]

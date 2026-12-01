@@ -1087,3 +1087,28 @@ def test_portfolio_risk_stop_loss_and_concentration():
     assert portfolio_risk([]) is None
     gone = HoldingAdvice("DUSDT", 10.0, 4.0, 5.0, 0.0, "VERKAUFEN", "", 5.0)                # Kurs schon unter Stop -> kein weiterer Stop-Verlust
     assert portfolio_risk([gone]).stop_loss == 0
+
+
+# ---------- Seit deinem letzten Besuch ----------
+def test_since_summary_detects_changes(tmp_path):
+    import time as _t
+    from trading_bot import since
+    from trading_bot.advisor import HoldingAdvice, Suggestion
+    from trading_bot.news import NewsItem
+    f = str(tmp_path / "last_seen.json")
+    now = int(_t.time() * 1000)
+    old_a = HoldingAdvice("AUSDT", 1.0, 100.0, 10.0, 0.0, "HALTEN", "", 50.0)
+    old_b = HoldingAdvice("BUSDT", 1.0, 10.0, 5.0, 0.0, "HALTEN", "", 5.0)
+    since.save(f, [old_a, old_b], [], now_ms=now - 3 * 86_400_000)
+    prev = since.load(f)
+    assert prev and since.summarize(prev, [old_a], [], now_ms=now - 3 * 86_400_000 + 600_000) is None          # < 1 Std. -> nichts
+    a = HoldingAdvice("AUSDT", 1.0, 90.0, 10.0, 0.0, "VERKAUFEN", "Stop erreicht", 95.0)                        # −10 %, unter Stop
+    a.news = [NewsItem("danger", "delist", "Binance Will Delist A", "Binance", text="Delisting")]
+    sug = Suggestion.__new__(Suggestion)
+    sug.symbol = "CUSDT"
+    title, lines = since.summarize(prev, [a], [sug], now_ms=now)                                                # B fehlt, C neu vorgeschlagen
+    txt = " | ".join(t for _, t in lines)
+    assert "vor 3 Tagen" in title
+    assert "unter dem Stop" in txt and "neue Warnung" in txt and "nicht mehr im Bestand" in txt and "Neuer Kaufvorschlag: C" in txt
+    assert "Depotwert" in txt
+    assert since.load(str(tmp_path / "nix.json")) is None and since.summarize(None, [a], []) is None
