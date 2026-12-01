@@ -152,6 +152,8 @@ class SettingsView(tk.Frame):
         b = self._sec(root, "Analyse")
         self._check(b, "news_on", "Nachrichten-Warnungen", "Prüft Binance-Ankündigungen (Delisting, Monitoring-Tag) und Krypto-News auf Hack, Klage, Insolvenz. Binance-Delisting sperrt den Kaufvorschlag, alles andere ist nur ein Hinweis mit Link.")
         self._row(b, "Token-Freischaltungen", ttk.Entry(b, textvariable=self.v["token_unlocks"], width=58), "Eigene Liste bekannter Termine, z. B. „SUI 15.12.2026 4; ARB 16.03.2027 2,1“ (Coin, Datum, optional % der Umlaufmenge; getrennt durch Semikolon). Termine findest du kostenlos auf defillama.com/unlocks/calendar oder tokenomist.ai – einen kostenlosen Datenfeed gibt es nicht. Das Programm warnt 30 Tage vorher.")
+        self._check(b, "notify_popup", "Hinweisfenster bei wichtigen Ereignissen", "Kleines Fenster unten rechts bei neuem Kaufvorschlag, Verkaufshinweis oder Delisting-Warnung – solange das Programm läuft.")
+        self._check(b, "autostart", "Beim Windows-Start öffnen (minimiert)", "Trägt das Programm im Autostart des aktuellen Benutzers ein. Nur bei der installierten .exe unter Windows.")
         self._check(b, "update_check", "Beim Start auf neue Programmversion prüfen", "Fragt öffentlich bei GitHub nach dem neuesten Release und zeigt nur einen Hinweis mit Link – es wird nichts heruntergeladen.")
         self._check(b, "coin_info", "Coin-Steckbrief (CoinGecko)", "Marktkapitalisierung, Umlaufmenge, Verwässerung und Allzeithoch je Coin – nur beschreibend. Benötigt Internet; ohne Zugriff fehlt nur der Steckbrief.")
         self._check(b, "use_extras", "Zusatzdaten nutzen", "Handelsmenge, Stärke des Trends, größerer Zeitrahmen, Bitcoin, Stimmung der Anleger, Wetten mit geliehenem Geld, Kauf- und Verkaufsaufträge")

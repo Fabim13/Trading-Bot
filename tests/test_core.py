@@ -1248,3 +1248,49 @@ def test_restore_ignores_dangerous_paths(tmp_path):
     app.mkdir()
     done = backup.restore(z, str(app))
     assert done == ["data/plans.json"] and not (tmp_path / "evil.txt").exists() and not (tmp_path / "evil2.txt").exists()
+
+
+# ---------- Hinweisfenster-Ereignisse und Autostart ----------
+def test_alert_events_only_report_new_things():
+    from trading_bot import alerts
+    from trading_bot.advisor import HoldingAdvice
+    from trading_bot.news import NewsItem
+
+    class S:
+        symbol, eur_amount, horizon = "AUSDT", 18.0, "lang"
+    a = HoldingAdvice("BUSDT", 1.0, 1.0, 5.0, 0.0, "VERKAUFEN", "Stop erreicht", 0.5)
+    a.news = [NewsItem("danger", "delist", "Binance Will Delist B", "Binance", text="Delisting"), NewsItem("warn", "legal", "Klage", "X")]
+    ev, keys = alerts.events(None, [a], [S()])
+    assert ev == [] and len(keys) == 3                                              # erster Lauf: nur merken
+    ev2, keys2 = alerts.events(set(), [a], [S()])
+    titles = [t for _, t, _ in ev2]
+    assert "Neuer Kaufvorschlag: A" in titles and "B: Verkaufshinweis" in titles and "B: Warnung" in titles and len(ev2) == 3    # „warn“-News melden wir nicht
+    assert alerts.events(keys2, [a], [S()])[0] == []                                # nichts Neues -> keine Meldung
+
+
+def test_autostart_writes_and_removes_run_key():
+    from trading_bot import autostart
+
+    class Key:
+        def __init__(self, store): self.s = store
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    class Reg:
+        HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ = 1, 2, 3, 4
+        def __init__(self): self.store = {}
+        def OpenKey(self, root, path, res=0, access=0): return Key(self.store)
+        def SetValueEx(self, k, name, r, t, v): self.store[name] = v
+        def DeleteValue(self, k, name):
+            if name not in self.store:
+                raise FileNotFoundError
+            del self.store[name]
+        def QueryValueEx(self, k, name):
+            if name not in self.store:
+                raise OSError
+            return self.store[name], 1
+    reg = Reg()
+    assert autostart.apply(True, reg, '"C:\\x\\KryptoAssistent.exe" --minimiert') and autostart.is_enabled(reg)
+    assert reg.store["KryptoAssistent"].endswith("--minimiert")
+    assert autostart.apply(False, reg) and not autostart.is_enabled(reg) and autostart.apply(False, reg)      # zweimal ausschalten ist harmlos
+    assert autostart.apply(True, reg, None) is False                                                           # ohne .exe (Entwicklerlauf) kein Eintrag

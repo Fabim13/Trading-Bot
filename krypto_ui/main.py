@@ -47,6 +47,7 @@ class MainWindow(tk.Tk):
         self.engine = Engine(self.cfg, self.q)
         self.snap: Snapshot | None = None
         self.log_ring: collections.deque = collections.deque(maxlen=400)
+        self._alert_keys = None            # erster Lauf: nur merken, nichts melden
         self.known_buys, self._first = set(), True
         self.details: dict = {}
         self._build()
@@ -205,6 +206,10 @@ class MainWindow(tk.Tk):
     def apply_settings(self, s):
         st.save(s)
         self.settings, self.cfg = s, st.to_config(s)
+        if sys.platform == "win32" and getattr(sys, "frozen", False):                # Autostart-Eintrag an die Einstellung anpassen
+            from trading_bot import autostart
+            if autostart.apply(bool(s.get("autostart"))) is False and s.get("autostart"):
+                messagebox.showwarning("Autostart", "Der Autostart konnte nicht eingerichtet werden.")
         self.settingsv.load(s)
         self._badges()
         if self.engine.thread is None:
@@ -266,6 +271,15 @@ class MainWindow(tk.Tk):
         self._badges()
         self.sub.configure(text=f"Stand {time.strftime('%d.%m.%Y %H:%M', time.localtime(snap.ts))}  ·  {snap.scanned} Coins geprüft{(' (' + ('Top ' + str(snap.universe.get('wanted')) if snap.universe.get('mode') == 'auto' else 'eigene Liste') + ')') if snap.universe else ''}  ·  Bestände: {snap.source or 'manuell'}")
         self.set_status(snap.guardian)
+        if self.cfg.notify_popup:
+            from trading_bot import alerts
+            from . import popup
+            try:
+                ev, self._alert_keys = alerts.events(self._alert_keys, snap.advices, snap.suggestions)
+                if ev:
+                    popup.show(self, ev)
+            except Exception:
+                pass
         new = {s.symbol for s in snap.suggestions} - self.known_buys
         if new and not self._first:
             self.bell()
@@ -341,5 +355,8 @@ def run(argv=None):
         r = tk.Tk(); r.withdraw()
         messagebox.showinfo(APP_NAME, "Der Krypto-Assistent läuft bereits.")
         return 0
-    MainWindow().mainloop()
+    w = MainWindow()
+    if "--minimiert" in argv:
+        w.iconify()                                  # Autostart: leise im Hintergrund starten
+    w.mainloop()
     return 0

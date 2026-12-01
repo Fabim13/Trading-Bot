@@ -301,3 +301,18 @@ def test_selfcheck_dialog_renders(tmp_path, monkeypatch):
         d.destroy()
     finally:
         w.destroy()
+
+
+def test_popup_shows_and_closes(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui import popup
+    w = _window()
+    try:
+        p = popup.show(w, [("pos", "Neuer Kaufvorschlag: XRP", "Zum Halten – ca. 18 €"), ("neg", "ETH: Warnung", "Delisting (Binance)")], seconds=60)
+        w.update()
+        assert p is not None and p.winfo_exists()
+        p.destroy()
+        assert popup.show(w, []) is None
+    finally:
+        w.destroy()

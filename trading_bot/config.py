@@ -76,6 +76,7 @@ class Config:
     strategy_mode: str = "kurzfrist"     # "langfrist" = Standard der App; "kurzfrist" = kurze Trades (Vorteil NICHT belegt)
     longterm_max_rank: int = 60          # Robustheit: Platz beim Handelsvolumen höchstens
     longterm_min_days: int = 730         # Robustheit: mindestens so viele Tage Kurshistorie
+    notify_popup: bool = False           # Hinweisfenster bei wichtigen Ereignissen
     update_check: bool = False           # beim Start auf neue Programmversion prüfen (nur Hinweis)
     tax_info: bool = True                # Steuer-Hinweise (Haltefrist, Deutschland)
     tax_days: int = 365                  # Haltefrist in Tagen (§ 23 EStG: 1 Jahr)
