@@ -109,6 +109,7 @@ class SettingsView(tk.Frame):
         ttk.Checkbutton(row, text="Secret anzeigen", variable=self.show, command=lambda: self.secret.configure(show="" if self.show.get() else "•")).pack(side="left")
         ttk.Button(row, text="Verbindung testen", command=self._test).pack(side="left", padx=14)
         ttk.Button(row, text="Alles prüfen …", command=self._selfcheck).pack(side="left")
+        ttk.Button(row, text="Fehlerbericht speichern …", command=self.app.save_report).pack(side="left", padx=14)
         self._row(b, "", row)
 
         b = self._sec(root, "Welche Coins werden geprüft?")

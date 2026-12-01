@@ -1195,3 +1195,14 @@ def test_font_scale_setting():
     finally:
         theme.set_scale("normal")
     assert settings.validate(dict(settings.DEFAULTS, font_size="riesig")) and settings.validate(dict(settings.DEFAULTS, font_size="groß")) == []
+
+
+def test_error_report_contains_no_secrets():
+    from trading_bot import report
+    key = "A1b2C3d4" * 8
+    s = {"api_key": key, "api_secret": "S" * 64, "budget_eur": 100, "symbols": "BTCUSDT", "note": key}
+    class Snap:
+        ts, source, scanned, suggestions, advices, error, notes = 1_800_000_000.0, "Binance", 30, [1], [], f"Fehler mit {key}", ["Hinweis"]
+    txt = report.build(s, [f"12:00:00 INFO Schlüssel {key} verwendet", "13:00:00 WARNING Netz weg"], Snap(), [("Marktdaten", "ok", "gut")])
+    assert key not in txt and "S" * 64 not in txt                                     # weder Schlüssel noch Secret noch Schlüssel-ähnliche Texte
+    assert "api_key: [gesetzt]" in txt and "budget_eur: 100" in txt and "Netz weg" in txt and "Version:" in txt and "[ok] Marktdaten" in txt

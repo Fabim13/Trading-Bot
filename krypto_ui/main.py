@@ -1,3 +1,4 @@
+import collections
 import logging
 import logging.handlers
 import os
@@ -45,6 +46,7 @@ class MainWindow(tk.Tk):
         self.cfg = st.to_config(self.settings)
         self.engine = Engine(self.cfg, self.q)
         self.snap: Snapshot | None = None
+        self.log_ring: collections.deque = collections.deque(maxlen=400)
         self.known_buys, self._first = set(), True
         self.details: dict = {}
         self._build()
@@ -59,6 +61,20 @@ class MainWindow(tk.Tk):
                 self.after(400, self._wizard)
             else:
                 self.engine.start()
+
+    def save_report(self):
+        from tkinter import filedialog
+        from trading_bot import report
+        path = filedialog.asksaveasfilename(title="Fehlerbericht speichern", defaultextension=".txt", initialfile="krypto-fehlerbericht.txt", filetypes=[("Textdatei", "*.txt")])
+        if not path:
+            return
+        try:
+            txt = report.build(self.settings, list(self.log_ring), self.snap)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(txt)
+            messagebox.showinfo("Fehlerbericht", f"Gespeichert:\n{path}\n\nDie Datei enthält keine API-Schlüssel. Du entscheidest, wem du sie gibst.")
+        except OSError as e:
+            messagebox.showwarning("Fehlerbericht", f"Konnte nicht gespeichert werden: {e}")
 
     def _check_update(self):
         from trading_bot import updater
@@ -195,6 +211,7 @@ class MainWindow(tk.Tk):
                     self.set_status(f"{txt} {d}/{t}")
                 elif m[0] == "log":
                     self.logv.add(m[1], m[2], m[3])
+                    self.log_ring.append(f"{m[2]} {m[1]:7} {m[3]}")
                 elif m[0] == "selfcheck":
                     self.set_status("")
                     SelfCheckDialog(self, m[1])
