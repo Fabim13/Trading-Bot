@@ -15,7 +15,8 @@ from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys, stable_l
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .longterm import LongTermView, assess
-from .coininfo import CoinInfoProvider
+from .coininfo import CoinInfoProvider, refresh_notes as coininfo_refresh
+from . import unlocks as unlocks_mod
 from .news import NewsProvider
 from .strategy import Signal, analyze
 from . import plan as plan_mod
@@ -125,6 +126,8 @@ class Advisor:
         self.newsp = NewsProvider() if cfg.news_on else None
         self.news_status = ""
         self.coininfo = CoinInfoProvider() if getattr(cfg, "coin_info", False) else None
+        self.unlock_items = unlocks_mod.parse(getattr(cfg, "token_unlocks", ""))[0]
+        self.supply = unlocks_mod.SupplyHistory(os.path.join(os.path.dirname(cfg.holdings_file) or ".", "supply_history.json"))
         self.coininfo_map: dict = {}           # Kürzel -> CoinInfo für Vorschläge, Positionen und Marktübersicht
         self.lt_views: dict = {}
         self.universe_info: dict = {}
@@ -289,12 +292,18 @@ class Advisor:
             self.news_status = f"Nachrichten nicht verfügbar ({str(e)[:40]})"
 
     def _news_for(self, sym: str) -> list:
-        if not self.newsp:
-            return []
-        try:
-            return self.newsp.for_coin(sym[:-4] if sym.endswith("USDT") else sym)
+        base = sym[:-4] if sym.endswith("USDT") else sym
+        out = []
+        if self.newsp:
+            try:
+                out = list(self.newsp.for_coin(base))
+            except Exception:
+                out = []
+        try:                                                                       # eigene Freischaltungs-Termine (nur Hinweis)
+            out += unlocks_mod.warnings(self.unlock_items, base, int(time.time() * 1000))
         except Exception:
-            return []
+            pass
+        return out
 
     def _volume_ranks(self, tick: dict) -> dict:
         usdt = [s for s, x in tick.items() if s.endswith("USDT") and s[:-4] not in STABLES and not stable_like(x)]
@@ -591,7 +600,14 @@ class Advisor:
             try:
                 self.coininfo.refresh()
                 bases = {x.symbol[:-4] for x in suggestions} | {x.symbol[:-4] for x in advices} | {o.symbol[:-4] for o in overview[:60]}
+                now_ms = int(time.time() * 1000)
+                for info_b, info in sorted(getattr(self.coininfo, "by_symbol", {}).items(), key=lambda kv: kv[1].rank or 10**6)[:150]:
+                    self.supply.record(info_b, info.circulating, now_ms)           # Umlaufmenge aufzeichnen (beobachtetes Wachstum)
                 self.coininfo_map = {b: self.coininfo.get(b) for b in bases if self.coininfo.get(b)}
+                for info_b, info in self.coininfo_map.items():
+                    info.growth = self.supply.growth(info_b, now_ms)
+                    coininfo_refresh(info)
+                self.supply.save()
             except Exception:
                 self.coininfo_map = {}
         if getattr(self.client, "api_key", "") and hasattr(self.client, "earn_flexible") and any(ad for ad in advices):

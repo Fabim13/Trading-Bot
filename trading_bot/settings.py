@@ -44,6 +44,7 @@ DEFAULTS = {
     "refresh_minutes": 5,
     "news_on": True,
     "coin_info": True,
+    "token_unlocks": "",
     "tax_info": True,
     "tax_days": 365,
     "freigrenze_eur": 1000.0,
@@ -178,6 +179,10 @@ def validate(s: dict) -> list:
             errs.append("Steuer: Haltefrist 1–3650 Tage und Freigrenze ≥ 0 angeben.")
     except (TypeError, ValueError):
         errs.append("Steuer: Haltefrist und Freigrenze müssen Zahlen sein.")
+    from .unlocks import parse as _parse_unlocks
+    bad = _parse_unlocks(str(s.get("token_unlocks", "")))[1]
+    if bad:
+        errs.append("Token-Freischaltungen: „" + bad[0] + "“ nicht lesbar – Format: COIN TT.MM.JJJJ [Prozent], getrennt durch Semikolon.")
     if s["coin_mode"] == "list" and not _list(s["symbols"]):
         errs.append("Coin-Liste ist leer.")
     return errs
@@ -205,7 +210,7 @@ def to_config(s: dict) -> Config:
         max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
         strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), instalment_days=max(1, int(float(s.get("instalment_days", 7)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
-        news_on=bool(s.get("news_on", True)), coin_info=bool(s.get("coin_info", True)), tax_info=bool(s.get("tax_info", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
+        news_on=bool(s.get("news_on", True)), coin_info=bool(s.get("coin_info", True)), token_unlocks=str(s.get("token_unlocks", "")).strip(), tax_info=bool(s.get("tax_info", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
         longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),

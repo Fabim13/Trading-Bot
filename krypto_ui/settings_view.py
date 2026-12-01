@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days"):
+                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
         self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
@@ -140,6 +140,7 @@ class SettingsView(tk.Frame):
 
         b = self._sec(root, "Analyse")
         self._check(b, "news_on", "Nachrichten-Warnungen", "Prüft Binance-Ankündigungen (Delisting, Monitoring-Tag) und Krypto-News auf Hack, Klage, Insolvenz. Binance-Delisting sperrt den Kaufvorschlag, alles andere ist nur ein Hinweis mit Link.")
+        self._row(b, "Token-Freischaltungen", ttk.Entry(b, textvariable=self.v["token_unlocks"], width=58), "Eigene Liste bekannter Termine, z. B. „SUI 15.12.2026 4; ARB 16.03.2027 2,1“ (Coin, Datum, optional % der Umlaufmenge; getrennt durch Semikolon). Termine findest du kostenlos auf defillama.com/unlocks/calendar oder tokenomist.ai – einen kostenlosen Datenfeed gibt es nicht. Das Programm warnt 30 Tage vorher.")
         self._check(b, "coin_info", "Coin-Steckbrief (CoinGecko)", "Marktkapitalisierung, Umlaufmenge, Verwässerung und Allzeithoch je Coin – nur beschreibend. Benötigt Internet; ohne Zugriff fehlt nur der Steckbrief.")
         self._check(b, "use_extras", "Zusatzdaten nutzen", "Volumen, Trendstärke, übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding, Orderbuch")
         self._check(b, "use_model", "Wahrscheinlichkeitsmodell nutzen", "Prüft sich selbst und wird bei fehlender Güte ignoriert.")

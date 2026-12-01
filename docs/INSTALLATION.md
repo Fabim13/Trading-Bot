@@ -187,6 +187,7 @@ Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-
 - **Ratenplan:** „2 von 3 Raten gekauft – nächste ab …“, Käufe werden am gewachsenen Bestand erkannt; Abstand einstellbar.
 - **Export (CSV)** unter *Positionen*: Käufe und Verkäufe für die Steuererklärung.
 - **Langfrist-Bilanz:** Vorschläge werden nach 90 Tagen nach Gebühren mit Bitcoin verglichen.
+- **Token-Freischaltungen:** eigene Termin-Liste (Einstellungen → Analyse) mit Warnung 30 Tage vorher; ein kostenloser Datenfeed mit Terminen existiert nicht. Im Steckbrief außerdem „noch nicht im Umlauf“ und das selbst beobachtete Mengenwachstum.
 - **Coin-Steckbrief** (CoinGecko, im Detailfenster) und **Earn-Zins** deiner Coins (nur Lesen).
 
 ## Nachkaufen (seit v1.2.5)

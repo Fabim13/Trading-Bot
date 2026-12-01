@@ -23,12 +23,19 @@ class CoinInfo:
     ath_change_pct: float | None
     ath_date: str = ""
     notes: list = field(default_factory=list)         # [(Stufe 'warn'|'info', Text)]
+    growth: tuple | None = None                       # (beobachtetes Umlauf-Wachstum in %, Zeitraum in Tagen) aus eigener Aufzeichnung
 
     @property
     def float_pct(self) -> float | None:
         """Anteil der Menge im Umlauf an Maximal- (sonst Gesamt-)Menge in %."""
         base = self.max_supply or self.total_supply
         return self.circulating / base * 100 if (self.circulating and base) else None
+
+    @property
+    def locked_pct(self) -> float | None:
+        """Noch nicht im Umlauf befindliche Menge in % der heutigen Umlaufmenge (Obergrenze der möglichen Freischaltungen; Zeitplan unbekannt)."""
+        base = self.max_supply or self.total_supply
+        return (base - self.circulating) / self.circulating * 100 if (self.circulating and base and base > self.circulating) else None
 
     @property
     def dilution(self) -> float | None:
@@ -43,6 +50,16 @@ def _notes(i: CoinInfo) -> list:
         out.append(("warn", f"Erst {fp:.0f} % der {'Maximalmenge' if i.max_supply else 'Gesamtmenge'} sind im Umlauf – es können noch viele Coins hinzukommen (Verwässerung)."))
     elif fp is not None and fp >= 90:
         out.append(("info", f"{fp:.0f} % der {'Maximalmenge' if i.max_supply else 'Gesamtmenge'} sind im Umlauf – wenig neue Coins zu erwarten."))
+    lp = i.locked_pct
+    if lp is not None and lp >= 20:
+        out.append(("warn", f"Noch nicht im Umlauf: ca. {lp:.0f} % der heutigen Umlaufmenge. Wann sie freigegeben werden, ist hier unbekannt (Termine selbst prüfen und unter Einstellungen → Token-Freischaltungen eintragen)."))
+    if i.growth and i.growth[1] >= 14:
+        pct, span = i.growth
+        per30 = pct / span * 30
+        if per30 >= 3:
+            out.append(("warn", f"Die Umlaufmenge ist in {span:.0f} Tagen um {pct:.1f} % gewachsen (≈ {per30:.1f} % pro 30 Tage) – laufende Freigaben/Ausgabe (selbst beobachtet)."))
+        else:
+            out.append(("info", f"Umlaufmenge in {span:.0f} Tagen: {pct:+.1f} % (selbst beobachtet)."))
     if dl is not None and dl > 2:
         out.append(("warn", f"Vollverwässerte Bewertung = {dl:.1f}× Marktkapitalisierung – ein großer Teil der Coins ist noch nicht im Umlauf."))
     if i.max_supply is None and i.total_supply:
@@ -50,6 +67,10 @@ def _notes(i: CoinInfo) -> list:
     if i.rank and i.rank > 200:
         out.append(("warn", f"Marktrang {i.rank}: kleiner Coin – tendenziell größere Schwankungen und geringere Liquidität."))
     return out
+
+
+def refresh_notes(i: CoinInfo) -> None:
+    i.notes = _notes(i)
 
 
 class CoinInfoProvider:
@@ -103,6 +124,8 @@ def describe(i: CoinInfo) -> list:
     if i.market_cap_eur:
         v = i.market_cap_eur
         rows.append(("Marktkapitalisierung", (f"{_de(v / 1e9)} Mrd €" if v >= 1e9 else f"{_de(v / 1e6, 0)} Mio €") + (f"  ·  Rang {i.rank}" if i.rank else ""), "info"))
+    if i.locked_pct is not None:
+        rows.append(("Noch nicht im Umlauf", f"ca. {_de(i.locked_pct, 0)} % der heutigen Umlaufmenge", "warn" if i.locked_pct >= 20 else "info"))
     if i.float_pct is not None:
         rows.append(("Anteil im Umlauf", f"{i.float_pct:.0f} % der {'Maximalmenge' if i.max_supply else 'Gesamtmenge'}", "warn" if i.float_pct < 50 else "info"))
     if i.dilution is not None:

@@ -37,7 +37,8 @@ def test_coininfo_flags_dilution_and_describes_in_german_format():
     p.refresh()
     btc, sui = p.get("btc"), p.get("SUI")
     assert btc.name == "Bitcoin" and abs(btc.float_pct - 95.2) < 0.2 and not [n for n in btc.notes if n[0] == "warn"]
-    assert sui.float_pct == 41.0 and sui.dilution > 2 and len([n for n in sui.notes if n[0] == "warn"]) == 2          # wenig im Umlauf + hohe FDV
+    assert sui.float_pct == 41.0 and sui.dilution > 2 and len([n for n in sui.notes if n[0] == "warn"]) == 3          # noch nicht im Umlauf + wenig im Umlauf + hohe FDV
+    assert abs(sui.locked_pct - 143.9) < 0.1 and any("Noch nicht im Umlauf" in n[1] for n in sui.notes)
     rows = dict((a, b) for a, b, _ in describe(sui))
     assert rows["Marktkapitalisierung"].startswith("2,6 Mrd €") and "Rang 30" in rows["Marktkapitalisierung"]
     assert p.get("dup").name == "Big Dup"                                      # gleiche Kürzel: größerer Coin gewinnt
