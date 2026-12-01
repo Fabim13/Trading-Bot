@@ -271,7 +271,11 @@ class OverviewView(tk.Frame):
         spark(top, a.spark, 120, 38).pack(side="right")
         tk.Label(body, text=f"{fmt_qty(a.qty)} Stück · Einstieg {fmt_price(a.entry)}", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
         kv_row(body, "Aktuell", f"{fmt_price(a.price)}  ({a.pnl_pct:+.2f} %)", signed_color(a.pnl_pct), True)
-        kv_row(body, "Wert / Ergebnis", f"{a.qty * a.price:,.2f} USDT  ·  {(a.price - a.entry) * a.qty:+,.2f}")
+        val, res = a.qty * a.price, (a.price - a.entry) * a.qty
+        rate = self.app.snap.eur_rate if self.app.snap else None
+        kv_row(body, "Wert / Ergebnis", (f"{val / rate:,.2f} €  ·  {res / rate:+,.2f} €" if rate else f"{val:,.2f} USDT  ·  {res:+,.2f}"), signed_color(res))
+        if rate:
+            tk.Label(body, text=f"≈ {val:,.2f} USDT · {res:+,.2f} USDT", font=font(8), fg=C["mute"], bg=C["card"]).pack(anchor="e")
         levels(body, a.stop, a.entry, a.price, a.tp, 340).pack(pady=(6, 0))
         if a.hold:
             hb = tk.Frame(body, bg=C["card"])
@@ -392,8 +396,8 @@ class PositionsView(tk.Frame):
         self.snap = None
         wrap = tk.Frame(self, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
         wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
-        cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90),
-                ("action", "Empfehlung", 110), ("hold", "Halte-Check", 190), ("stop", "Stop", 100), ("note", "Hinweis", 330)]
+        cols = [("coin", "Coin", 80), ("qty", "Menge", 110), ("entry", "Einstieg", 110), ("price", "Aktuell", 110), ("pnl", "Ergebnis", 90), ("eur", "Wert (€)", 100),
+                ("action", "Empfehlung", 110), ("hold", "Trend-Lage", 190), ("stop", "Stop", 100), ("note", "Hinweis", 330)]
         self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings", selectmode="browse", height=4)
         for k, t, w in cols:
             self.tv.heading(k, text=t)
@@ -437,7 +441,8 @@ class PositionsView(tk.Frame):
             if len(short) > 70:
                 short = short[:67] + "…"
             self.tv.insert("", "end", iid=a.symbol, tags=("sell" if a.action == "VERKAUFEN" else "hold",), values=(
-                a.symbol[:-4], f"{fmt_qty(a.qty)}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %", a.action,
+                a.symbol[:-4], f"{fmt_qty(a.qty)}", fmt_price(a.entry), fmt_price(a.price), f"{a.pnl_pct:+.2f} %",
+                (f"{a.qty * a.price / snap.eur_rate:,.2f}" if snap.eur_rate else "–"), a.action,
                 hold_text(a.hold) if a.hold else "–", fmt_price(a.stop), short))
         for k in keep:
             if k in self.advices:

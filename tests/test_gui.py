@@ -372,3 +372,28 @@ def test_unexpected_gui_error_is_reported_not_swallowed(tmp_path, monkeypatch):
     finally:
         logging.getLogger("app").removeHandler(h)
         w.destroy()
+
+
+def test_positions_show_euro_values(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    w = _window()
+    try:
+        snap = demo_snapshot()
+        w.apply_snapshot(snap)
+        w.update()
+        vals = w.positions.tv.item("ETHUSDT")["values"]
+        a = next(x for x in snap.advices if x.symbol == "ETHUSDT")
+        assert "Wert (€)" in [w.positions.tv.heading(c)["text"] for c in w.positions.tv["columns"]]
+        assert f"{a.qty * a.price / snap.eur_rate:,.2f}" in [str(v) for v in vals]
+        def texts(widget):
+            for c in widget.winfo_children():
+                yield from texts(c)
+                try:
+                    yield c.cget("text")
+                except Exception:
+                    pass
+        assert any("€  ·" in t for t in texts(w.overview))                              # Karte: Wert und Ergebnis in Euro
+    finally:
+        w.destroy()
