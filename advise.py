@@ -5,24 +5,20 @@
   python advise.py --bought BTCUSDT 65000 0.0003   gekauften Coin eintragen (Preis, Menge)
   python advise.py --sold BTCUSDT           Position austragen
   python advise.py --holdings               eigene Positionen anzeigen
-  python advise.py --open                   Dashboard (data/dashboard.html) im Browser öffnen
 """
 import argparse
 import os
-import webbrowser
 
 from trading_bot import holdings as hold
 from trading_bot.advisor import Advisor, format_report
 from trading_bot.client import BinanceClient
 from trading_bot.config import Config
-from trading_bot.dashboard import build_dashboard
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--bought", nargs=3, metavar=("SYMBOL", "PREIS", "MENGE"))
     ap.add_argument("--sold", metavar="SYMBOL")
     ap.add_argument("--holdings", action="store_true")
-    ap.add_argument("--open", action="store_true", help="Dashboard im Browser öffnen")
     a = ap.parse_args()
     cfg = Config.from_env()
 
@@ -46,9 +42,3 @@ if __name__ == "__main__":
         os.makedirs("data", exist_ok=True)
         with open("data/last_advice.txt", "w", encoding="utf-8") as f:
             f.write(report)
-        page = os.path.abspath("data/dashboard.html")
-        with open(page, "w", encoding="utf-8") as f:
-            f.write(build_dashboard(cfg, *result, source=adv.source, notes=adv.notes, eur_rate=adv.eur_rate, market=adv.market))
-        print(f"\nDashboard: {page}")
-        if a.open:
-            webbrowser.open("file://" + page)

@@ -14,7 +14,6 @@ Prüft viele Coins (standardmäßig die 30 liquidesten, nicht nur Bitcoin), schl
 | Befehl | Zweck |
 |---|---|
 | `python run_gui.py` | Oberfläche starten (`--selftest` für einen Testlauf mit Demo-Daten) |
-| `python advise.py --open` | Bericht + HTML-Dashboard (`data/dashboard.html`) |
 | `python main.py --once` | Wächter ohne Oberfläche (CLI) |
 | `python backtest.py BTCUSDT 3000 --compare` / `--model` | Strategie bzw. Modellgüte an historischen Daten prüfen |
 

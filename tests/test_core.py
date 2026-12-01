@@ -183,20 +183,6 @@ def test_advisor_budget_in_eur_and_no_balance_needed(tmp_path):
     assert "EUR" in txt and "Wächter" in txt
 
 
-def test_dashboard_renders_and_escapes(tmp_path):
-    from trading_bot.advisor import HoldingAdvice, Overview, Suggestion
-    from trading_bot.dashboard import build_dashboard
-    cfg = Config(journal_file=str(tmp_path / "t.csv"), state_file=str(tmp_path / "s.json"), stop_file=str(tmp_path / "STOP"))
-    sp = [1.0, 1.1, 1.2, 1.15]
-    sug = [Suggestion("ETHUSDT", 100.0, 4, 100.2, 98.5, 103.0, 25.0, 0.25, 0.4, 0.75, ["<script>alert(1)</script>"], sp)]
-    adv = [HoldingAdvice("SOLUSDT", 90.0, 100.0, 1.0, 11.1, "HALTEN", "ok", 88.0, 95.0, sp)]
-    html = build_dashboard(cfg, sug, adv, [Overview("BTCUSDT", 5.0, "HOLD", 0, "x", sp)], source="manuell", eur_rate=1.1)
-    assert "<script>alert(1)" not in html and "&lt;script&gt;" in html          # kein HTML-Einschleusen
-    assert "ETH" in html and "Kaufvorschläge" in html and "<svg" in html and "€" in html
-    empty = build_dashboard(cfg, [], [], [])
-    assert "keine Kaufvorschläge" in empty and "Keine Positionen" in empty        # Leerzustände
-
-
 # ---------- Erweiterte Analyse ----------
 def ohlcv(n=300, drift=0.001, vol=0.004, seed=5):
     rng = np.random.default_rng(seed)
@@ -282,7 +268,6 @@ def test_context_provider_degrades_gracefully(monkeypatch):
 
 def test_advisor_evaluate_with_extras_and_model(tmp_path):
     from trading_bot.advisor import Advisor
-    from trading_bot.dashboard import build_dashboard
     from trading_bot.market_data import Context
 
     class Cl(AdvisorClient):
@@ -304,8 +289,6 @@ def test_advisor_evaluate_with_extras_and_model(tmp_path):
     df, dyn, sig, model = adv.evaluate("ETHUSDT", t)
     assert model is not None and sig.prob is not None and sig.ev_pct is not None and sig.factors
     assert adv.market["fear_greed"] == 15 and dyn.stop_loss_pct >= cfg.atr_sl_min
-    html = build_dashboard(cfg, [], [], [], market=adv.market)
-    assert "Stimmung 15/100" in html and "Bitcoin-Trend" in html
 
 
 # ---------- Viele Coins ----------
