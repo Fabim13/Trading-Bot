@@ -31,6 +31,8 @@ def resource(path: str) -> str:
 class MainWindow(tk.Tk):
     def __init__(self, start_engine: bool = True):
         super().__init__()
+        self.settings = st.load()
+        theme.set_scale(self.settings.get("font_size", "normal"))
         theme.setup(self)
         self.title(APP_NAME)
         self.geometry("1200x820")
@@ -40,7 +42,6 @@ class MainWindow(tk.Tk):
         except Exception:
             pass
         self.q: queue.Queue = queue.Queue()
-        self.settings = st.load()
         self.cfg = st.to_config(self.settings)
         self.engine = Engine(self.cfg, self.q)
         self.snap: Snapshot | None = None

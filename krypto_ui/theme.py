@@ -6,6 +6,14 @@ C = dict(bg="#0f1318", card="#171c24", card2="#1e2531", line="#2a313c", text="#e
          acc="#5b8cff", acc2="#476fe0", pos="#34d399", neg="#f87171", warn="#fbbf24",
          posbg="#12302a", negbg="#35191b", warnbg="#33280f", accbg="#1a2540")
 FAMILY = "TkDefaultFont"
+SCALE = 1.0                      # Schriftgröße: 0.9 klein · 1.0 normal · 1.2 groß · 1.4 sehr groß (wirkt nach Neustart)
+SCALES = {"klein": 0.9, "normal": 1.0, "groß": 1.2, "sehr groß": 1.4}
+
+
+def set_scale(name_or_factor) -> float:
+    global SCALE
+    SCALE = SCALES.get(str(name_or_factor).lower()) or (float(name_or_factor) if str(name_or_factor).replace(".", "", 1).isdigit() else 1.0)
+    return SCALE
 
 
 def blend(c1: str, c2: str, t: float) -> str:
@@ -15,7 +23,7 @@ def blend(c1: str, c2: str, t: float) -> str:
 
 
 def font(size=10, weight="normal"):
-    return (FAMILY, size, weight)
+    return (FAMILY, max(7, round(size * SCALE)), weight)
 
 
 def setup(root: tk.Tk) -> None:
@@ -37,7 +45,7 @@ def setup(root: tk.Tk) -> None:
     st.configure("TNotebook.Tab", background=C["bg"], foreground=C["mute"], padding=(18, 10), borderwidth=0, bordercolor=C["bg"], lightcolor=C["bg"], darkcolor=C["bg"], font=font(10, "bold"))
     st.map("TNotebook.Tab", background=[("selected", C["card"]), ("active", C["card2"])], foreground=[("selected", C["text"])],
            bordercolor=[("selected", C["card"])], lightcolor=[("selected", C["card"])], darkcolor=[("selected", C["card"])])
-    st.configure("Treeview", background=C["card"], fieldbackground=C["card"], foreground=C["text"], rowheight=30,
+    st.configure("Treeview", background=C["card"], fieldbackground=C["card"], foreground=C["text"], rowheight=round(30 * max(1.0, SCALE)),
                  borderwidth=0, font=font(10))
     st.configure("Treeview.Heading", background=C["card2"], foreground=C["mute"], relief="flat", padding=(8, 7), font=font(9, "bold"))
     st.map("Treeview", background=[("selected", C["accbg"])], foreground=[("selected", C["text"])])

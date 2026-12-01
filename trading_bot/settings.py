@@ -45,6 +45,7 @@ DEFAULTS = {
     "news_on": True,
     "coin_info": True,
     "token_unlocks": "",
+    "font_size": "normal",
     "update_check": True,
     "tax_info": True,
     "tax_days": 365,
@@ -175,6 +176,8 @@ def validate(s: dict) -> list:
             errs.append("Mindest-Handelsvolumen: bitte 0 bis 5000 Mio USDT angeben.")
     except (TypeError, ValueError):
         errs.append("Mindest-Handelsvolumen muss eine Zahl sein.")
+    if str(s.get("font_size", "normal")).lower() not in ("klein", "normal", "groß", "sehr groß"):
+        errs.append("Schriftgröße: klein, normal, groß oder sehr groß wählen.")
     try:
         if not 1 <= int(float(s.get("tax_days", 365))) <= 3650 or float(s.get("freigrenze_eur", 1000)) < 0:
             errs.append("Steuer: Haltefrist 1–3650 Tage und Freigrenze ≥ 0 angeben.")

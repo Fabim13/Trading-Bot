@@ -1183,3 +1183,15 @@ def test_updater_compares_versions_and_is_harmless_offline():
             return R()
     assert updater.check(session=S("v99.0.0")) == ("99.0.0", "https://example.invalid/r")
     assert updater.check(session=S("v0.0.1")) is None and updater.check(session=S("x", fail=True)) is None
+
+
+def test_font_scale_setting():
+    from trading_bot import settings
+    from krypto_ui import theme
+    try:
+        assert theme.set_scale("groß") == 1.2 and theme.font(10)[1] == 12 and theme.font(8)[1] == 10
+        assert theme.set_scale("klein") == 0.9 and theme.font(10)[1] == 9
+        assert theme.set_scale("unsinn") == 1.0
+    finally:
+        theme.set_scale("normal")
+    assert settings.validate(dict(settings.DEFAULTS, font_size="riesig")) and settings.validate(dict(settings.DEFAULTS, font_size="groß")) == []

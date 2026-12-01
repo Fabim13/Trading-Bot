@@ -56,8 +56,11 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks"):
+                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks", "font_size"):
             self.v[k] = tk.StringVar()
+        b = self._sec(root, "Darstellung", "Schriftgröße der ganzen Oberfläche. Die Änderung wirkt nach einem Neustart des Programms.")
+        self._row(b, "Schriftgröße", ttk.Combobox(b, textvariable=self.v["font_size"], values=["klein", "normal", "groß", "sehr groß"], state="readonly", width=14), "„groß“ hilft bei kleinen Bildschirmen mit hoher Auflösung oder wenn dir Texte zu klein sind.")
+
         b = self._sec(root, "Budget & Risiko", "Daraus berechnet der Assistent jeden Kaufbetrag. Beispiel: 100 EUR Budget, Profil „vorsichtig“ → ein Stop-Loss kostet dich höchstens ca. 1 EUR.")
         self._row(b, "Budget (EUR)", ttk.Entry(b, textvariable=self.v["budget_eur"], width=12), "Gesamtbetrag, den du einsetzen willst (mind. 10).")
         cb = ttk.Combobox(b, textvariable=self.v["risk_profile"], values=list(st.RISK_PROFILES), state="readonly", width=18)
