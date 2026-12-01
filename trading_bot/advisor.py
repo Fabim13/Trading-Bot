@@ -175,11 +175,11 @@ class Advisor:
         if reason:
             action, note = "VERKAUFEN", f"{reason} erreicht"
         elif sig.action == "SELL" and not lt:
-            action, note = "VERKAUFEN", "Verkaufssignal: " + "; ".join(sig.reasons[:2])
+            action, note = "VERKAUFEN", "Verkaufshinweis: " + "; ".join(sig.reasons[:2])
         else:
             action = "HALTEN"
-            note = (f"Langfrist-Modus: weiter Stop bei {price_fmt(stop)} (−{c.stop_loss_pct:.0f} % bzw. {c.trailing_stop_pct:.0f} % unter dem Höchstkurs)" if lt
-                    else f"Stop-Loss bei Binance auf {price_fmt(stop)} setzen/nachziehen")
+            note = (f"Langfrist-Modus: Notfall-Verkauf, falls der Kurs auf {price_fmt(stop)} fällt ({c.stop_loss_pct:.0f} % unter deinem Einstieg bzw. {c.trailing_stop_pct:.0f} % unter dem Höchstkurs)" if lt
+                    else f"Verlustgrenze (Stop-Loss) bei Binance auf {price_fmt(stop)} setzen oder nachziehen")
         model = prob = ev = None
         if self.cfg.use_model and getattr(self.client, "history", None):
             try:
@@ -277,7 +277,7 @@ class Advisor:
         add_qty = amount * self.eur_rate * (1 - fee) / a.price
         new_entry = (a.qty * a.entry + amount * self.eur_rate) / (a.qty + add_qty)
         n_r = max(1, min(int(c.instalments), amount // 5))
-        why = [f"Robustheit {lv.quality}/100 (etabliert, liquide, kein Absturz)"]
+        why = [f"Zuverlässigkeit des Coins {lv.quality} von 100 (lange am Markt, gut handelbar, kein Absturz)"]
         why.append(f"Kurs {abs(dip):.0f} % unter deinem Einstieg – ein Nachkauf senkt deinen Durchschnitts-Einstieg" if kind == "guenstiger"
                    else f"Position erst {value_eur / cap_eur * 100:.0f} % des erlaubten Anteils ({cap_eur:.0f} € je Coin)")
         return AddOn(kind, float(amount), add_qty, new_entry, dip, n_r, amount / n_r, why)
@@ -329,10 +329,10 @@ class Advisor:
             action = "BUY" if (lv.eligible and lv.quality >= 70) else "HOLD"
             why = ""
             if action == "BUY" and fg is not None and c.greed_limit and fg > c.greed_limit:
-                action, why = "HOLD", f"Extreme Gier (Fear&Greed {fg}/100) – historisch die schlechteste Einstiegszeit"
+                action, why = "HOLD", f"Die Anleger sind überschwänglich (Stimmungswert {fg} von 100) – das war historisch die schlechteste Zeit zum Einstieg"
             if action == "HOLD" and not why:
                 neg = [r for r in lv.reasons if r[1] < 0]
-                why = neg[0][2] if neg else f"Robustheit {lv.quality}/100 – unter der Empfehlungsschwelle (70)"
+                why = neg[0][2] if neg else f"Der Coin ist nur mittelmäßig zuverlässig (Wertung {lv.quality} von 100, empfohlen ab 70)"
             out.append((sym, t, df, c, Signal(action, lv.quality, t["price"], [r[2] for r in lv.reasons], factors=list(lv.reasons), why=why), None))
         return out
 
@@ -661,40 +661,40 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
                 L.append(f"  [NACHKAUF] {a.symbol}: ca. {a.addon.eur:.0f} € ({'; '.join(a.addon.reasons)}) → neuer Ø-Einstieg {price_fmt(a.addon.new_entry)}")
             L.append(f"  [{a.action}] {a.symbol}: Kauf {price_fmt(a.entry)} → jetzt {price_fmt(a.price)} ({a.pnl_pct:+.2f}%) | {a.note}")
             if a.hold:
-                L.append(f"      Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
+                L.append(f"      Trend-Lage: {a.hold.verdict} (Bewertung {a.hold.score:+d}) – {a.hold.summary}")
         L.append("")
     if suggestions:
         tot = sum(x.eur_amount or 0 for x in suggestions)
         L.append("KAUFVORSCHLÄGE" + (f" – Einkaufsrunde: insgesamt {tot:.0f} € auf {len(suggestions)} Coin(s)" if tot else ""))
         for s in suggestions:
-            L += [f"  >> {s.symbol}  (Score {s.score})",
+            L += [f"  >> {s.symbol}  (Bewertung {s.score})",
                   (f"     Kaufen:      {s.eur_amount:.0f} € (≈ {s.size_usdt:.2f} USDT) = ca. {qty_fmt(s.qty)} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {price_fmt(s.entry_max)} (aktuell {price_fmt(s.price)})" if s.eur_amount else f"     Kaufen:      ca. {s.size_usdt:.2f} USDT{eur(s.size_usdt)} = {qty_fmt(s.qty)} {s.symbol[:-4]}; nur kaufen, solange Kurs <= {price_fmt(s.entry_max)} (aktuell {price_fmt(s.price)})"),
-                  f"     Stop-Loss:   {price_fmt(s.stop)}  → max. Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
-                  f"     Take-Profit: {price_fmt(s.tp)}  → Ziel ca. +{s.reward_usdt:.2f} USDT",
-                  "     Nach dem Kauf: Der Wächter (python main.py) sichert die Position automatisch mit Stop-Loss + Take-Profit ab.",
+                  f"     Verlustgrenze (Stop-Loss): {price_fmt(s.stop)}  → größter Verlust ca. {s.risk_usdt:.2f} USDT{eur(s.risk_usdt)}",
+                  f"     Gewinnziel (Take-Profit):  {price_fmt(s.tp)}  → Gewinn ca. +{s.reward_usdt:.2f} USDT",
+                  "     Nach dem Kauf sichert der Wächter die Position automatisch mit einer Verlustgrenze und einem Gewinnziel bei Binance ab.",
                   "     Gründe: " + "; ".join(s.reasons)]
             if s.lt:
-                L.append(f"     Trend-Lage: {s.lt.verdict} (Score {s.lt.score:+d}) – {s.lt.summary}")
+                L.append(f"     Trend-Lage: {s.lt.verdict} (Bewertung {s.lt.score:+d}) – {s.lt.summary}")
             if s.long_term_only:
-                L.append(f"     ⚠ Nur langfristig sinnvoll: Gebühren ≈ kurzfristiges Ziel. Wächter sichert im Langfrist-Modus (Stop −{s.sl_pct:.0f} %, kein enges Ziel).")
+                L.append(f"     ⚠ Nur langfristig sinnvoll: Die Gebühren würden einen kurzen Gewinn fast auffressen. Der Wächter sichert im Langfrist-Modus mit einer weiten Verlustgrenze (−{s.sl_pct:.0f} %) ohne enges Gewinnziel.")
             if s.topup_eur > 0.5:
                 L.append(f"     Konto aufladen: Es fehlen noch ca. {s.topup_eur:.0f} € Guthaben für diesen Kauf (Spot-Kauf vom Konto).")
             if s.breakeven_pct > 0.5:
                 L.append(f"     Gebühren: ca. {s.buy_fee_eur:.2f} € Kaufgebühr – der Kurs muss erst um {s.breakeven_pct:.1f} % steigen, damit Kauf+Verkauf gedeckt sind." if s.buy_fee_eur else f"     Gebühren: Kurs muss erst um {s.breakeven_pct:.1f} % steigen.")
             if s.edge and s.edge.get('hit_rate') is not None:
                 e = s.edge
-                L.append(f"     Signal-Historie: {e['hit_rate'] * 100:.0f}% Treffer bei {e['n_eff']} unabhängigen Signalen (Basis {e['base_rate'] * 100:.0f}%, Erwartungswert {e['ev_pct']:+.2f}%)")
+                L.append(f"     Frühere Signale bei diesem Coin: {e['hit_rate'] * 100:.0f} % trafen zu ({e['n_eff']} voneinander unabhängige Fälle; zufällig wären {e['base_rate'] * 100:.0f} % zu erwarten), im Schnitt {e['ev_pct']:+.2f} % pro Trade")
             if s.prob is not None:
                 m = s.model_metrics
-                L.append(f"     Modell: {s.prob * 100:.0f}% Chance, Ziel vor Stop zu erreichen (Erwartungswert {s.ev_pct:+.2f}% pro Trade) – "
-                         f"Güte AUC {m.get('auc', '?')}, {s.model_note}")
+                L.append(f"     Rechenmodell: {s.prob * 100:.0f} % Chance, das Gewinnziel vor der Verlustgrenze zu erreichen (im Schnitt {s.ev_pct:+.2f} % pro Trade) – "
+                         f"Trefferqualität {m.get('auc', '?')} (0,5 = Zufall), {s.model_note}")
             if s.range_low:
-                L.append(f"     Statistische 1σ-Spanne ({cfg.forecast_horizon} Kerzen): {price_fmt(s.range_low)} – {price_fmt(s.range_high)}  (ATR {s.atr_pct:.2f}%, Stop {s.sl_pct:.1f}% / Ziel {s.tp_pct:.1f}%)")
+                L.append(f"     Üblicher Schwankungsbereich (in etwa 2 von 3 Fällen, {cfg.forecast_horizon} Kerzen): {price_fmt(s.range_low)} – {price_fmt(s.range_high)}  (typische Schwankung {s.atr_pct:.2f} %, Verlustgrenze {s.sl_pct:.1f} % / Gewinnziel {s.tp_pct:.1f} %)")
     else:
         L.append("KEINE KAUFVORSCHLÄGE – abwarten ist auch eine Entscheidung.")
     if overview:
         L += ["", "WEITERE COINS"]
         for o in overview:
-            L.append(f"  {o.symbol:10} {o.price:>12.4f}  {o.action:10} Score {o.score:+d}  {o.note}")
+            L.append(f"  {o.symbol:10} {o.price:>12.4f}  {o.action:10} Bewertung {o.score:+d}  {o.note}")
     L += ["", "Hinweis: Keine Anlageberatung. Vorschläge gelten nur für die aktuelle Kerze – bei Verspätung neu prüfen."]
     return "\n".join(L)

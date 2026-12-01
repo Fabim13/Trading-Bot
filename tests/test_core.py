@@ -225,9 +225,9 @@ def test_btc_downtrend_blocks_buys_and_model_veto():
     if ok.action == "BUY":                                            # nur prüfen, wenn der Kern kaufen würde
         assert analyze(df, min_buy_score=1, ctx=Context(btc_up=False), use_extras=True).action == "HOLD"
         veto = analyze(df, min_buy_score=1, prob=0.2, ev_pct=-0.5, model_useful=True)
-        assert veto.action == "HOLD" and "Modell" in veto.reasons[-1]
+        assert veto.action == "HOLD" and "Rechenmodell" in veto.reasons[-1]
         ignored = analyze(df, min_buy_score=1, prob=0.2, ev_pct=-0.5, model_useful=False)
-        assert ignored.action == "BUY" and "ohne nachweisbare" in ignored.model_note   # unnützes Modell wird ignoriert
+        assert ignored.action == "BUY" and "nicht aussagekräftig" in ignored.model_note   # unnützes Modell wird ignoriert
 
 
 def test_model_detects_skill_and_noise():
@@ -824,10 +824,10 @@ def test_universe_volume_filter_fallback_and_reasons(tmp_path):
     assert any("nicht ladbar" in n for n in bad.notes)
 
     # 3) Gründe ohne Kaufvorschlag
-    ov = [Overview("A", 1, "HOLD", 0, "Kurs unter EMA200 (kein Kauf im Abwärtstrend)")] * 3 + [Overview("B", 1, "SELL", -2, "RSI 72 überkauft"),
-                                                                                              Overview("C", 1, "HOLD", 0, "RSI 75 überkauft")]
+    ov = [Overview("A", 1, "HOLD", 0, "Der Kurs liegt unter seinem Langzeit-Durchschnitt – kein Kauf in einem langen Abwärtstrend")] * 3 + [Overview("B", 1, "SELL", -2, "Der Kurs ist in 24 Stunden um 72 % gestiegen – kein Hinterherkaufen"),
+                                                                                              Overview("C", 1, "HOLD", 0, "Der Kurs ist in 24 Stunden um 75 % gestiegen – kein Hinterherkaufen")]
     top = explain_no_buys(ov)
-    assert top[0] == ("Kurs unter EMA200 (kein Kauf im Abwärtstrend)", 3) and top[1][1] == 2 and "RSI … überkauft" in top[1][0]
+    assert top[0] == ("Der Kurs liegt unter seinem Langzeit-Durchschnitt – kein Kauf in einem langen Abwärtstrend", 3) and top[1][1] == 2 and "um … % gestiegen" in top[1][0]
 
 
 def test_min_volume_setting_and_default(tmp_path, monkeypatch):
@@ -944,11 +944,11 @@ def test_pumped_coins_are_not_bought_and_reason_is_truthful():
     base = analyze(df, {"quote_volume": 1e9, "change_pct": 1.0}, 0, 1)
     if base.action == "BUY":
         pump = analyze(df, {"quote_volume": 1e9, "change_pct": 101.4}, 0, 1)
-        assert pump.action == "HOLD" and "Pump" in pump.why and "101" in pump.why
+        assert pump.action == "HOLD" and "Kurssprung" in pump.why and "101" in pump.why
     low = analyze(df, {"quote_volume": 1e9, "change_pct": 1.0}, 0, 9)                  # Score reicht nicht
     assert low.action == "HOLD" and "nötig" in low.why and "Aufwärtstrend" not in low.why  # echte Ursache statt „EMA9>EMA21“
     down = analyze(make_df(np.linspace(100, 50, 100)))
-    assert down.action == "SELL" and "Abwärtstrend" in down.why
+    assert down.action == "SELL" and "Der Kurs fällt" in down.why
 
 
 # ---------- Einstiegspreis aus Karten-/Apple-Pay-Käufen und Convert ----------

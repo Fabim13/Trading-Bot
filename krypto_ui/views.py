@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
 from trading_bot import coininfo as coininfo_mod
+from trading_bot.plain import FACTOR_LABELS
 from trading_bot import plan as plan_mod
 from trading_bot.portfolio import portfolio_risk
 
@@ -200,7 +201,7 @@ class OverviewView(tk.Frame):
         tk.Label(l, text=" /USDT", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left", pady=(5, 0))
         if s.horizon:
             badge(l, "Zum Halten" if s.horizon == "lang" else "Kurzer Trade", "acc" if s.horizon == "lang" else "warn").pack(side="left", padx=(8, 0))
-        badge(l, f"Score {s.score:+d}", "pos").pack(side="left", padx=8)
+        badge(l, f"Bewertung {s.score:+d}", "pos").pack(side="left", padx=8)
         spark(top, s.spark, 120, 38).pack(side="right")
         per = f"Kurs {fmt_price(s.price)} USDT" + (f"  ·  ≈ {s.price / self.app.snap.eur_rate:,.3f} € pro Stück" if (self.app.snap and self.app.snap.eur_rate) else "")
         tk.Label(body, text=per, font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w")
@@ -211,23 +212,23 @@ class OverviewView(tk.Frame):
         kv_row(body, "Menge", f"{fmt_qty(s.qty)} {s.symbol[:-4]}")
         kv_row(body, "Nur kaufen bis", fmt_price(s.entry_max))
         if s.long_term_only:
-            kv_row(body, f"Max. Verlust beim Stop (−{s.sl_pct:.0f} %)", f"−{s.risk_usdt:,.2f} USDT", C["warn"])
+            kv_row(body, f"Größter Verlust bei der Notfall-Verlustgrenze (−{s.sl_pct:.0f} %)", f"−{s.risk_usdt:,.2f} USDT", C["warn"])
             tk.Label(body, text=f"Notfall-Stop bei {fmt_price(s.stop)} · kein Kursziel – zum Halten gedacht", font=font(9), fg=C["mute"], bg=C["card"]).pack(anchor="w", pady=(4, 0))
             if s.instalments > 1:
                 kv_row(body, "Kauf in Raten", f"{s.instalments} × ca. {s.instalment_eur:.0f} €", bold=True)
             v = s.lv
             if v:
-                kv_row(body, "Robustheit", f"{v.quality}/100 · {v.history_days / 365:.1f} Jahre Historie · Volumen-Rang {v.vol_rank}", C["pos"] if v.quality >= 70 else C["warn"], True)
+                kv_row(body, "Zuverlässigkeit des Coins", f"{v.quality} von 100 · {v.history_days / 365:.1f} Jahre am Markt · Handelsrang {v.vol_rank}", C["pos"] if v.quality >= 70 else C["warn"], True)
                 if v.typical_dd is not None and v.worst_dd is not None:
                     kv_row(body, "Typischer / schlimmster Rückgang", f"−{abs(v.typical_dd):.0f} % / −{abs(v.worst_dd):.0f} %", C["warn"])
             if s.greed is not None and s.greed >= 60:
                 tk.Label(body, text=f"Stimmung: Gier ({s.greed}) – etwas warten kann sinnvoll sein.", font=font(9), fg=C["warn"], bg=C["card"]).pack(anchor="w")
         else:
-            kv_row(body, "Max. Verlust / Ziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
+            kv_row(body, "Größter Verlust / Gewinnziel", f"−{s.risk_usdt:,.2f} / +{s.reward_usdt:,.2f} USDT")
             levels(body, s.stop, s.price, s.price, s.tp, 340).pack(pady=(6, 0))
             if s.prob is not None:
-                kv_row(body, "Chance „Ziel vor Stop“", f"{s.prob * 100:.0f} %", bold=True)
-                kv_row(body, "Erwartungswert / Trade", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
+                kv_row(body, "Chance, das Gewinnziel vor der Verlustgrenze zu erreichen", f"{s.prob * 100:.0f} %", bold=True)
+                kv_row(body, "Erwarteter Gewinn je Trade (Durchschnitt)", f"{(s.ev_pct or 0):+.2f} %", signed_color(s.ev_pct or 0), True)
         if s.horizon == "kurz":
             tk.Label(body, text="Kurzer Trade (Tage): Der Coin besteht den Langfrist-Check nicht. Für kurze Signale ist an echten Daten kein Vorteil belegt – nur mit Geld, dessen Verlust du verkraftest.",
                      font=font(9), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=8, pady=4, wraplength=340, justify="left").pack(fill="x", pady=(8, 0))
@@ -237,12 +238,12 @@ class OverviewView(tk.Frame):
         if s.topup_eur > 0.5:
             kv_row(body, "Konto aufladen", f"noch ca. {s.topup_eur:.0f} € einzahlen", C["warn"], True)
         if s.breakeven_pct > 0.5:
-            kv_row(body, "Gebühren-Hürde", (f"≈ {s.buy_fee_eur:.2f} € · erst ab +{s.breakeven_pct:.1f} % im Plus" if s.buy_fee_eur
-                                           else f"erst ab +{s.breakeven_pct:.1f} % im Plus"), C["warn"] if s.breakeven_pct > 1.0 else C["mute"])
+            kv_row(body, "Gebühren", (f"≈ {s.buy_fee_eur:.2f} € · der Kurs muss erst um {s.breakeven_pct:.1f} % steigen, bis du im Plus bist" if s.buy_fee_eur
+                                           else f"der Kurs muss erst um {s.breakeven_pct:.1f} % steigen, bis du im Plus bist"), C["warn"] if s.breakeven_pct > 1.0 else C["mute"])
         e = s.edge
         if e and e.get("hit_rate") is not None and not s.long_term_only:
             ok = e["n_eff"] >= 15
-            kv_row(body, "Signal-Historie bei diesem Coin", f"{e['hit_rate'] * 100:.0f} % Treffer (Basis {e['base_rate'] * 100:.0f} %, n={e['n_eff']})" if ok
+            kv_row(body, "Frühere Signale bei diesem Coin", f"{e['hit_rate'] * 100:.0f} % Treffer (Basis {e['base_rate'] * 100:.0f} %, n={e['n_eff']})" if ok
                    else f"nur {e['n_eff']} Signale – zu wenig", signed_color((e['hit_rate'] - e['base_rate']) if ok else 0), ok)
         if s.lt:
             kv_row(body, "Trend-Lage (keine Prognose)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
@@ -306,7 +307,7 @@ class OverviewView(tk.Frame):
 # ------------------------------------------------------------------ Märkte
 class MarketView(tk.Frame):
     COLS = [("coin", "Coin", 90, "w"), ("price", "Kurs (USDT)", 120, "e"), ("chg", "24h", 80, "e"), ("signal", "Signal", 150, "w"),
-            ("score", "Score", 70, "e"), ("prob", "Chance", 80, "e"), ("ev", "Erw.wert", 80, "e"), ("note", "Hinweis", 380, "w")]
+            ("score", "Bewertung", 80, "e"), ("prob", "Chance", 80, "e"), ("ev", "Ø Gewinn", 80, "e"), ("note", "Hinweis", 380, "w")]
 
     def __init__(self, parent, app):
         super().__init__(parent, bg=C["bg"])
@@ -464,7 +465,7 @@ class PositionsView(tk.Frame):
         if a.addon:
             parts.append(f"Nachkaufen lohnt sich: ca. {a.addon.eur:.0f} € ({'; '.join(a.addon.reasons)}) → neuer Durchschnitts-Einstieg {fmt_price(a.addon.new_entry)}. Kein Beleg, dass der Kurs wieder steigt.")
         if a.hold:
-            parts.append(f"Trend-Lage: {a.hold.verdict} (Score {a.hold.score:+d}) – {a.hold.summary}")
+            parts.append(f"Trend-Lage: {a.hold.verdict} (Bewertung {a.hold.score:+d}) – {a.hold.summary}")
         self.detail.configure(text="\n\n".join(parts), fg=C["text"])
 
     def _open(self):
@@ -664,13 +665,13 @@ class DetailDialog(tk.Toplevel):
     @staticmethod
     def _factor_tree(parent, factors, height, empty=""):
         tv = ttk.Treeview(parent, columns=("n", "p", "t"), show="headings", height=height)
-        for k, t, w in (("n", "Faktor", 160), ("p", "Punkte", 60), ("t", "Begründung", 340)):
+        for k, t, w in (("n", "Anzeichen", 190), ("p", "Punkte", 60), ("t", "Begründung", 520)):
             tv.heading(k, text=t)
             tv.column(k, width=w, anchor="w" if k != "p" else "e", stretch=(k == "t"))
         tv.tag_configure("pos", foreground=C["pos"])
         tv.tag_configure("neg", foreground=C["neg"])
         for n, p, t in factors or []:
-            tv.insert("", "end", tags=("pos" if p > 0 else "neg" if p < 0 else "",), values=(n, f"{p:+d}", t))
+            tv.insert("", "end", tags=("pos" if p > 0 else "neg" if p < 0 else "",), values=(FACTOR_LABELS.get(n, n), f"{p:+d}", t))
         if not factors and empty:
             tv.insert("", "end", values=("–", "", empty))
         tv.pack(fill="both", expand=True, padx=8, pady=8)
@@ -704,20 +705,20 @@ class DetailDialog(tk.Toplevel):
             kv_row(body, "Änderung 24h", f"{d['change']:+.2f} %", signed_color(d["change"]))
         if d.get("volume"):
             kv_row(body, "Handelsvolumen 24h", f"{d['volume'] / 1e6:,.1f} Mio USDT")
-        kv_row(body, "Score", f"{d['score']:+d}")
+        kv_row(body, "Bewertung (Summe aller Anzeichen)", f"{d['score']:+d}")
         if d.get("prob") is not None:
-            kv_row(body, "Chance „Ziel vor Stop“", f"{d['prob'] * 100:.0f} %", bold=True)
+            kv_row(body, "Chance, das Gewinnziel vor der Verlustgrenze zu erreichen", f"{d['prob'] * 100:.0f} %", bold=True)
         if d.get("ev") is not None:
-            kv_row(body, "Erwartungswert / Trade", f"{d['ev']:+.2f} %", signed_color(d["ev"]), True)
+            kv_row(body, "Erwarteter Gewinn je Trade (Durchschnitt)", f"{d['ev']:+.2f} %", signed_color(d["ev"]), True)
         if d.get("model"):
-            kv_row(body, "Modell-Güte (AUC; 0,5 = Zufall)", str(d["model"].get("auc", "–")))
+            kv_row(body, "Trefferqualität des Rechenmodells (0,5 = Zufall)", str(d["model"].get("auc", "–")))
         e = d.get("edge")
         if e and e.get("hit_rate") is not None:
-            kv_row(body, "Signal-Historie: Trefferquote", f"{e['hit_rate'] * 100:.0f} %  (Basisrate {e['base_rate'] * 100:.0f} %)", bold=True)
-            kv_row(body, "Signal-Historie: unabhängige Signale", f"{e['n_eff']}  (gesamt {e['n']}) · Erwartungswert {e['ev_pct']:+.2f} %",
+            kv_row(body, "Frühere Signale: Trefferquote", f"{e['hit_rate'] * 100:.0f} %  (zufällig wären {e['base_rate'] * 100:.0f} % zu erwarten)", bold=True)
+            kv_row(body, "Frühere Signale: voneinander unabhängige Fälle", f"{e['n_eff']}  (gesamt {e['n']}) · im Schnitt {e['ev_pct']:+.2f} % pro Trade",
                    signed_color(e['ev_pct'] or 0))
         if d.get("range"):
-            kv_row(body, "Statistische Spanne (1σ)", f"{fmt_price(d['range'][0])} – {fmt_price(d['range'][1])}")
+            kv_row(body, "Üblicher Schwankungsbereich (in etwa 2 von 3 Fällen)", f"{fmt_price(d['range'][0])} – {fmt_price(d['range'][1])}")
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=18, pady=(10, 4))
         hv = d.get("hold")
@@ -728,11 +729,11 @@ class DetailDialog(tk.Toplevel):
             tk.Label(top, text="Trend-Lage (beschreibend, keine Prognose)", font=font(10, "bold"), fg=C["text"], bg=C["card"]).pack(side="left")
             badge(top, hold_text(hv), HOLD_BADGE[hv.level]).pack(side="right")
             tk.Label(hf, text=hv.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=560, justify="left").pack(anchor="w", padx=12, pady=(0, 6))
-            for lab, val in (("30 Tage", hv.ret30), ("90 Tage", hv.ret90), ("vs. Bitcoin (90 T., Prozentpunkte)", hv.rel_btc90), ("zum Jahreshoch", hv.from_high)):
+            for lab, val in (("Veränderung in 30 Tagen", hv.ret30), ("Veränderung in 90 Tagen", hv.ret90), ("Im Vergleich zu Bitcoin (90 Tage, in Prozentpunkten)", hv.rel_btc90), ("Abstand zum Höchststand des letzten Jahres", hv.from_high)):
                 if val is not None:
                     kv_row(hf, lab, f"{val:+.0f} %", signed_color(val), bg=C["card"])
             if hv.vol_ann is not None:
-                kv_row(hf, "Schwankung (jährlich)", f"{hv.vol_ann:.0f} %", bg=C["card"])
+                kv_row(hf, "Wie stark der Kurs schwankt (pro Jahr)", f"{hv.vol_ann:.0f} %", bg=C["card"])
             self._factor_tree(hf, hv.factors, 7)
             nb.add(hf, text="  Trend-Lage (langfristig)  ")
         ci = d.get("info")

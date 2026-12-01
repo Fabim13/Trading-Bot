@@ -54,14 +54,16 @@ def explain_no_buys(overview, top: int = 3) -> list:
     from collections import Counter
     cnt = Counter()
     def label(n: str) -> str:                                    # verständliche Sammelbegriffe statt roher Zahlen
-        if n.startswith("Score") and "nötig" in n:
-            return "Kaufsignal zu schwach (Score unter dem Mindestscore)"
-        if "bearish" in n or n.startswith("Abwärtstrend (EMA9"):
-            return "Abwärtstrend beim Coin"
+        if n.startswith("Zu wenige positive Anzeichen"):
+            return "Zu wenige positive Anzeichen für einen Kauf"
+        if n.startswith("Überwiegend negative Anzeichen") or n.startswith("Der Kurs fällt (kurzfristiger"):
+            return "Der Kurs des Coins fällt"
+        if n.startswith("Der Kurs ist zuletzt stark gestiegen"):
+            return "Der Kurs ist zuletzt stark gestiegen – kein Kauf auf dem Höhepunkt"
         return n
     for o in overview:
         o_note = label((getattr(o, "note", "") or "").strip())
-        note = re.sub(r"(?<![A-Za-z0-9.])\d+(\.\d+)?(?![A-Za-z0-9])", "#", o_note)   # nur freistehende Zahlen (RSI 72), nicht EMA200
+        note = re.sub(r"(?<![A-Za-z0-9.])\d+(\.\d+)?(?![A-Za-z0-9])", "#", o_note)   # nur freistehende Zahlen (z. B. „um 12 % gestiegen“), nicht Ziffern in Wörtern
         if note and o.action != "FEHLER":
             cnt[note] += 1
     return [(n.replace("#", "…"), k) for n, k in cnt.most_common(top)]

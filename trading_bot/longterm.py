@@ -59,17 +59,17 @@ def assess(daily: pd.DataFrame | None, vol_rank: int | None = None, max_rank: in
     quality += 30 if ok_hist else (12 if n >= 365 else 0)
     if vol_rank is not None:
         ok_rank = vol_rank <= max_rank
-        reasons.append(("Marktbedeutung", 1 if ok_rank else -1, f"Platz {vol_rank} beim Handelsvolumen unter allen USDT-Paaren" + ("" if ok_rank else f" (Top {max_rank} gewünscht)")))
+        reasons.append(("Marktbedeutung", 1 if ok_rank else -1, f"Platz {vol_rank} beim Handelsumsatz unter allen Coins (je weiter vorn, desto leichter handelbar)" + ("" if ok_rank else f" (Top {max_rank} gewünscht)")))
         quality += int(35 * max(0.0, 1 - (vol_rank - 1) / (max_rank * 1.5)))
     else:
         ok_rank = True
         quality += 15
     free_fall = from_high <= -75 or (ret(90) is not None and ret(90) <= -50)
     reasons.append(("Kein freier Fall", -1 if free_fall else 1,
-                    f"{from_high:.0f} % unter dem Jahreshoch" + (" – schwerer Absturz, Erholung ungewiss" if free_fall else "")))
+                    f"{abs(from_high):.0f} % unter dem Höchststand des letzten Jahres" + (" – schwerer Absturz, ob und wann er sich erholt, ist ungewiss" if free_fall else "")))
     quality += 0 if free_fall else 20
     calm = vol is not None and vol <= 110
-    reasons.append(("Schwankung", 1 if calm else 0, f"Jährliche Schwankung ca. {vol:.0f} %" + ("" if calm else " – sehr hoch, kleine Position wählen") if vol is not None else "unbekannt"))
+    reasons.append(("Schwankung", 1 if calm else 0, f"Jährliche Schwankung ca. {vol:.0f} %" + ("" if calm else " – sehr hoch: lieber einen kleineren Betrag wählen") if vol is not None else "unbekannt"))
     quality += 15 if calm else 5
     stretched = False
     if n > 60:
@@ -77,7 +77,7 @@ def assess(daily: pd.DataFrame | None, vol_rank: int | None = None, max_rank: in
         r7 = (p / close[-8] - 1) if n > 8 else 0
         stretched = bool(p > e50 * 1.35 or r7 > 0.35)
         if stretched:
-            reasons.append(("Einstiegszeitpunkt", 0, "Kurs zuletzt stark gestiegen – besser in mehreren Raten kaufen"))
+            reasons.append(("Einstiegszeitpunkt", 0, "Der Kurs ist zuletzt stark gestiegen – besser in mehreren Teilbeträgen (Raten) kaufen"))
 
     eligible = ok_hist and ok_rank and not free_fall
     verdict = "Geeignet zum Halten" if (eligible and quality >= 70) else "Mit Vorsicht" if eligible else "Nicht geeignet"

@@ -8,9 +8,9 @@ from .theme import C, font
 from .widgets import Card, ScrollFrame
 
 PROFILE_TXT = {
-    "sehr vorsichtig": "Max. 0,5 % deines Budgets Verlust pro Trade · höchstens 2 Positionen · nur sehr starke Signale (Score ≥ 4)",
-    "vorsichtig": "Max. 1 % Verlust pro Trade · höchstens 2 Positionen · starke Signale (Score ≥ 3)  – Standard",
-    "ausgewogen": "Max. 1,5 % Verlust pro Trade · bis zu 3 Positionen · starke Signale (Score ≥ 3)",
+    "sehr vorsichtig": "Max. 0,5 % deines Budgets Verlust pro Trade · höchstens 2 Positionen · nur sehr starke Signale (Bewertung ab 4)",
+    "vorsichtig": "Max. 1 % Verlust pro Trade · höchstens 2 Positionen · starke Signale (Bewertung ab 3)  – Standard",
+    "ausgewogen": "Max. 1,5 % Verlust pro Trade · bis zu 3 Positionen · starke Signale (Bewertung ab 3)",
 }
 
 
@@ -70,7 +70,7 @@ class SettingsView(tk.Frame):
         b = self._sec(root, "Strategie", "Beides (Standard): Der Assistent prüft jeden Coin – lohnt sich Halten (etablierter Coin, Verkauf nur im Notfall) oder nur ein kurzer Trade? Halten hat Vorrang. Langfristig/Kurzfristig: nur eine der beiden Arten. Für kurze Signale ist an echten Daten kein Vorteil belegt.")
         sm = ttk.Combobox(b, textvariable=self.v["strategy_mode"], values=list(st.STRATEGY_MODES), state="readonly", width=18)
         self._row(b, "Strategie", sm)
-        self._row(b, "Keine Käufe ab Fear&Greed", ttk.Entry(b, textvariable=self.v["greed_limit"], width=8), "Bei extremer Gier (über diesem Wert, Standard 75) ist der Einstieg historisch schlecht – dann kommt kein Kaufvorschlag. 0 = aus.")
+        self._row(b, "Keine Käufe bei zu großer Gier ab Stimmungswert", ttk.Entry(b, textvariable=self.v["greed_limit"], width=8), "Bei extremer Gier (über diesem Wert, Standard 75) ist der Einstieg historisch schlecht – dann kommt kein Kaufvorschlag. 0 = aus.")
         self._row(b, "Kauf in Raten", ttk.Spinbox(b, from_=1, to=6, textvariable=self.v["instalments"], width=8), "Langfrist: Betrag auf so viele Käufe verteilen (z. B. alle 1–2 Wochen), um nicht zum Höchstkurs alles zu kaufen. Mindestens 5 € pro Rate.")
 
         self._row(b, "Abstand zwischen Raten (Tage)", ttk.Spinbox(b, from_=1, to=60, textvariable=self.v["instalment_days"], width=8), "Wann das Programm die nächste Rate als fällig anzeigt (z. B. 7 = wöchentlich). Es kauft nie selbst.")
@@ -142,7 +142,7 @@ class SettingsView(tk.Frame):
         self._check(b, "news_on", "Nachrichten-Warnungen", "Prüft Binance-Ankündigungen (Delisting, Monitoring-Tag) und Krypto-News auf Hack, Klage, Insolvenz. Binance-Delisting sperrt den Kaufvorschlag, alles andere ist nur ein Hinweis mit Link.")
         self._row(b, "Token-Freischaltungen", ttk.Entry(b, textvariable=self.v["token_unlocks"], width=58), "Eigene Liste bekannter Termine, z. B. „SUI 15.12.2026 4; ARB 16.03.2027 2,1“ (Coin, Datum, optional % der Umlaufmenge; getrennt durch Semikolon). Termine findest du kostenlos auf defillama.com/unlocks/calendar oder tokenomist.ai – einen kostenlosen Datenfeed gibt es nicht. Das Programm warnt 30 Tage vorher.")
         self._check(b, "coin_info", "Coin-Steckbrief (CoinGecko)", "Marktkapitalisierung, Umlaufmenge, Verwässerung und Allzeithoch je Coin – nur beschreibend. Benötigt Internet; ohne Zugriff fehlt nur der Steckbrief.")
-        self._check(b, "use_extras", "Zusatzdaten nutzen", "Volumen, Trendstärke, übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding, Orderbuch")
+        self._check(b, "use_extras", "Zusatzdaten nutzen", "Handelsmenge, Stärke des Trends, größerer Zeitrahmen, Bitcoin, Stimmung der Anleger, Wetten mit geliehenem Geld, Kauf- und Verkaufsaufträge")
         self._check(b, "use_model", "Wahrscheinlichkeitsmodell nutzen", "Prüft sich selbst und wird bei fehlender Güte ignoriert.")
         self._check(b, "use_atr_stops", "Stops nach Schwankung (ATR)", "Aus = feste Prozentwerte.")
         self._row(b, "Aktualisierung (Minuten)", ttk.Spinbox(b, from_=1, to=60, textvariable=self.v["refresh_minutes"], width=8))

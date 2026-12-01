@@ -56,16 +56,16 @@ def hold_check(daily: pd.DataFrame | None, btc_daily: pd.DataFrame | None = None
 
     if ema200 is not None:
         up = p > ema200
-        add("Langfrist-Trend", 1 if up else -1, f"Kurs {'über' if up else 'unter'} dem 200-Tage-Durchschnitt ({(p / ema200 - 1) * 100:+.0f} %)")
+        add("Langfrist-Trend", 1 if up else -1, f"Der Kurs liegt {'über' if up else 'unter'} seinem Durchschnitt der letzten 200 Tage ({(p / ema200 - 1) * 100:+.0f} %)")
     up50 = p > ema50
-    add("Mittelfrist-Trend", 1 if up50 else -1, f"Kurs {'über' if up50 else 'unter'} dem 50-Tage-Durchschnitt ({(p / ema50 - 1) * 100:+.0f} %)")
+    add("Mittelfrist-Trend", 1 if up50 else -1, f"Der Kurs liegt {'über' if up50 else 'unter'} seinem Durchschnitt der letzten 50 Tage ({(p / ema50 - 1) * 100:+.0f} %)")
     if r30 is not None:
         if r30 > 5:
             add("30-Tage-Momentum", 1, f"{r30:+.0f} % in 30 Tagen")
         elif r30 < -10:
             add("30-Tage-Momentum", -1, f"{r30:+.0f} % in 30 Tagen")
         else:
-            add("30-Tage-Momentum", 0, f"{r30:+.0f} % in 30 Tagen (seitwärts)")
+            add("30-Tage-Momentum", 0, f"{r30:+.0f} % in 30 Tagen (kaum Bewegung)")
     if r90 is not None:
         if r90 > 10:
             add("90-Tage-Trend", 1, f"{r90:+.0f} % in 90 Tagen")
@@ -85,28 +85,28 @@ def hold_check(daily: pd.DataFrame | None, btc_daily: pd.DataFrame | None = None
     hi = float(daily["high"].astype(float).tail(365).max())
     from_high = (p / hi - 1) * 100 if hi else None
     if from_high is not None and from_high <= -50:
-        add("Abstand zum Hoch", -1, f"{from_high:.0f} % unter dem Jahreshoch – langer Abwärtstrend")
+        add("Abstand zum Hoch", -1, f"{abs(from_high):.0f} % unter dem Höchststand des letzten Jahres – seit langem im Abwärtstrend")
     elif from_high is not None:
-        add("Abstand zum Hoch", 0, f"{from_high:.0f} % unter dem Jahreshoch")
+        add("Abstand zum Hoch", 0, f"{abs(from_high):.0f} % unter dem Höchststand des letzten Jahres")
     if "quote_volume" in daily and len(daily) >= 91:
         qv = daily["quote_volume"].astype(float)
         v30, v90 = qv.iloc[-31:-1].mean(), qv.iloc[-91:-1].mean()
         if v90 > 0:
             ratio = v30 / v90
             if ratio < 0.5:
-                add("Handelsinteresse", -1, f"Handelsvolumen auf {ratio * 100:.0f} % des 90-Tage-Schnitts gesunken")
+                add("Handelsinteresse", -1, f"Es wird deutlich weniger gehandelt (nur noch {ratio * 100:.0f} % der üblichen Menge der letzten 90 Tage) – das Interesse schwindet")
             elif ratio > 1.3:
-                add("Handelsinteresse", 1, f"Handelsvolumen steigt ({ratio * 100:.0f} % des 90-Tage-Schnitts)")
+                add("Handelsinteresse", 1, f"Es wird mehr gehandelt als üblich ({ratio * 100:.0f} % der üblichen Menge der letzten 90 Tage) – das Interesse wächst")
     lr = np.log(close).diff().tail(30).dropna()
     vol = float(lr.std() * np.sqrt(365) * 100) if len(lr) > 10 else None
     if vol is not None:
-        add("Schwankung", 0, f"Jährliche Schwankung ca. {vol:.0f} %" + (" – sehr hoch, Stops/Positionsgröße beachten" if vol > 120 else ""))
+        add("Schwankung", 0, f"Jährliche Schwankung ca. {vol:.0f} %" + (" – sehr hoch: lieber einen kleineren Betrag wählen" if vol > 120 else ""))
     if short is not None and len(short) >= 30:
         c = short["close"]
         e9, e21 = float(ind.ema(c, 9).iloc[-1]), float(ind.ema(c, 21).iloc[-1])
-        add("Kurzfrist-Trend", 1 if e9 > e21 else -1, "Kurzfristig " + ("aufwärts" if e9 > e21 else "abwärts") + " (EMA9 " + (">" if e9 > e21 else "<") + " EMA21)")
+        add("Kurzfrist-Trend", 1 if e9 > e21 else -1, "Kurzfristig " + ("steigt der Kurs" if e9 > e21 else "fällt der Kurs") + " (kurzer Durchschnitt " + ("über" if e9 > e21 else "unter") + " dem längeren)")
     if prob is not None and ev_pct is not None and model_useful:
-        add("Modell", 1 if ev_pct > 0 else -1, f"Modell: Chance {prob * 100:.0f} % auf Ziel vor Stop, Erwartungswert {ev_pct:+.2f} %")
+        add("Modell", 1 if ev_pct > 0 else -1, f"Rechenmodell: {prob * 100:.0f} % Chance, das Ziel vor der Verlustgrenze zu erreichen (im Schnitt {ev_pct:+.2f} % pro Trade)")
 
     score = sum(p_ for _, p_, _ in factors)
     verdict = ("Trend klar aufwärts" if score >= 3 else "Trend aufwärts" if score >= 1 else
