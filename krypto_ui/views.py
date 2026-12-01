@@ -1,5 +1,6 @@
 import csv
 import os
+import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -240,6 +241,9 @@ class OverviewView(tk.Frame):
             badge(hb, hold_text(a.hold), HOLD_BADGE[a.hold.level]).pack(side="right")
             tk.Label(body, text=a.hold.summary, font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(4, 0))
         news_block(body, a.news)
+        ts_ = hold.tax_summary(a.tax, int(time.time() * 1000))
+        if ts_:
+            kv_row(body, "Steuer (Haltefrist)", ts_[0], C["pos"] if ts_[1] == "ok" else C["warn"], True)
         ad = a.addon
         if ad:
             box = tk.Frame(body, bg=C["posbg"])
@@ -439,10 +443,12 @@ class PositionsView(tk.Frame):
             return
         value = a.qty * a.price
         eur = f" (≈ {value / self.snap.eur_rate:,.2f} €)" if self.snap.eur_rate else ""
+        ts_ = hold.tax_summary(getattr(a, "tax", None), int(time.time() * 1000))
+        tax_txt = f"• Steuer: {ts_[0]}" + (f"\n  {ts_[2]}" if ts_[2] else "") + "\n" if ts_ else ""
         if not messagebox.askyesno(
                 f"{sym[:-4]} jetzt verkaufen?",
                 f"ECHTE ORDER bei Binance:\n\n• Verkauf von {fmt_qty(a.qty)} {sym[:-4]} zum aktuellen Marktpreis\n• Wert ca. {value:,.2f} USDT{eur}\n• Ergebnis vs. Einstieg: {(a.price - a.entry) * a.qty:+,.2f} USDT ({a.pnl_pct:+.1f} %)\n"
-                f"• Ein Stop-/Ziel-Auftrag des Wächters für diesen Coin wird vorher abgebrochen\n• Gebühr ca. 0,1 %\n\nDas lässt sich nicht rückgängig machen. Jetzt verkaufen?", icon="warning"):
+                f"• Ein Stop-/Ziel-Auftrag des Wächters für diesen Coin wird vorher abgebrochen\n• Gebühr ca. 0,1 %\n{tax_txt}\nDas lässt sich nicht rückgängig machen. Jetzt verkaufen?", icon="warning"):
             return
         self.app.set_status(f"Verkaufe {sym[:-4]} …")
         self.app.engine.sell_now(sym)

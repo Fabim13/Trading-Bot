@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from dataclasses import dataclass
 
 
 def load(path: str) -> dict:
@@ -51,6 +52,82 @@ def cost_basis(trades: list, base: str):
             cost -= cost * sold / qty
             qty -= sold
     return (qty, cost / qty if qty > 1e-12 else 0.0, last_buy)
+
+
+def lots_fifo(trades: list, base: str) -> list:
+    """Noch vorhandene Käufe (Lots) nach FIFO: Verkäufe verbrauchen die ältesten Käufe zuerst (wie im deutschen Steuerrecht).
+    Gibt [{ts, qty, price}] zurück (Preis in USDT, Gebühren in Basiswährung abgezogen)."""
+    lots = []
+    for t in sorted(trades, key=lambda x: x["time"]):
+        q, price = float(t["qty"]), float(t["price"])
+        if t["isBuyer"]:
+            if t.get("commissionAsset") == base:
+                q -= float(t.get("commission", 0))
+            if q > 0:
+                lots.append({"ts": int(t["time"]), "qty": q, "price": price})
+        else:
+            left = q
+            while left > 1e-12 and lots:
+                take = min(left, lots[0]["qty"])
+                lots[0]["qty"] -= take
+                left -= take
+                if lots[0]["qty"] <= 1e-12:
+                    lots.pop(0)
+    return lots
+
+
+@dataclass
+class TaxInfo:
+    """Steuer-Hinweis (Deutschland, § 23 EStG): Haltefrist je Kauf. Keine Steuerberatung."""
+    free_qty: float            # Menge, die schon länger als die Haltefrist gehalten wird (Gewinn steuerfrei)
+    young_qty: float           # Menge innerhalb der Frist
+    unknown_qty: float         # Menge ohne bekanntes Kaufdatum (Geschenk/Übertrag/Belohnung?)
+    next_free_ts: int | None   # ab wann das nächste Lot steuerfrei ist
+    all_free_ts: int | None    # ab wann ALLE bekannten Lots steuerfrei sind
+    young_gain_eur: float      # Gewinn (+) / Verlust (−) der Menge innerhalb der Frist bei Verkauf jetzt, in EUR (Näherung)
+    days: int = 365
+    freigrenze_eur: float = 1000.0
+
+
+def tax_info(lots: list, held_qty: float, price_usdt: float, eur_rate: float | None, now_ms: int, days: int = 365, freigrenze: float = 1000.0):
+    if not lots:
+        return None
+    span = days * 86_400_000
+    free = sum(l["qty"] for l in lots if now_ms - l["ts"] >= span)
+    young = [l for l in lots if now_ms - l["ts"] < span]
+    yq = sum(l["qty"] for l in young)
+    gain = sum(l["qty"] * (price_usdt - l["price"]) for l in young)
+    gain_eur = gain / eur_rate if eur_rate else gain
+    nxt = min((l["ts"] + span for l in young), default=None)
+    last = max((l["ts"] + span for l in lots if now_ms - l["ts"] < span), default=None)
+    return TaxInfo(free, yq, max(0.0, held_qty - free - yq), nxt, last, gain_eur, days, freigrenze)
+
+
+def tax_summary(t, now_ms: int):
+    """(Überschrift, Stufe 'ok'|'warn', Detail) für die Anzeige – oder None."""
+    if t is None:
+        return None
+    import datetime as _dt
+    fmt = lambda ts: _dt.datetime.fromtimestamp(ts / 1000).strftime("%d.%m.%Y")
+    total = t.free_qty + t.young_qty + t.unknown_qty
+    if t.young_qty <= 1e-12:
+        head, level = ("Haltefrist abgelaufen – Gewinn steuerfrei" if t.free_qty > 0 else "Kaufdatum unbekannt"), ("ok" if t.free_qty > 0 else "warn")
+        detail = ""
+    else:
+        days_left = max(0, int((t.next_free_ts - now_ms) / 86_400_000) + 1) if t.next_free_ts else 0
+        if t.free_qty > 0 and total > 0:
+            head = f"{t.free_qty / total * 100:.0f} % der Menge steuerfrei – Rest ab {fmt(t.all_free_ts)}"
+        else:
+            head = f"Steuerfrei ab {fmt(t.next_free_ts)}" + (f" (noch {days_left} Tage)" if t.next_free_ts == t.all_free_ts else f" – komplett ab {fmt(t.all_free_ts)}")
+        level = "warn"
+        if t.young_gain_eur > 0:
+            detail = (f"Verkauf jetzt: Gewinn der Menge innerhalb der Frist ca. +{t.young_gain_eur:,.0f} € steuerpflichtig, falls deine Gewinne im Jahr über der "
+                      f"Freigrenze von {t.freigrenze_eur:,.0f} € liegen (Freigrenze: bei Überschreitung ist der GANZE Betrag steuerpflichtig).")
+        else:
+            detail = f"Verkauf jetzt: Verlust der Menge innerhalb der Frist ca. {t.young_gain_eur:,.0f} € (kann Gewinne desselben Jahres mindern)."
+    if total > 0 and t.unknown_qty / total > 0.02:
+        detail = (detail + " " if detail else "") + f"Für {t.unknown_qty / total * 100:.0f} % der Menge ist das Kaufdatum unbekannt (Geschenk/Übertrag/Belohnung?) – dort prüfe die Frist selbst."
+    return head, level, detail + (" Keine Steuerberatung." if detail else "")
 
 
 _HIST: dict = {}                       # Zwischenspeicher: Kauf-/Convert-Verlauf je Client (1 Stunde)
@@ -226,13 +303,16 @@ def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: li
             trades = list(client.my_trades(sym))
         except Exception:
             pass
-        if not (entry_overrides and sym in entry_overrides):          # nur nötig, wenn du den Preis nicht selbst eingetragen hast
-            eur = prices.get("EURUSDT", 0.0)
-            try:
-                trades += extra_trades(client, asset, eur, purchase_history(client))
-                trades += other_pair_trades(client, asset, eur)
-            except Exception:
-                pass
+        eur = prices.get("EURUSDT", 0.0)
+        try:                                                           # auch bei von dir eingetragenem Preis: Kaufdaten für die Haltefrist
+            trades += extra_trades(client, asset, eur, purchase_history(client))
+            trades += other_pair_trades(client, asset, eur)
+        except Exception:
+            pass
+        try:
+            lots = lots_fifo(trades, asset)
+        except Exception:
+            lots = []
         try:
             q, avg, last_buy = cost_basis(trades, asset)
         except Exception:
@@ -250,5 +330,5 @@ def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: li
             cover = min(1.0, q / r["qty"]) if r["qty"] > 0 else 1.0
             if cover < 0.8:
                 notes.append(f"{asset}: Einstiegspreis stammt nur aus {cover * 100:.0f} % deiner Menge (Rest: Geschenk/Übertrag/Belohnung?) – bei Bedarf unter Positionen korrigieren.")
-        out[sym] = {"entry": avg, "qty": r["qty"], "spot_qty": r["spot"], "ts": last_buy, "source": "binance"}
+        out[sym] = {"entry": avg, "qty": r["qty"], "spot_qty": r["spot"], "ts": last_buy, "source": "binance", "lots": lots}
     return out, usdt, notes

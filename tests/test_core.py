@@ -1013,3 +1013,63 @@ def test_number_formats_for_tiny_prices_and_big_quantities():
     assert qty(4891240.0) == "4,891,240" and qty(16.2215575643) == "16.2216" and qty(0.0000123) == "0.0000123"
     from krypto_ui.widgets import fmt_price, fmt_qty
     assert fmt_price(0.00000374) == "0.00000374" and fmt_qty(4891240.0) == "4,891,240"
+
+
+# ---------- Steuer-Haltefrist (FIFO) ----------
+def test_lots_fifo_and_tax_info():
+    import time as _t
+    from trading_bot import holdings
+    day = 86_400_000
+    now = int(_t.time() * 1000)
+    trades = [
+        {"time": now - 400 * day, "qty": "10", "price": "1.0", "isBuyer": True},            # älter als 1 Jahr
+        {"time": now - 100 * day, "qty": "10", "price": "2.0", "isBuyer": True},            # innerhalb der Frist
+        {"time": now - 50 * day, "qty": "4", "price": "3.0", "isBuyer": False},             # Verkauf verbraucht die ÄLTESTEN 4 (FIFO)
+    ]
+    lots = holdings.lots_fifo(trades, "X")
+    assert [round(l["qty"], 6) for l in lots] == [6.0, 10.0] and lots[0]["price"] == 1.0
+    t = holdings.tax_info(lots, 16.0, 3.0, 1.0, now, 365, 1000.0)
+    assert abs(t.free_qty - 6) < 1e-9 and abs(t.young_qty - 10) < 1e-9 and t.unknown_qty < 1e-9
+    assert abs(t.young_gain_eur - 10 * (3.0 - 2.0)) < 1e-9                                   # Gewinn nur der jungen Menge
+    assert abs((t.next_free_ts - (now - 100 * day)) - 365 * day) < 1000
+    head, level, detail = holdings.tax_summary(t, now)
+    assert level == "warn" and "steuerfrei" in head and "Freigrenze" in detail and "Keine Steuerberatung" in detail
+    old = holdings.tax_info(holdings.lots_fifo(trades[:1], "X"), 10.0, 3.0, 1.0, now, 365, 1000.0)
+    assert holdings.tax_summary(old, now)[1] == "ok" and "abgelaufen" in holdings.tax_summary(old, now)[0]
+    assert holdings.tax_info([], 5.0, 1.0, 1.0, now) is None and holdings.tax_summary(None, now) is None
+    unk = holdings.tax_info(lots, 30.0, 3.0, 1.0, now)                                       # 14 Stück ohne bekanntes Datum
+    assert unk.unknown_qty > 13.9 and "unbekannt" in holdings.tax_summary(unk, now)[2]
+
+
+def test_tax_info_reaches_holding_advice_and_settings(tmp_path):
+    from trading_bot import settings
+    cfg = settings.to_config(dict(settings.DEFAULTS))
+    assert cfg.tax_info and cfg.tax_days == 365 and cfg.freigrenze_eur == 1000.0
+    assert settings.validate(dict(settings.DEFAULTS, tax_days=0)) and settings.validate(dict(settings.DEFAULTS)) == []
+
+
+def test_from_exchange_returns_lots_and_advisor_sets_tax(tmp_path):
+    import time as _t
+    from trading_bot import holdings
+    from trading_bot.advisor import Advisor
+    from trading_bot.config import Config
+    now = int(_t.time() * 1000)
+    trades = [{"time": now - 500 * 86_400_000, "qty": "20", "price": "1.0", "isBuyer": True, "commission": "0", "commissionAsset": "BNB"}]
+
+    class C(AdvisorClient):
+        api_key = "k"
+        def balances(self): return {"XRP": 20.0}
+        def funding_balances(self): return {}
+        def all_prices(self): return {"XRPUSDT": 2.0, "EURUSDT": 1.1}
+        def my_trades(self, s, limit=1000): return trades if s == "XRPUSDT" else []
+        def price(self, s): return 1.1 if s == "EURUSDT" else 2.0
+        def klines(self, s, i, n):
+            return ohlcv(250, drift=0.0).assign(open_time=np.arange(250) * 3_600_000 + 1_000)
+        def ticker_24h(self, s): return {"price": 2.0, "change_pct": 0, "quote_volume": 1e9}
+    holdings._HIST.clear()
+    held, _, _ = holdings.from_exchange(C({}), set())
+    assert held["XRPUSDT"]["lots"] and abs(held["XRPUSDT"]["lots"][0]["qty"] - 20) < 1e-9
+    cfg = Config(symbols=[], use_exchange_holdings=True, holdings_file=str(tmp_path / "h.json"), suggestions_file=str(tmp_path / "s.json"))
+    holdings._HIST.clear()
+    adv = Advisor(cfg, C({})).scan()[1]
+    assert adv and adv[0].tax and adv[0].tax.free_qty == 20 and adv[0].tax.young_qty == 0

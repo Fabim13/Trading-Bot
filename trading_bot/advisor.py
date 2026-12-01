@@ -87,6 +87,7 @@ class HoldingAdvice:
     longterm: bool = False                 # Wächter sichert diese Position im Langfrist-Modus (weiter Stop)
     news: list = field(default_factory=list)
     addon: AddOn | None = None             # Nachkauf-Hinweis
+    tax: object = None                     # Steuer-Hinweis (holdings.TaxInfo)
 
 
 @dataclass
@@ -403,6 +404,12 @@ class Advisor:
             self.eur_rate = float(self.client.price("EURUSDT"))
         except Exception:
             self.eur_rate = None
+        if c.tax_info:
+            for ad in advices:
+                try:
+                    ad.tax = hold.tax_info(held[ad.symbol].get("lots") or [], ad.qty, ad.price, self.eur_rate, int(time.time() * 1000), c.tax_days, c.freigrenze_eur)
+                except Exception:
+                    ad.tax = None
         # Du zahlst per Apple Pay direkt beim Kauf -> kein Guthaben nötig; das Budget kommt aus der Config
         capital = c.budget_eur * self.eur_rate if (c.budget_eur and self.eur_rate) else c.max_capital_usdt
         free = max(0.0, capital - invested)
@@ -603,6 +610,9 @@ def format_report(suggestions, advices, overview, cfg: Config, source: str = "ma
     if advices:
         L.append("DEINE POSITIONEN")
         for a in advices:
+            ts_ = hold.tax_summary(a.tax, int(time.time() * 1000))
+            if ts_:
+                L.append(f"  [STEUER] {a.symbol}: {ts_[0]}" + (f" – {ts_[2]}" if ts_[2] else ""))
             if a.addon:
                 L.append(f"  [NACHKAUF] {a.symbol}: ca. {a.addon.eur:.0f} € ({'; '.join(a.addon.reasons)}) → neuer Ø-Einstieg {price_fmt(a.addon.new_entry)}")
             L.append(f"  [{a.action}] {a.symbol}: Kauf {price_fmt(a.entry)} → jetzt {price_fmt(a.price)} ({a.pnl_pct:+.2f}%) | {a.note}")
