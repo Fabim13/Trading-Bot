@@ -111,6 +111,12 @@ class SettingsView(tk.Frame):
         ttk.Button(row, text="Alles prüfen …", command=self._selfcheck).pack(side="left")
         ttk.Button(row, text="Fehlerbericht speichern …", command=self.app.save_report).pack(side="left", padx=14)
         self._row(b, "", row)
+        row2 = tk.Frame(b, bg=C["card"])
+        row2.grid(row=b._r, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        b._r += 1
+        ttk.Button(row2, text="Einstellungen & Daten sichern …", command=self.app.make_backup).pack(side="left")
+        ttk.Button(row2, text="Sicherung wiederherstellen …", command=self.app.restore_backup).pack(side="left", padx=14)
+        tk.Label(row2, text="Die Sicherung enthält keine API-Schlüssel.", font=font(9), fg=C["mute"], bg=C["card"]).pack(side="left")
 
         b = self._sec(root, "Welche Coins werden geprüft?")
         r1 = tk.Frame(b, bg=C["card"])

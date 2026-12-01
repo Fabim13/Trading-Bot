@@ -1206,3 +1206,45 @@ def test_error_report_contains_no_secrets():
     txt = report.build(s, [f"12:00:00 INFO Schlüssel {key} verwendet", "13:00:00 WARNING Netz weg"], Snap(), [("Marktdaten", "ok", "gut")])
     assert key not in txt and "S" * 64 not in txt                                     # weder Schlüssel noch Secret noch Schlüssel-ähnliche Texte
     assert "api_key: [gesetzt]" in txt and "budget_eur: 100" in txt and "Netz weg" in txt and "Version:" in txt and "[ok] Marktdaten" in txt
+
+
+# ---------- Sicherung / Wiederherstellung ----------
+def test_backup_has_no_secrets_and_restore_keeps_current_keys(tmp_path):
+    import json
+    import zipfile
+    from trading_bot import backup
+    app = tmp_path / "app"
+    (app / "data").mkdir(parents=True)
+    (app / "settings.json").write_text(json.dumps({"budget_eur": 250, "api_key": "KEY" * 20, "api_secret": "dpapi:geheim", "font_size": "groß"}), encoding="utf-8")
+    (app / "data" / "entry_overrides.json").write_text('{"XRPUSDT": 0.9448}', encoding="utf-8")
+    (app / "data" / "plans.json").write_text('{"AUSDT": {"n": 3}}', encoding="utf-8")
+    (app / "data" / "guardian.json").write_text('{"oco": 1}', encoding="utf-8")                 # Wächter-Zustand: NICHT sichern
+    z = str(tmp_path / "b.zip")
+    names = backup.create(z, str(app))
+    assert "data/guardian.json" not in names and "settings.json" in names and "data/entry_overrides.json" in names
+    blob = b"".join(zipfile.ZipFile(z).read(n) for n in zipfile.ZipFile(z).namelist())
+    assert b"KEY" not in blob and b"geheim" not in blob and b"api_key" not in blob
+    # Wiederherstellen in ein anderes Verzeichnis mit eigenem (neuem) Schlüssel
+    new = tmp_path / "neu"
+    (new / "data").mkdir(parents=True)
+    (new / "settings.json").write_text(json.dumps({"budget_eur": 10, "api_key": "NEWKEY", "api_secret": "dpapi:neu"}), encoding="utf-8")
+    (new / "data" / "plans.json").write_text("alt", encoding="utf-8")
+    done = backup.restore(z, str(new))
+    cur = json.loads((new / "settings.json").read_text(encoding="utf-8"))
+    assert cur["budget_eur"] == 250 and cur["font_size"] == "groß" and cur["api_key"] == "NEWKEY" and cur["api_secret"] == "dpapi:neu"     # Schlüssel bleiben
+    assert (new / "data" / "entry_overrides.json").read_text(encoding="utf-8") == '{"XRPUSDT": 0.9448}'
+    assert (new / "data" / "plans.json.vorher").read_text(encoding="utf-8") == "alt" and "settings.json" in done
+
+
+def test_restore_ignores_dangerous_paths(tmp_path):
+    import zipfile
+    from trading_bot import backup
+    z = str(tmp_path / "evil.zip")
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("../evil.txt", "x")
+        zf.writestr("data/../../evil2.txt", "x")
+        zf.writestr("data/plans.json", "{}")
+    app = tmp_path / "app"
+    app.mkdir()
+    done = backup.restore(z, str(app))
+    assert done == ["data/plans.json"] and not (tmp_path / "evil.txt").exists() and not (tmp_path / "evil2.txt").exists()

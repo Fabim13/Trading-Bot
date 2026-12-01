@@ -62,6 +62,36 @@ class MainWindow(tk.Tk):
             else:
                 self.engine.start()
 
+    def make_backup(self):
+        from tkinter import filedialog
+        from trading_bot import backup
+        path = filedialog.asksaveasfilename(title="Sicherung speichern", defaultextension=".zip", initialfile="krypto-sicherung.zip", filetypes=[("ZIP-Datei", "*.zip")])
+        if not path:
+            return
+        try:
+            names = backup.create(path, st.app_dir())
+            messagebox.showinfo("Sicherung", f"{len(names)} Datei(en) gesichert:\n{path}\n\nOhne API-Schlüssel – die musst du nach einer Neuinstallation neu eintragen.")
+        except OSError as e:
+            messagebox.showwarning("Sicherung", f"Konnte nicht gespeichert werden: {e}")
+
+    def restore_backup(self):
+        from tkinter import filedialog
+        from trading_bot import backup
+        path = filedialog.askopenfilename(title="Sicherung wiederherstellen", filetypes=[("ZIP-Datei", "*.zip")])
+        if not path:
+            return
+        if not messagebox.askyesno("Wiederherstellen", "Einstellungen und Daten aus der Sicherung übernehmen?\nVorhandene Dateien werden als „.vorher“ behalten, API-Schlüssel bleiben unverändert."):
+            return
+        try:
+            done = backup.restore(path, st.app_dir())
+        except (OSError, ValueError) as e:
+            messagebox.showwarning("Wiederherstellen", f"Die Sicherung konnte nicht gelesen werden: {e}")
+            return
+        self.settings = st.load()
+        self.settingsv.load(self.settings)
+        self.apply_settings(self.settings)
+        messagebox.showinfo("Wiederherstellen", f"{len(done)} Datei(en) wiederhergestellt. Schriftgröße wirkt nach einem Neustart.")
+
     def save_report(self):
         from tkinter import filedialog
         from trading_bot import report
