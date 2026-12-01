@@ -1139,3 +1139,27 @@ def test_instalment_plan_tracks_purchases(tmp_path):
     fin = plan.update(f, [a3], [], t0 + 17 * day)["AUSDT"]
     assert fin.finished and plan.describe(fin, t0 + 17 * day)[1] == "ok"
     assert plan.update(f, [a3], [], t0 + 60 * day) == {}                                # abgeschlossene Pläne verfallen nach 30 Tagen
+
+
+# ---------- CSV-Export ----------
+def test_export_collects_all_sources_and_writes_german_csv(tmp_path):
+    from trading_bot import export, holdings
+    holdings._HIST.clear()
+
+    class C:
+        def my_trades(self, s, limit=1000):
+            if s == "XRPUSDT":
+                return [{"time": 3_000, "qty": "10", "price": "2.5", "isBuyer": True, "commission": "0.01", "commissionAsset": "XRP"}]
+            raise RuntimeError("Paar existiert nicht")
+        def fiat_buys(self, b, e):
+            return [{"cryptoCurrency": "XRP", "fiatCurrency": "EUR", "sourceAmount": "15", "obtainAmount": "6", "totalFee": "0.3", "status": "Completed", "createTime": 1_000, "orderNo": "a"},
+                    {"cryptoCurrency": "XRP", "fiatCurrency": "EUR", "sourceAmount": "9", "obtainAmount": "1", "status": "Failed", "createTime": 1_500, "orderNo": "b"}] if b < 1_000 < e else []
+        def convert_trades(self, b, e):
+            return [{"orderStatus": "SUCCESS", "fromAsset": "USDT", "fromAmount": "14", "toAsset": "XRP", "toAmount": "7", "createTime": 2_000, "orderId": "c"}] if b < 2_000 < e else []
+    rows = export.collect(C(), {"XRP"}, now_ms=10_000)
+    assert [r["src"] for r in rows] == ["Karte/Apple Pay", "Convert", "Convert", "Spot-Handel"]        # sortiert nach Zeit, Fehlgeschlagenes fehlt
+    assert rows[0]["price"] == 2.5 and rows[0]["cur"] == "EUR"
+    f = str(tmp_path / "x.csv")
+    assert export.write_csv(f, rows) == 4
+    txt = open(f, encoding="utf-8-sig").read().splitlines()
+    assert txt[0].startswith("Datum;Coin;Art;Menge;Preis") and "2,5" in txt[1] and "Karte/Apple Pay" in txt[1]

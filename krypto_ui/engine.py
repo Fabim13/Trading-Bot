@@ -87,6 +87,21 @@ class Engine:
             self.refresh()
         threading.Thread(target=work, daemon=True).start()
 
+    def export_trades(self, path: str, bases):
+        """Schreibt Käufe/Verkäufe als CSV (Hintergrund, Ergebnis als Meldung). Nur Lesen."""
+        def work():
+            from trading_bot import export
+            try:
+                if self.adv is None:
+                    self._build()
+                with self.lock:
+                    rows = export.collect(self.adv.client, bases)
+                n = export.write_csv(path, rows)
+                self.q.put(("msg", "Export fertig", f"{n} Einträge gespeichert:\n{path}" if n else f"Keine Käufe/Verkäufe gefunden. Datei gespeichert:\n{path}"))
+            except Exception as e:
+                self.q.put(("msg", "Export nicht möglich", f"{str(e)[:200]}"))
+        threading.Thread(target=work, daemon=True).start()
+
     def stop(self):
         self.stop_ev.set()
         self.refresh_ev.set()

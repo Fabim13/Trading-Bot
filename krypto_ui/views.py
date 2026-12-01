@@ -367,6 +367,7 @@ class PositionsView(tk.Frame):
         top = tk.Frame(self, bg=C["bg"])
         top.pack(fill="x", padx=16, pady=(14, 6))
         ttk.Button(top, text="Konto-Diagnose", command=self._diagnose).pack(side="right")
+        ttk.Button(top, text="Export (CSV) …", command=self._export).pack(side="right", padx=8)
         self.sell_btn = ttk.Button(top, text="Ausgewählte jetzt verkaufen …", style="Danger.TButton", command=self._sell)
         self.sell_btn.pack(side="right", padx=8)
         self.info = tk.Label(top, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=900)
@@ -496,6 +497,18 @@ class PositionsView(tk.Frame):
         hold.set_override(self.app.cfg.holdings_file, sel[0], price)
         self.fixv.set("")
         self.app.engine.refresh()
+
+    def _export(self):
+        from tkinter import filedialog
+        if self.snap is None or not self.app.cfg.api_key:
+            messagebox.showinfo("Export", "Der Export braucht einen Binance-API-Key (nur „Lesen“) unter Einstellungen.")
+            return
+        bases = {a.symbol[:-4] for a in self.snap.advices} | {r["asset"] for r in (self.snap.account_rows or []) if r.get("asset")}
+        path = filedialog.asksaveasfilename(title="Käufe/Verkäufe exportieren", defaultextension=".csv", initialfile="krypto-kaeufe-verkaeufe.csv",
+                                            filetypes=[("CSV (Excel)", "*.csv")])
+        if path:
+            self.app.set_status("Exportiere Käufe/Verkäufe …")
+            self.app.engine.export_trades(path, bases)
 
     def _diagnose(self):
         if self.snap is not None:
