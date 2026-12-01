@@ -29,6 +29,7 @@ class Snapshot:
     universe: dict = field(default_factory=dict)       # wie viele Coins warum geprüft wurden
     no_buy_reasons: list = field(default_factory=list) # häufigste Gründe, warum kein Kaufvorschlag entstand
     account_rows: list = field(default_factory=list)   # Konto-Diagnose (jeder Bestand + Status)
+    coininfo: dict = field(default_factory=dict)       # Kürzel -> CoinInfo (Steckbrief)
     since: object = None                               # „Seit deinem letzten Besuch“ (Titel, Zeilen)
 
 
@@ -145,6 +146,7 @@ class Engine:
                 snap.track = dict(getattr(self.adv, "track", {}) or {})
                 snap.no_buy_reasons = list(getattr(self.adv, "no_buy_reasons", []) or [])
                 snap.account_rows = list(getattr(self.adv, "account_rows", []))
+                snap.coininfo = dict(getattr(self.adv, "coininfo_map", {}) or {})
                 try:
                     snap.since = since.summarize(self.prev_seen, snap.advices, snap.suggestions)
                     since.save(self._since_path(), snap.advices, snap.suggestions)

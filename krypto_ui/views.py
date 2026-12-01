@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
+from trading_bot import coininfo as coininfo_mod
 from trading_bot import plan as plan_mod
 from trading_bot.portfolio import portfolio_risk
 
@@ -245,6 +246,9 @@ class OverviewView(tk.Frame):
                    else f"nur {e['n_eff']} Signale – zu wenig", signed_color((e['hit_rate'] - e['base_rate']) if ok else 0), ok)
         if s.lt:
             kv_row(body, "Trend-Lage (keine Prognose)", hold_text(s.lt), HOLD_COLOR[s.lt.level], True)
+        ci_ = (self.app.snap.coininfo or {}).get(s.symbol[:-4]) if self.app.snap else None
+        if ci_ and ci_.market_cap_eur:
+            kv_row(body, "Steckbrief", coininfo_mod.describe(ci_)[0][1] + (f" · {ci_.float_pct:.0f} % im Umlauf" if ci_.float_pct is not None else ""), C["warn"] if any(n[0] == "warn" for n in ci_.notes) else None)
         news_block(body, s.news)
         tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(s.symbol)).pack(anchor="w")
@@ -278,6 +282,8 @@ class OverviewView(tk.Frame):
         ts_ = hold.tax_summary(a.tax, int(time.time() * 1000))
         if ts_:
             kv_row(body, "Steuer (Haltefrist)", ts_[0], C["pos"] if ts_[1] == "ok" else C["warn"], True)
+        if a.earn_apr is not None:
+            kv_row(body, "Earn-Zins (flexibel)", f"ca. {a.earn_apr:.2f} % pro Jahr (schwankt)", C["pos"] if a.earn_apr >= 0.5 else C["mute"])
         if a.plan:
             ptxt, plv = plan_mod.describe(a.plan, int(time.time() * 1000))
             kv_row(body, "Ratenplan", ptxt, C["pos"] if plv in ("ok", "due") else C["mute"], plv == "due")
@@ -729,6 +735,17 @@ class DetailDialog(tk.Toplevel):
                 kv_row(hf, "Schwankung (jährlich)", f"{hv.vol_ann:.0f} %", bg=C["card"])
             self._factor_tree(hf, hv.factors, 7)
             nb.add(hf, text="  Trend-Lage (langfristig)  ")
+        ci = d.get("info")
+        if ci:
+            cf = tk.Frame(nb, bg=C["card"])
+            tk.Label(cf, text=f"{ci.name} – Steckbrief (beschreibend, keine Prognose)", font=font(10, "bold"), fg=C["text"], bg=C["card"]).pack(anchor="w", padx=12, pady=(10, 4))
+            for lab, val, lv in coininfo_mod.describe(ci):
+                kv_row(cf, lab, val, C["warn"] if lv == "warn" else None, bg=C["card"])
+            for lv, txt in ci.notes:
+                tk.Label(cf, text=("⚠ " if lv == "warn" else "ℹ ") + txt, font=font(9), fg=C["warn"] if lv == "warn" else C["mute"], bg=C["card"],
+                         anchor="w", wraplength=560, justify="left").pack(anchor="w", padx=12, pady=2)
+            tk.Label(cf, text="Quelle: CoinGecko. Zuordnung über das Kürzel; bei gleichen Kürzeln gilt der größere Coin.", font=font(8), fg=C["mute"], bg=C["card"]).pack(anchor="w", padx=12, pady=(8, 8))
+            nb.add(cf, text="  Steckbrief  ")
         sf = tk.Frame(nb, bg=C["card"])
         self._factor_tree(sf, d["factors"], 8, "Für diesen Coin wurde nur die schnelle Vorprüfung gemacht (kein aussichtsreiches Signal).")
         nb.add(sf, text="  Kurzfrist-Signal  ")

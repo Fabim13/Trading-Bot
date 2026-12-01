@@ -179,6 +179,16 @@ python backtest.py BTCUSDT 3000 --compare
 Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).
 
 
+## Weitere Funktionen (seit v1.2.5)
+
+- **Steuer-Haltefrist (Deutschland):** je Position „steuerfrei ab …“ (ein Jahr, je Kauf nach FIFO), im Verkaufsdialog Gewinn der Menge innerhalb der Frist und Hinweis zur Freigrenze (1 000 €/Jahr). Einstellbar unter *Steuer-Hinweise*; keine Steuerberatung.
+- **Seit deinem letzten Besuch:** Karte auf der Übersicht mit Kursänderungen, erreichten Stops, neuen Warnungen und Vorschlägen seit dem letzten Programmlauf.
+- **Gesamtrisiko:** Kachel „Verlust bei allen Stops“ plus Verteilung auf deine Coins (Warnung ab 50 % in einem Coin).
+- **Ratenplan:** „2 von 3 Raten gekauft – nächste ab …“, Käufe werden am gewachsenen Bestand erkannt; Abstand einstellbar.
+- **Export (CSV)** unter *Positionen*: Käufe und Verkäufe für die Steuererklärung.
+- **Langfrist-Bilanz:** Vorschläge werden nach 90 Tagen nach Gebühren mit Bitcoin verglichen.
+- **Coin-Steckbrief** (CoinGecko, im Detailfenster) und **Earn-Zins** deiner Coins (nur Lesen).
+
 ## Nachkaufen (seit v1.2.5)
 
 Bei deinen Positionen zeigt der Assistent einen grünen Hinweis **„Nachkaufen“**, wenn der Coin den Langfrist-Check besteht (Robustheit ≥ 70, nicht überhitzt), keine Nachrichten-Sperre und keine extreme Gier vorliegen und im Budget Platz ist (max. Anteil je Coin). Er zeigt Betrag, Ratenplan und den **neuen Durchschnitts-Einstieg**. Auslöser: Kurs mind. 10 % unter deinem Einstieg oder Position noch klein. Nachkaufen bei fallendem Kurs ist riskant (keine belegte Erholung). Nur im Modus *Beides*/*Langfristig*.

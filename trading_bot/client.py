@@ -271,6 +271,18 @@ class BinanceClient:
                           {"startTime": start_ms, "endTime": end_ms, "limit": 1000}, signed=True)
         return (r or {}).get("list") or []
 
+    def earn_flexible(self) -> dict:
+        """Simple-Earn-Guthaben (flexibel) mit Jahreszins: {Coin: Zins in % p. a.}. Nur Lesen."""
+        r = self._request("GET", self.trade_url, "/sapi/v1/simple-earn/flexible/position", {"size": 100}, signed=True)
+        out = {}
+        for x in (r or {}).get("rows") or []:
+            try:
+                if float(x.get("totalAmount", 0)) > 0:
+                    out[x["asset"]] = float(x.get("latestAnnualPercentageRate", 0)) * 100      # Binance liefert den Fallwert (0,05 = 5 %)
+            except (TypeError, ValueError, KeyError):
+                continue
+        return out
+
     def my_trades(self, symbol: str, limit: int = 1000) -> list:
         return self._request("GET", self.trade_url, "/api/v3/myTrades",
                              {"symbol": symbol, "limit": limit}, signed=True)

@@ -67,7 +67,7 @@ def _lt_client(price=1.0, days=900):
 
 def _lt_cfg(tmp_path, **kw):
     from trading_bot import settings
-    base = dict(settings.DEFAULTS, budget_eur=100, coin_mode="list", symbols="ETHUSDT", use_model=False, use_extras=False, dry_run=True, news_on=False)
+    base = dict(settings.DEFAULTS, budget_eur=100, coin_mode="list", symbols="ETHUSDT", use_model=False, use_extras=False, dry_run=True, news_on=False, coin_info=False)
     base.update(kw)
     cfg = settings.to_config(base)
     cfg.holdings_file = str(tmp_path / "h.json")
@@ -153,3 +153,26 @@ def test_no_addon_when_not_robust_or_greedy_or_news_or_position_full(tmp_path):
     assert not Advisor(big, _lt_client(price=1.0)).scan()[1][0].addon
     kurz = _held_cfg(tmp_path, entry=1.6, qty=10.0, budget_eur=200, news_on=False, strategy_mode="kurzfristig")
     assert not Advisor(kurz, _lt_client(price=1.0)).scan()[1][0].addon                   # nur Langfrist/Beides
+
+
+def test_advisor_attaches_coin_info_and_earn_apr(tmp_path):
+    from trading_bot import holdings as hold
+    from trading_bot.advisor import Advisor
+    from trading_bot.coininfo import CoinInfo
+    cfg = _held_cfg(tmp_path, entry=1.0, qty=10.0, budget_eur=200, news_on=False, coin_info=True)
+    cl = _lt_client(price=1.0)
+    cl.api_key = "k"
+    cl.balances = lambda: {"ETH": 10.0}
+    cl.funding_balances = lambda: {}
+    cl.all_prices = lambda: {"ETHUSDT": 1.0, "EURUSDT": 1.1}
+    cl.my_trades = lambda s, limit=1000: []
+    cl.earn_flexible = lambda: {"ETH": 2.5}
+    adv = Advisor(cfg, cl)
+
+    class P:
+        def refresh(self): pass
+        def get(self, b): return CoinInfo("Ether", 2, 1.9e11, 1e8, 1e8, None, 1.9e11, -60.0) if b == "ETH" else None
+    adv.coininfo = P()
+    hold.add(cfg.holdings_file, "ETHUSDT", 1.0, 10.0)
+    _, advices, _ = adv.scan()
+    assert adv.coininfo_map["ETH"].name == "Ether" and advices[0].earn_apr == 2.5

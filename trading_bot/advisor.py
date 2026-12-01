@@ -15,6 +15,7 @@ from .universe import FALLBACK_MAJORS, build_universe, explain_no_buys, stable_l
 from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .longterm import LongTermView, assess
+from .coininfo import CoinInfoProvider
 from .news import NewsProvider
 from .strategy import Signal, analyze
 from . import plan as plan_mod
@@ -91,6 +92,7 @@ class HoldingAdvice:
     addon: AddOn | None = None             # Nachkauf-Hinweis
     tax: object = None                     # Steuer-Hinweis (holdings.TaxInfo)
     plan: object = None                    # Ratenplan-Stand (plan.PlanStatus)
+    earn_apr: float | None = None          # Simple-Earn-Jahreszins in % (falls der Coin in Earn liegt)
 
 
 @dataclass
@@ -122,6 +124,8 @@ class Advisor:
         self.ranks: dict = {}
         self.newsp = NewsProvider() if cfg.news_on else None
         self.news_status = ""
+        self.coininfo = CoinInfoProvider() if getattr(cfg, "coin_info", False) else None
+        self.coininfo_map: dict = {}           # Kürzel -> CoinInfo für Vorschläge, Positionen und Marktübersicht
         self.lt_views: dict = {}
         self.universe_info: dict = {}
         self.no_buy_reasons: list = []
@@ -583,6 +587,20 @@ class Advisor:
                 ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"))
             except Exception:
                 ad.addon = None
+        if self.coininfo:                                                          # Steckbriefe (CoinGecko) für alles, was angezeigt wird
+            try:
+                self.coininfo.refresh()
+                bases = {x.symbol[:-4] for x in suggestions} | {x.symbol[:-4] for x in advices} | {o.symbol[:-4] for o in overview[:60]}
+                self.coininfo_map = {b: self.coininfo.get(b) for b in bases if self.coininfo.get(b)}
+            except Exception:
+                self.coininfo_map = {}
+        if getattr(self.client, "api_key", "") and hasattr(self.client, "earn_flexible") and any(ad for ad in advices):
+            try:                                                                   # Earn-Zinsen der gehaltenen Coins (nur Lesen)
+                apr = self.client.earn_flexible()
+                for ad in advices:
+                    ad.earn_apr = apr.get(ad.symbol[:-4])
+            except Exception:
+                pass
         try:                                                                       # Ratenplan: Käufe erkennen, Stand je Position
             st = plan_mod.update(os.path.join(os.path.dirname(c.holdings_file) or ".", "plans.json"), advices, suggestions,
                                  int(time.time() * 1000), c.instalment_days)

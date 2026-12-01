@@ -213,6 +213,8 @@ class MainWindow(tk.Tk):
                                ev=s.ev_pct, model=s.model_metrics, range=(s.range_low, s.range_high) if s.range_low else None, hold=s.lt, edge=s.edge)
         for a in snap.advices:
             d[a.symbol] = dict(symbol=a.symbol, price=a.price, signal=a.action, score=a.hold.score if a.hold else 0, spark=a.spark, factors=[], hold=a.hold)
+        for sym, dd in d.items():
+            dd["info"] = (snap.coininfo or {}).get(sym[:-4])
         self.details = d
 
     def _tick(self):

@@ -4,6 +4,7 @@ import time
 
 from trading_bot.advisor import AddOn, HoldingAdvice, Overview, Suggestion
 from trading_bot.holdcheck import HoldVerdict
+from trading_bot.coininfo import CoinInfo, _notes
 from trading_bot.holdings import TaxInfo
 from trading_bot.news import NewsItem
 from .engine import Snapshot
@@ -53,6 +54,7 @@ def demo_snapshot() -> Snapshot:
     _n = int(time.time() * 1000)
     adv[0].tax = TaxInfo(0.0, 0.0072, 0.0, _n + 101 * 86_400_000, _n + 101 * 86_400_000, 14.0)
     adv[1].tax = TaxInfo(9.0, 0.0, 0.0, None, None, 0.0)
+    adv[0].earn_apr = 2.4
     adv[0].addon = AddOn("guenstiger", 20.0, 0.0062, adv[0].entry * 0.93, -9.8, 3, 6.0, ["Robustheit 92/100 (etabliert, liquide, kein Absturz)", "Kurs 12 % unter deinem Einstieg – ein Nachkauf senkt deinen Durchschnitts-Einstieg"])
     sug[0].news = [NewsItem("warn", "legal", "Regulator prüft Solana-Staking-Produkt (Beispiel)", "Cointelegraph", "https://cointelegraph.com", text="Klage / Ermittlung")]
     adv[1].news = [NewsItem("danger", "delist", "Binance Will Delist XRP/BNB Pair (Beispiel)", "Binance", "https://www.binance.com", text="Binance entfernt XRP/BNB (USDT-Handel bleibt)")]
@@ -67,7 +69,9 @@ def demo_snapshot() -> Snapshot:
               {"symbol": "ADAUSDT", "status": "stop", "ret_pct": -1.6, "closed_ts": now - 9_000_000, "long_term": False},
               {"symbol": "XRPUSDT", "status": "abgelaufen", "ret_pct": 0.4, "closed_ts": now - 20_000_000, "long_term": False}]
     track = {"n_total": 14, "n_closed": 12, "n_open": 2, "wins": 7, "hit_rate": 7 / 12, "avg_ret": 0.31, "targets": 5, "stops": 5, "recent": recent}
-    return Snapshot(ts=time.time(), since=("Seit deinem letzten Besuch (28.11. 18:40, vor 3 Tagen)", [("neg", "Depotwert (ohne Käufe/Verkäufe): −2.4 %"), ("neg", "XRP: jetzt Verkaufshinweis – Verkaufssignal: EMA9<EMA21"), ("warn", "ETH: neue Warnung – Klage / Ermittlung (Cointelegraph)"), ("info", "Neuer Kaufvorschlag: SOL")]), track=track, suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
+    _ci = CoinInfo("Solana", 7, 7.2e10, 4.6e8, 6.1e8, None, 9.5e10, -55.0, "2025-01-19")
+    _ci.notes = _notes(_ci)
+    return Snapshot(ts=time.time(), coininfo={"SOL": _ci}, since=("Seit deinem letzten Besuch (28.11. 18:40, vor 3 Tagen)", [("neg", "Depotwert (ohne Käufe/Verkäufe): −2.4 %"), ("neg", "XRP: jetzt Verkaufshinweis – Verkaufssignal: EMA9<EMA21"), ("warn", "ETH: neue Warnung – Klage / Ermittlung (Cointelegraph)"), ("info", "Neuer Kaufvorschlag: SOL")]), track=track, suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
                     eur_rate=1.08, market={"fear_greed": 28, "btc_up": True, "breadth": 0.54}, scanned=30, universe={"mode": "auto", "wanted": 30, "min_volume": 1e7, "above_volume": 30, "fallback": ""}, no_buy_reasons=[("Bitcoin im Abwärtstrend – keine Käufe von Altcoins", 14), ("Kurs unter EMA200 (kein Kauf im Abwärtstrend)", 9), ("EMA9<EMA21 (Abwärtstrend)", 5)],
                     notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)", cash_usdt=64.2,
                     account_rows=[{"asset": "ETH", "qty": 0.0072, "spot": 0.0072, "earn": 0.0, "funding": 0.0, "value_usdt": 22.8, "status": "ok"},
