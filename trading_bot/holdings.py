@@ -103,6 +103,91 @@ def tax_info(lots: list, held_qty: float, price_usdt: float, eur_rate: float | N
     return TaxInfo(free, yq, max(0.0, held_qty - free - yq), nxt, last, gain_eur, days, freigrenze)
 
 
+def realized(trades: list, base: str, year: int, days: int = 365) -> dict:
+    """Gewinne/Verluste aus VERKÄUFEN im Kalenderjahr `year` (FIFO). Preise in USDT. Gebühren in USDT werden abgezogen.
+    taxable = Anteil, der vor Ablauf der Haltefrist verkauft wurde; free = nach der Frist; unknown_qty = verkaufte Menge ohne bekannten Kauf."""
+    import datetime as _dt
+    lots, out = [], {"coin": base, "sold_qty": 0.0, "taxable": 0.0, "free": 0.0, "unknown_qty": 0.0}
+    span = days * 86_400_000
+    for t in sorted(trades, key=lambda x: x["time"]):
+        q, price = float(t["qty"]), float(t["price"])
+        if t["isBuyer"]:
+            if t.get("commissionAsset") == base:
+                q -= float(t.get("commission", 0))
+            if q > 0:
+                lots.append([int(t["time"]), q, price])
+            continue
+        ts = int(t["time"])
+        in_year = _dt.datetime.fromtimestamp(ts / 1000).year == year
+        fee = float(t.get("commission", 0) or 0) if t.get("commissionAsset") in _STABLE_USD else 0.0
+        left = q
+        while left > 1e-12:
+            if not lots:
+                if in_year:
+                    out["unknown_qty"] += left
+                break
+            take = min(left, lots[0][1])
+            if in_year:
+                gain = take * (price - lots[0][2]) - (fee * take / q if q else 0.0)
+                out["sold_qty"] += take
+                out["taxable" if ts - lots[0][0] < span else "free"] += gain
+            lots[0][1] -= take
+            left -= take
+            if lots[0][1] <= 1e-12:
+                lots.pop(0)
+    return out
+
+
+def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigrenze: float = 1000.0, now_ms: int | None = None) -> dict:
+    """Steuerjahr-Übersicht über alle Coins: realisierte Gewinne innerhalb/außerhalb der Haltefrist in EUR (Näherung) und Freigrenzen-Verbrauch.
+    Bekannt sind nur Käufe/Verkäufe, die das Programm findet (Spot-Trades der angegebenen Coins, Karte/Apple Pay, Convert)."""
+    hist = purchase_history(client, now_ms)
+    coins = set(bases)
+    coins |= {p.get("cryptoCurrency") for p in hist.get("fiat", []) if p.get("cryptoCurrency")}
+    for t in hist.get("convert", []):
+        for a in (t.get("fromAsset"), t.get("toAsset")):
+            if a and a not in _STABLE_USD and a != "EUR":
+                coins.add(a)
+    rows = []
+    for base in sorted(coins):
+        trades = []
+        try:
+            trades += list(client.my_trades(base + "USDT"))
+        except Exception:
+            pass
+        try:
+            trades += extra_trades(client, base, eur_rate, hist) + other_pair_trades(client, base, eur_rate)
+        except Exception:
+            pass
+        if not trades:
+            continue
+        r = realized(trades, base, year, days)
+        if r["sold_qty"] or r["unknown_qty"]:
+            r["taxable_eur"], r["free_eur"] = (r["taxable"] / eur_rate, r["free"] / eur_rate) if eur_rate else (r["taxable"], r["free"])
+            rows.append(r)
+    taxable = sum(r["taxable_eur"] for r in rows)
+    return {"year": year, "rows": rows, "taxable_eur": taxable, "free_eur": sum(r["free_eur"] for r in rows),
+            "unknown": sum(r["unknown_qty"] for r in rows) > 0, "freigrenze": freigrenze, "days": days,
+            "over": taxable >= freigrenze, "used_pct": max(0.0, taxable) / freigrenze * 100 if freigrenze else 0.0}
+
+
+def tax_year_text(d: dict) -> list:
+    """[(Stufe, Satz)] – die Zusammenfassung in einfachen Sätzen."""
+    t, lim = d["taxable_eur"], d["freigrenze"]
+    if not d["rows"]:
+        return [("info", f"Für {d['year']} wurden keine Verkäufe gefunden.")]
+    out = []
+    if d["over"]:
+        out.append(("neg", f"Gewinne innerhalb der Haltefrist: ca. {t:,.0f} € – das liegt über der Freigrenze von {lim:,.0f} €. Dann ist der GANZE Betrag steuerpflichtig."))
+    else:
+        out.append(("pos" if t <= 0 else "warn", f"Gewinne innerhalb der Haltefrist: ca. {t:,.0f} € von {lim:,.0f} € Freigrenze genutzt ({d['used_pct']:.0f} %). Bleibst du darunter, sind sie steuerfrei."))
+    out.append(("info", f"Gewinne nach Ablauf der Haltefrist ({d['days']} Tage): ca. {d['free_eur']:,.0f} € – steuerfrei."))
+    if d["unknown"]:
+        out.append(("warn", "Bei manchen Verkäufen ist der Kaufpreis unbekannt (z. B. Geschenk, Übertrag, Belohnung oder Käufe, die das Programm nicht findet) – diese Mengen fehlen hier."))
+    out.append(("info", "Näherung: Euro-Werte werden mit dem heutigen Kurs umgerechnet; Gewinne und Verluste innerhalb der Frist werden verrechnet. Staking-/Zinserträge und Gewinne aus anderen Quellen fehlen. Keine Steuerberatung."))
+    return out
+
+
 def tax_summary(t, now_ms: int):
     """(Überschrift, Stufe 'ok'|'warn', Detail) für die Anzeige – oder None."""
     if t is None:

@@ -179,6 +179,16 @@ python backtest.py BTCUSDT 3000 --compare
 Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).
 
 
+## Weitere Funktionen (seit v1.2.7)
+
+- **Alles prüfen** (Einstellungen): testet jede Datenquelle einzeln und erklärt das Ergebnis in einfachen Sätzen.
+- **Fehlerbericht speichern:** Textdatei ohne API-Schlüssel für den Fall, dass etwas nicht funktioniert.
+- **Einstellungen & Daten sichern / wiederherstellen:** ZIP ohne API-Schlüssel (Einstellungen, Einstiegspreis-Korrekturen, Ratenpläne, Vorschlags-Bilanz, Protokoll).
+- **Update-Hinweis:** Beim Start wird nur geprüft, ob es auf GitHub eine neuere Version gibt (Hinweis mit Link, keine automatische Installation).
+- **Schriftgröße** (klein/normal/groß/sehr groß, nach Neustart).
+- **Steuerjahr-Übersicht** (Positionen → „Steuerjahr …“): Verkäufe eines Jahres nach FIFO, Gewinne innerhalb/außerhalb der Haltefrist, Verbrauch der Freigrenze (Näherung, keine Steuerberatung).
+- **Hinweisfenster** unten rechts bei wichtigen Ereignissen und **Autostart** („Beim Windows-Start öffnen“, minimiert).
+
 ## Weitere Funktionen (seit v1.2.5)
 
 - **Steuer-Haltefrist (Deutschland):** je Position „steuerfrei ab …“ (ein Jahr, je Kauf nach FIFO), im Verkaufsdialog Gewinn der Menge innerhalb der Frist und Hinweis zur Freigrenze (1 000 €/Jahr). Einstellbar unter *Steuer-Hinweise*; keine Steuerberatung.

@@ -1294,3 +1294,46 @@ def test_autostart_writes_and_removes_run_key():
     assert reg.store["KryptoAssistent"].endswith("--minimiert")
     assert autostart.apply(False, reg) and not autostart.is_enabled(reg) and autostart.apply(False, reg)      # zweimal ausschalten ist harmlos
     assert autostart.apply(True, reg, None) is False                                                           # ohne .exe (Entwicklerlauf) kein Eintrag
+
+
+# ---------- Steuerjahr (realisierte Gewinne, FIFO) ----------
+def test_realized_gains_fifo_within_and_after_holding_period():
+    import datetime as _dt
+    from trading_bot import holdings
+    ms = lambda y, m, d: int(_dt.datetime(y, m, d).timestamp() * 1000)
+    trades = [
+        {"time": ms(2024, 1, 10), "qty": "10", "price": "1.0", "isBuyer": True},            # > 1 Jahr vor dem Verkauf
+        {"time": ms(2025, 9, 1), "qty": "10", "price": "2.0", "isBuyer": True},             # < 1 Jahr
+        {"time": ms(2025, 11, 1), "qty": "15", "price": "3.0", "isBuyer": False, "commission": "0.3", "commissionAsset": "USDT"},   # 10 alte + 5 junge Stück
+        {"time": ms(2024, 12, 1), "qty": "0", "price": "1", "isBuyer": False},
+    ]
+    r = holdings.realized(trades, "X", 2025, 365)
+    assert abs(r["sold_qty"] - 15) < 1e-9
+    assert abs(r["free"] - (10 * (3.0 - 1.0) - 0.3 * 10 / 15)) < 1e-9                      # 10 Stück nach Ablauf der Frist (inkl. anteiliger Gebühr)
+    assert abs(r["taxable"] - (5 * (3.0 - 2.0) - 0.3 * 5 / 15)) < 1e-9                     # 5 Stück innerhalb der Frist
+    other_year = holdings.realized(trades, "X", 2024, 365)
+    assert other_year["sold_qty"] == 0                                                      # Verkäufe anderer Jahre zählen nicht
+    unknown = holdings.realized([{"time": ms(2025, 5, 1), "qty": "4", "price": "2", "isBuyer": False}], "Y", 2025)
+    assert unknown["unknown_qty"] == 4 and unknown["sold_qty"] == 0
+
+
+def test_tax_year_summary_and_freigrenze_text():
+    import datetime as _dt
+    from trading_bot import holdings
+    holdings._HIST.clear()
+    ms = lambda y, m, d: int(_dt.datetime(y, m, d).timestamp() * 1000)
+
+    class C:
+        def my_trades(self, s, limit=1000):
+            if s == "AUSDT":
+                return [{"time": ms(2025, 3, 1), "qty": "100", "price": "10", "isBuyer": True}, {"time": ms(2025, 6, 1), "qty": "100", "price": "15", "isBuyer": False}]
+            raise RuntimeError("kein Paar")
+        def fiat_buys(self, b, e): return []
+        def convert_trades(self, b, e): return []
+    d = holdings.tax_year(C(), {"A", "B"}, 1.0, 2025, 365, 1000.0, now_ms=ms(2025, 12, 1))
+    assert len(d["rows"]) == 1 and abs(d["taxable_eur"] - 500) < 1e-9 and not d["over"] and abs(d["used_pct"] - 50) < 1e-9
+    txt = " ".join(t for _, t in holdings.tax_year_text(d))
+    assert "500 € von 1,000 €" in txt or "500 € von 1.000 €" in txt or "von 1,000" in txt
+    big = dict(d, taxable_eur=1200.0, over=True)
+    assert any(l == "neg" and "GANZE" in t for l, t in holdings.tax_year_text(big))
+    assert holdings.tax_year_text({"rows": [], "year": 2025, "taxable_eur": 0, "freigrenze": 1000})[0][1].startswith("Für 2025 wurden keine")

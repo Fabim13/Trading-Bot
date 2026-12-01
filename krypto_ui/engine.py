@@ -103,6 +103,21 @@ class Engine:
                 self.q.put(("msg", "Export nicht möglich", f"{str(e)[:200]}"))
         threading.Thread(target=work, daemon=True).start()
 
+    def tax_year(self, year: int, bases):
+        """Steuerjahr-Übersicht (Hintergrund, nur Lesen). Ergebnis als Meldung ("taxyear")."""
+        def work():
+            from trading_bot import holdings
+            try:
+                if self.adv is None:
+                    self._build()
+                rate = self.adv.eur_rate or float(self.adv.client.price("EURUSDT"))
+                with self.lock:
+                    d = holdings.tax_year(self.adv.client, bases, rate, year, self.cfg.tax_days, self.cfg.freigrenze_eur)
+                self.q.put(("taxyear", d))
+            except Exception as ex:
+                self.q.put(("msg", "Steuerjahr-Übersicht nicht möglich", str(ex)[:200]))
+        threading.Thread(target=work, daemon=True).start()
+
     def stop(self):
         self.stop_ev.set()
         self.refresh_ev.set()

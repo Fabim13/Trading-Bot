@@ -18,7 +18,7 @@ from .engine import Engine, QueueLogHandler, Snapshot
 from .helptext import HELP
 from .settings_view import SettingsView
 from .theme import C, font
-from .views import DetailDialog, SelfCheckDialog, LogView, MarketView, OverviewView, PositionsView
+from .views import DetailDialog, SelfCheckDialog, TaxYearDialog, LogView, MarketView, OverviewView, PositionsView
 from .widgets import badge, smooth_text
 
 APP_NAME = "Krypto-Assistent"
@@ -247,6 +247,9 @@ class MainWindow(tk.Tk):
                 elif m[0] == "log":
                     self.logv.add(m[1], m[2], m[3])
                     self.log_ring.append(f"{m[2]} {m[1]:7} {m[3]}")
+                elif m[0] == "taxyear":
+                    self.set_status("")
+                    TaxYearDialog(self, m[1])
                 elif m[0] == "selfcheck":
                     self.set_status("")
                     SelfCheckDialog(self, m[1])

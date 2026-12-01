@@ -316,3 +316,18 @@ def test_popup_shows_and_closes(tmp_path, monkeypatch):
         assert popup.show(w, []) is None
     finally:
         w.destroy()
+
+
+def test_tax_year_dialog_renders(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.views import TaxYearDialog
+    w = _window()
+    try:
+        d = {"year": 2025, "rows": [{"coin": "XRP", "sold_qty": 20.0, "taxable": 5.0, "free": 0.0, "unknown_qty": 0.0, "taxable_eur": 4.5, "free_eur": 0.0}],
+             "taxable_eur": 4.5, "free_eur": 0.0, "unknown": False, "freigrenze": 1000.0, "days": 365, "over": False, "used_pct": 0.45}
+        dlg = TaxYearDialog(w, d)
+        w.update()
+        dlg.destroy()
+    finally:
+        w.destroy()

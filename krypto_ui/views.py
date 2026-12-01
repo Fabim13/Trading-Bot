@@ -384,6 +384,7 @@ class PositionsView(tk.Frame):
         top.pack(fill="x", padx=16, pady=(14, 6))
         ttk.Button(top, text="Konto-Diagnose", command=self._diagnose).pack(side="right")
         ttk.Button(top, text="Export (CSV) …", command=self._export).pack(side="right", padx=8)
+        ttk.Button(top, text="Steuerjahr …", command=self._taxyear).pack(side="right")
         self.sell_btn = ttk.Button(top, text="Ausgewählte jetzt verkaufen …", style="Danger.TButton", command=self._sell)
         self.sell_btn.pack(side="right", padx=8)
         self.info = tk.Label(top, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=900)
@@ -513,6 +514,17 @@ class PositionsView(tk.Frame):
         hold.set_override(self.app.cfg.holdings_file, sel[0], price)
         self.fixv.set("")
         self.app.engine.refresh()
+
+    def _taxyear(self):
+        from tkinter import simpledialog
+        if self.snap is None or not self.app.cfg.api_key:
+            messagebox.showinfo("Steuerjahr", "Die Steuerjahr-Übersicht braucht einen Binance-API-Key (nur „Lesen“) unter Einstellungen.")
+            return
+        year = simpledialog.askinteger("Steuerjahr", "Für welches Jahr?", initialvalue=time.localtime().tm_year, minvalue=2017, maxvalue=2100, parent=self.app)
+        if year:
+            bases = {a.symbol[:-4] for a in self.snap.advices} | {r["asset"] for r in (self.snap.account_rows or []) if r.get("asset")}
+            self.app.set_status("Berechne Steuerjahr …")
+            self.app.engine.tax_year(year, bases)
 
     def _export(self):
         from tkinter import filedialog
@@ -778,3 +790,29 @@ class SelfCheckDialog(tk.Toplevel):
             tk.Label(box, text=name, font=font(10, "bold"), fg=C["text"], bg=C["card"], anchor="w").pack(fill="x")
             tk.Label(box, text=txt, font=font(9), fg=C["mute"], bg=C["card"], anchor="w", justify="left", wraplength=560).pack(fill="x")
         ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(6, 14))
+
+
+class TaxYearDialog(tk.Toplevel):
+    """Steuerjahr-Übersicht: realisierte Gewinne innerhalb/außerhalb der Haltefrist und Freigrenzen-Verbrauch (Näherung, keine Steuerberatung)."""
+    def __init__(self, app, d: dict):
+        super().__init__(app)
+        self.title(f"Steuerjahr {d['year']}")
+        self.configure(bg=C["bg"])
+        self.geometry("760x640")
+        self.transient(app)
+        tk.Label(self, text=f"Steuerjahr {d['year']} – deine Verkäufe", font=font(14, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(16, 6))
+        colors = {"pos": C["pos"], "neg": C["neg"], "warn": C["warn"], "info": C["mute"]}
+        for lvl, txt in hold.tax_year_text(d):
+            tk.Label(self, text=txt, font=font(10 if lvl != "info" else 9), fg=colors.get(lvl, C["text"]), bg=C["bg"], anchor="w", justify="left", wraplength=700).pack(fill="x", padx=18, pady=3)
+        if d["rows"]:
+            tv = ttk.Treeview(self, columns=("c", "q", "t", "f"), show="headings", height=min(12, len(d["rows"])))
+            for k, t, w, a in (("c", "Coin", 110, "w"), ("q", "Verkaufte Menge", 150, "e"), ("t", "Gewinn innerhalb der Frist (€)", 230, "e"), ("f", "Gewinn nach der Frist (€)", 200, "e")):
+                tv.heading(k, text=t)
+                tv.column(k, width=w, anchor=a)
+            tv.tag_configure("pos", foreground=C["pos"])
+            tv.tag_configure("neg", foreground=C["neg"])
+            for r in d["rows"]:
+                tv.insert("", "end", tags=("pos" if r["taxable_eur"] > 0 else "neg" if r["taxable_eur"] < 0 else "",),
+                          values=(r["coin"], fmt_qty(r["sold_qty"]), f"{r['taxable_eur']:+,.2f}", f"{r['free_eur']:+,.2f}"))
+            tv.pack(fill="both", expand=True, padx=18, pady=10)
+        ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(4, 14))
