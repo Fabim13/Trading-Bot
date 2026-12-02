@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
 from trading_bot import coininfo as coininfo_mod
+from trading_bot import depotcheck
 from trading_bot import onboarding
 from trading_bot.plain import FACTOR_LABELS, TIPS
 from trading_bot import plan as plan_mod
@@ -175,6 +176,22 @@ class OverviewView(tk.Frame):
 
         if getattr(snap, "perf", None):
             self._perf_card(root, snap.perf)
+        items = depotcheck.check(snap.advices, snap.coininfo, snap.eur_rate, cfg.budget_eur, int(time.time() * 1000))
+        if items:
+            c = Card(root)
+            c.pack(fill="x", padx=14, pady=(8, 4))
+            body = tk.Frame(c, bg=C["card"])
+            body.pack(fill="x", padx=14, pady=10)
+            tk.Label(body, text="Depot-Check", font=font(11, "bold"), fg=C["text"], bg=C["card"]).pack(anchor="w")
+            icon = {"ok": ("✔", C["pos"]), "info": ("ℹ", C["acc"]), "warn": ("⚠", C["warn"]), "bad": ("⛔", C["neg"])}
+            for lvl, title, txt in items:
+                row = tk.Frame(body, bg=C["card"])
+                row.pack(fill="x", pady=2)
+                sym, col = icon[lvl]
+                tk.Label(row, text=sym, font=font(11, "bold"), fg=col, bg=C["card"], width=3).pack(side="left", anchor="n")
+                tk.Label(row, text=f"{title}: ", font=font(10, "bold"), fg=col, bg=C["card"]).pack(side="left", anchor="n")
+                tk.Label(row, text=txt, font=font(9), fg=C["text"], bg=C["card"], wraplength=820, justify="left", anchor="w").pack(side="left", fill="x", expand=True)
+            tk.Label(body, text="Beschreibend – keine Anlageberatung und keine Prognose.", font=font(8), fg=C["mute"], bg=C["card"]).pack(anchor="w", pady=(4, 0))
 
         section(root, "Kaufvorschläge", len(snap.suggestions))
         tot = sum(x.eur_amount or 0 for x in snap.suggestions)
