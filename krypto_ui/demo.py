@@ -71,7 +71,10 @@ def demo_snapshot() -> Snapshot:
     track = {"n_total": 14, "n_closed": 12, "n_open": 2, "wins": 7, "hit_rate": 7 / 12, "avg_ret": 0.31, "targets": 5, "stops": 5, "recent": recent}
     _ci = CoinInfo("Solana", 7, 7.2e10, 4.6e8, 6.1e8, None, 9.5e10, -55.0, "2025-01-19")
     _ci.notes = _notes(_ci)
-    return Snapshot(ts=time.time(), coininfo={"SOL": _ci}, since=("Seit deinem letzten Besuch (28.11. 18:40, vor 3 Tagen)", [("neg", "Depotwert (ohne Käufe/Verkäufe): −2.4 %"), ("neg", "XRP: jetzt Verkaufshinweis – Der Kurs fällt gerade (der kurzfristige Durchschnitt liegt unter dem längeren)"), ("warn", "ETH: neue Warnung – Klage / Ermittlung (Cointelegraph)"), ("info", "Neuer Kaufvorschlag: SOL")]), track=track, suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
+    _t0 = int(time.time() * 1000) - 40 * 86_400_000
+    _ser = [(_t0 + i * 4 * 86_400_000, 100 + i * 1.1 + (2 if i % 3 == 0 else -1), 100 + i * 0.4 - (1.5 if i % 4 == 0 else 0)) for i in range(11)]
+    _perf = {"series": _ser, "since": _t0, "depot": _ser[-1][1] - 100, "btc": _ser[-1][2] - 100, "periods": [(7, 8.0, 2.1, 0.4), (30, 29.0, 9.5, 3.7)], "value_eur": 40.38, "n": 11}
+    return Snapshot(ts=time.time(), perf=_perf, coininfo={"SOL": _ci}, since=("Seit deinem letzten Besuch (28.11. 18:40, vor 3 Tagen)", [("neg", "Depotwert (ohne Käufe/Verkäufe): −2.4 %"), ("neg", "XRP: jetzt Verkaufshinweis – Der Kurs fällt gerade (der kurzfristige Durchschnitt liegt unter dem längeren)"), ("warn", "ETH: neue Warnung – Klage / Ermittlung (Cointelegraph)"), ("info", "Neuer Kaufvorschlag: SOL")]), track=track, suggestions=sug, advices=adv, overview=ov, source="automatisch von Binance gelesen (DEMO)",
                     eur_rate=1.08, market={"fear_greed": 28, "btc_up": True, "breadth": 0.54}, scanned=30, universe={"mode": "auto", "wanted": 30, "min_volume": 1e7, "above_volume": 30, "fallback": ""}, no_buy_reasons=[("Bitcoin fällt gerade – deshalb keine Käufe anderer Coins", 14), ("Kurs unter EMA200 (kein Kauf im Abwärtstrend)", 9), ("Der Kurs des Coins fällt", 5)],
                     notes=["DEMO mit erfundenen Daten"], guardian="Wächter: Testlauf (keine Orders)", cash_usdt=64.2,
                     account_rows=[{"asset": "ETH", "qty": 0.0072, "spot": 0.0072, "earn": 0.0, "funding": 0.0, "value_usdt": 22.8, "status": "ok"},

@@ -470,3 +470,30 @@ def test_manual_buy_dialog_adds_and_removes(tmp_path, monkeypatch):
         d.destroy()
     finally:
         w.destroy()
+
+
+def test_perf_card_renders(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    w = _window()
+    try:
+        snap = demo_snapshot()
+        w.apply_snapshot(snap)
+        w.update()
+
+        def texts(widget):
+            for c in widget.winfo_children():
+                yield from texts(c)
+                try:
+                    yield c.cget("text")
+                except Exception:
+                    pass
+        t = " ".join(texts(w.overview))
+        assert "Entwicklung deines Depots" in t and "hättest du nur Bitcoin gehalten" in t and "Prozentpunkte" in t
+        snap.perf = None
+        w.apply_snapshot(snap)
+        w.update()
+        assert "Entwicklung deines Depots" not in " ".join(texts(w.overview))                  # ohne Daten keine Karte
+    finally:
+        w.destroy()

@@ -18,6 +18,7 @@ from .model import ModelCache, signal_history, train_model
 from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_exit, is_longterm, longterm_cfg, size_usdt, stop_level
 from .longterm import LongTermView, assess
 from .coininfo import CoinInfoProvider, refresh_notes as coininfo_refresh
+from . import perf as perf_mod
 from . import unlocks as unlocks_mod
 from .logutil import warn_once
 from .news import NewsProvider
@@ -472,6 +473,18 @@ class Advisor:
         except Exception as e:
             warn_once(log, "plan", "Ratenplan nicht aktualisierbar: %s", str(e)[:80])
 
+    def history_path(self) -> str:
+        return os.path.join(os.path.dirname(self.cfg.holdings_file) or ".", "portfolio_history.json")
+
+    def _history(self, advices):
+        """Depotstand für den Verlauf speichern (höchstens einmal je ~20 Stunden)."""
+        if not advices:
+            return
+        try:
+            perf_mod.record(self.history_path(), advices, float(self.client.price("BTCUSDT")), self.eur_rate, int(time.time() * 1000))
+        except Exception as e:
+            warn_once(log, "history", "Depotverlauf nicht speicherbar: %s", str(e)[:80])
+
     def _track(self, suggestions):
         """Vorschlags-Bilanz: neue Vorschläge merken, offene bewerten (darf die Analyse nie stören)."""
         c = self.cfg
@@ -660,6 +673,7 @@ class Advisor:
         self.scanned = len(symbols)
         self.no_buy_reasons = explain_no_buys(overview) if not suggestions else []
         self._track(suggestions)
+        self._history(advices)
         return suggestions, advices, overview
 
 

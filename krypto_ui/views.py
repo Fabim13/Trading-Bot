@@ -170,6 +170,9 @@ class OverviewView(tk.Frame):
                 txt += f"   ⚠ {pr.shares[0][0]} macht {pr.top_share:.0f} % des Depots aus – ein Absturz dieses Coins trifft dich stark."
             tk.Label(root, text=txt, font=font(9), fg=C["warn"] if pr.concentrated else C["mute"], bg=C["bg"], anchor="w", wraplength=1000, justify="left").pack(fill="x", padx=16, pady=(0, 2))
 
+        if getattr(snap, "perf", None):
+            self._perf_card(root, snap.perf)
+
         section(root, "Kaufvorschläge", len(snap.suggestions))
         tot = sum(x.eur_amount or 0 for x in snap.suggestions)
         if tot:
@@ -272,6 +275,41 @@ class OverviewView(tk.Frame):
         tk.Label(body, text="  ·  ".join(s.reasons[:3]), font=font(9), fg=C["mute"], bg=C["card"], wraplength=340, justify="left").pack(anchor="w", pady=(8, 6))
         ttk.Button(body, text="Details & Gründe", command=lambda: self.app.show_detail(s.symbol)).pack(anchor="w")
         return c
+
+    def _perf_card(self, root, p):
+        """Entwicklung des Depots (Kursveränderung deiner Coins, Käufe/Verkäufe herausgerechnet) im Vergleich zu „nur Bitcoin“."""
+        c = Card(root)
+        c.pack(fill="x", padx=14, pady=(8, 4))
+        body = tk.Frame(c, bg=C["card"])
+        body.pack(fill="x", padx=14, pady=10)
+        since = time.strftime("%d.%m.%Y", time.localtime(p["since"] / 1000))
+        diff = p["depot"] - p["btc"]
+        tk.Label(body, text="Entwicklung deines Depots", font=font(11, "bold"), fg=C["text"], bg=C["card"]).pack(anchor="w")
+        tk.Label(body, text=f"Seit {since}: Depot {p['depot']:+.1f} %  ·  hättest du nur Bitcoin gehalten: {p['btc']:+.1f} %  →  {abs(diff):.1f} Prozentpunkte {'besser' if diff >= 0 else 'schlechter'} als Bitcoin",
+                 font=font(10, "bold"), fg=C["pos"] if diff >= 0 else C["warn"], bg=C["card"], wraplength=980, justify="left").pack(anchor="w", pady=(2, 4))
+        cv = tk.Canvas(body, height=90, bg=C["card"], highlightthickness=0)
+        cv.pack(fill="x")
+        ser = p["series"]
+
+        def draw(_e=None):
+            cv.delete("all")
+            w, h = max(cv.winfo_width(), 300), 90
+            lo, hi = min(min(s[1], s[2]) for s in ser), max(max(s[1], s[2]) for s in ser)
+            rng = (hi - lo) or 1.0
+            t0, t1 = ser[0][0], ser[-1][0]
+            for k, col in ((2, C["mute"]), (1, C["acc"])):
+                pts = []
+                for s in ser:
+                    pts += [10 + (s[0] - t0) / ((t1 - t0) or 1) * (w - 20), h - 8 - (s[k] - lo) / rng * (h - 16)]
+                cv.create_line(*pts, fill=col, width=2, smooth=False)
+            cv.create_text(14, 8, text="Depot", anchor="w", fill=C["acc"], font=font(8, "bold"))
+            cv.create_text(70, 8, text="Bitcoin", anchor="w", fill=C["mute"], font=font(8, "bold"))
+        cv.bind("<Configure>", draw)
+        if p["periods"]:
+            txt = "   ·   ".join(f"{('%d Tage' % w) if abs(d - w) < 2 else ('ca. %d Tage' % round(d))}: Depot {dp:+.1f} % / Bitcoin {bt:+.1f} %" for w, d, dp, bt in p["periods"])
+            tk.Label(body, text=txt, font=font(9), fg=C["mute"], bg=C["card"], wraplength=980, justify="left").pack(anchor="w", pady=(4, 0))
+        tk.Label(body, text="Nur die Kursveränderung deiner Coins zählt – Käufe und Verkäufe sind herausgerechnet. Zwischen zwei Programmläufen wird linear verbunden. Keine Prognose, ohne Gebühren/Steuern.",
+                 font=font(8), fg=C["mute"], bg=C["card"], wraplength=980, justify="left").pack(anchor="w", pady=(2, 0))
 
     def _position_card(self, parent, a):
         sell = a.action == "VERKAUFEN"
