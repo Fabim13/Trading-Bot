@@ -6,7 +6,7 @@ from tkinter import messagebox, ttk
 
 from trading_bot import holdings as hold
 from trading_bot import coininfo as coininfo_mod
-from trading_bot import depotcheck
+from trading_bot import depotcheck, rebalance
 from trading_bot import onboarding
 from trading_bot.plain import FACTOR_LABELS, TIPS
 from trading_bot import plan as plan_mod
@@ -176,6 +176,31 @@ class OverviewView(tk.Frame):
 
         if getattr(snap, "perf", None):
             self._perf_card(root, snap.perf)
+        targets = rebalance.parse(cfg.target_weights)[0]
+        rows, nxt = rebalance.plan(snap.advices, targets, snap.eur_rate)
+        if rows:
+            c = Card(root)
+            c.pack(fill="x", padx=14, pady=(8, 4))
+            body = tk.Frame(c, bg=C["card"])
+            body.pack(fill="x", padx=14, pady=10)
+            tk.Label(body, text="Zielverteilung", font=font(11, "bold"), fg=C["text"], bg=C["card"]).pack(anchor="w")
+            if nxt:
+                tk.Label(body, text=f"Als Nächstes aufstocken laut Zielverteilung: {nxt['coin']} (ca. {nxt['buy_eur']:.0f} €) – er liegt {abs(nxt['drift']):.0f} Prozentpunkte unter seinem Ziel.",
+                         font=font(10, "bold"), fg=C["pos"], bg=C["card"], wraplength=980, justify="left").pack(anchor="w", pady=(2, 4))
+            else:
+                tk.Label(body, text="Deine Verteilung liegt im Rahmen deiner Ziele (±5 Prozentpunkte) oder es fehlt ein sinnvoller Kaufbetrag.", font=font(10), fg=C["mute"], bg=C["card"]).pack(anchor="w", pady=(2, 4))
+            for r in rows:
+                line = tk.Frame(body, bg=C["card"])
+                line.pack(fill="x", pady=1)
+                col = {"under": C["warn"], "over": C["acc"], "ok": C["pos"], "none": C["mute"]}[r["state"]]
+                tk.Label(line, text=r["coin"], font=font(10, "bold"), fg=C["text"], bg=C["card"], width=8, anchor="w").pack(side="left")
+                tk.Label(line, text=f"ist {r['current']:.0f} %", font=font(9), fg=C["text"], bg=C["card"], width=10, anchor="w").pack(side="left")
+                tk.Label(line, text=(f"Ziel {r['target']:.0f} %" if r["target"] is not None else "kein Ziel"), font=font(9), fg=C["mute"], bg=C["card"], width=12, anchor="w").pack(side="left")
+                tx = {"under": f"{abs(r['drift']):.0f} PP unter Ziel – aufstocken ca. {r['buy_eur']:.0f} €", "over": f"{r['drift']:.0f} PP über Ziel – vorerst nicht nachkaufen",
+                      "ok": "im Rahmen", "none": "nicht in der Zielverteilung"}[r["state"]]
+                tk.Label(line, text=tx, font=font(9), fg=col, bg=C["card"], anchor="w").pack(side="left")
+            tk.Label(body, text="Zielanteile unter Einstellungen → Zielverteilung. Das Programm verkauft nichts, um das Ziel zu erreichen; es zeigt nur, wohin neues Geld sinnvoll fließt.",
+                     font=font(8), fg=C["mute"], bg=C["card"], wraplength=980, justify="left").pack(anchor="w", pady=(4, 0))
         items = depotcheck.check(snap.advices, snap.coininfo, snap.eur_rate, cfg.budget_eur, int(time.time() * 1000))
         if items:
             c = Card(root)

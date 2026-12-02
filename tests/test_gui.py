@@ -559,3 +559,26 @@ def test_depotcheck_card_renders(tmp_path, monkeypatch):
         assert "Depot-Check" in t and "keine Anlageberatung" in t
     finally:
         w.destroy()
+
+
+def test_target_allocation_card_renders(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    w = _window()
+    try:
+        w.cfg.target_weights = "ETH 30; XRP 30; SOL 40"
+        w.apply_snapshot(demo_snapshot())
+        w.update()
+
+        def texts(widget):
+            for c in widget.winfo_children():
+                yield from texts(c)
+                try:
+                    yield c.cget("text")
+                except Exception:
+                    pass
+        t = " ".join(texts(w.overview))
+        assert "Zielverteilung" in t and "Als Nächstes aufstocken" in t and "SOL" in t
+    finally:
+        w.destroy()
