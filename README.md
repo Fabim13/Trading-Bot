@@ -17,8 +17,13 @@ Prüft viele Coins (standardmäßig die 30 liquidesten, nicht nur Bitcoin), schl
 | `python main.py --once` | Wächter ohne Oberfläche (CLI) |
 | `python backtest.py BTCUSDT 3000 --compare` / `--model` | Strategie bzw. Modellgüte an historischen Daten prüfen |
 
-## Wie die Signale entstehen
-Technische Indikatoren (EMA, MACD, RSI, Bollinger) **plus** Volumen, Trendstärke (ADX), übergeordneter Trend, Bitcoin-Trend, Fear&Greed, Funding-Rate und Orderbuch, ATR-basierte Stops und ein selbstprüfendes Wahrscheinlichkeitsmodell. Jeder Faktor ist im Dashboard unter „Warum?“ aufgeschlüsselt. Details und Grenzen: [docs/STRATEGIE.md](docs/STRATEGIE.md). Prüfen, ob die Erweiterungen wirklich helfen: `python backtest.py BTCUSDT 3000 --compare` und `--model`.
+## Was das Programm kann (und was nicht)
+* **Kaufvorschläge in zwei Arten:** „Zum Halten“ (etablierter, gut handelbarer Coin, Notfall-Stop, Kauf in Raten) und – seltener – „Kurzer Trade“. Das Programm **kauft nie selbst**; du zahlst z. B. per Apple Pay.
+* **Wächter (optional):** legt bei Binance Verlustgrenze und Gewinnziel für deine Coins an (wirkt auch bei ausgeschaltetem PC), verkauft nur, nie kauft; mit Probelauf der Aufträge, Notbremse und Testlauf als Standard.
+* **Warnungen:** Binance-Delistings/Monitoring-Tag, Hack-/Klage-Meldungen, Token-Freischaltungen (eigene Liste), Gier-Sperre.
+* **Für Deutschland:** Haltefrist je Kauf (FIFO), Steuerjahr-Übersicht mit Freigrenze, Tabelle für die Steuererklärung.
+* **Überblick:** Depotverlauf gegen „nur Bitcoin“, Depot-Check, Zielverteilung, Sparplan-Erinnerung, Schutzregeln gegen Panik-Käufe.
+* **Ehrlich:** An echten Daten haben Kurssignale **keinen belegten Vorteil**; belegt ist nur, dass der Qualitätsfilter (Marktrang, Alter, kein Absturz) Verluste verringert. Siehe [docs/STRATEGIE.md](docs/STRATEGIE.md) (§8–10). Kein Gewinnversprechen.
 
 ## Hinweis
 Keine Anlageberatung. Die Strategie garantiert keine Gewinne; Verluste bis zum Totalverlust sind möglich. Details zur Rechenweise: [docs/STRATEGIE.md](docs/STRATEGIE.md). Vergleich mit anderen Bots: [docs/VERGLEICH.md](docs/VERGLEICH.md).
