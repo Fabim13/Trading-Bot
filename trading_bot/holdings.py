@@ -108,7 +108,7 @@ def tax_info(lots: list, held_qty: float, price_usdt: float, eur_rate: float | N
     return TaxInfo(free, yq, max(0.0, held_qty - free - yq), nxt, last, gain_eur, days, freigrenze)
 
 
-def realized(trades: list, base: str, year: int, days: int = 365) -> dict:
+def realized(trades: list, base: str, year: int, days: int = 365, details: list | None = None) -> dict:
     """Gewinne/Verluste aus VERKÄUFEN im Kalenderjahr `year` (FIFO). Preise in USDT. Gebühren in USDT werden abgezogen.
     taxable = Anteil, der vor Ablauf der Haltefrist verkauft wurde; free = nach der Frist; unknown_qty = verkaufte Menge ohne bekannten Kauf."""
     import datetime as _dt
@@ -133,9 +133,14 @@ def realized(trades: list, base: str, year: int, days: int = 365) -> dict:
                 break
             take = min(left, lots[0][1])
             if in_year:
-                gain = take * (price - lots[0][2]) - (fee * take / q if q else 0.0)
+                fee_part = fee * take / q if q else 0.0
+                gain = take * (price - lots[0][2]) - fee_part
                 out["sold_qty"] += take
                 out["taxable" if ts - lots[0][0] < span else "free"] += gain
+                if details is not None:
+                    details.append({"coin": base, "buy_ts": lots[0][0], "sell_ts": ts, "qty": take, "cost": take * lots[0][2],
+                                    "proceeds": take * price - fee_part, "gain": gain, "days": (ts - lots[0][0]) / 86_400_000,
+                                    "taxable": ts - lots[0][0] < span})
             lots[0][1] -= take
             left -= take
             if lots[0][1] <= 1e-12:
@@ -153,7 +158,7 @@ def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigre
         for a in (t.get("fromAsset"), t.get("toAsset")):
             if a and a not in _STABLE_USD and a != "EUR":
                 coins.add(a)
-    rows = []
+    rows, details = [], []
     for base in sorted(coins):
         trades = []
         try:
@@ -166,14 +171,37 @@ def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigre
             warn_once(log, "ty-extra", "Zusätzliche Kaufquellen nicht abrufbar (Steuerjahr): %s", str(e)[:80])
         if not trades:
             continue
-        r = realized(trades, base, year, days)
+        det = []
+        r = realized(trades, base, year, days, det)
         if r["sold_qty"] or r["unknown_qty"]:
+            for x in det:                                                           # in Euro umrechnen (Näherung: heutiger Kurs)
+                k = 1 / eur_rate if eur_rate else 1.0
+                details.append(dict(x, cost=x["cost"] * k, proceeds=x["proceeds"] * k, gain=x["gain"] * k))
             r["taxable_eur"], r["free_eur"] = (r["taxable"] / eur_rate, r["free"] / eur_rate) if eur_rate else (r["taxable"], r["free"])
             rows.append(r)
     taxable = sum(r["taxable_eur"] for r in rows)
-    return {"year": year, "rows": rows, "taxable_eur": taxable, "free_eur": sum(r["free_eur"] for r in rows),
+    details.sort(key=lambda x: (x["sell_ts"], x["coin"]))
+    return {"year": year, "rows": rows, "details": details, "taxable_eur": taxable, "free_eur": sum(r["free_eur"] for r in rows),
             "unknown": sum(r["unknown_qty"] for r in rows) > 0, "freigrenze": freigrenze, "days": days,
             "over": taxable >= freigrenze, "used_pct": max(0.0, taxable) / freigrenze * 100 if freigrenze else 0.0}
+
+
+def write_tax_details_csv(path: str, details: list) -> int:
+    """Tabelle für die Steuererklärung (Anlage SO – private Veräußerungsgeschäfte): je Verkauf-Teilmenge mit Anschaffungs- und Veräußerungsdatum,
+    Kosten, Erlös, Gewinn und Haltedauer. UTF-8 mit BOM, Semikolon, deutsche Zahlen (Excel). Näherung, keine Steuerberatung."""
+    import csv
+    import datetime as _dt
+    num = lambda x: f"{x:.8f}".rstrip("0").rstrip(".").replace(".", ",") or "0"
+    eur = lambda x: f"{x:.2f}".replace(".", ",")
+    d_ = lambda ts: _dt.datetime.fromtimestamp(ts / 1000).strftime("%d.%m.%Y")
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["Coin", "Anschaffungsdatum", "Veräußerungsdatum", "Menge", "Anschaffungskosten (EUR)", "Veräußerungserlös (EUR)", "Gewinn/Verlust (EUR)", "Haltedauer (Tage)", "Innerhalb der Haltefrist (steuerpflichtig)"])
+        for x in details:
+            w.writerow([x["coin"], d_(x["buy_ts"]), d_(x["sell_ts"]), num(x["qty"]), eur(x["cost"]), eur(x["proceeds"]), eur(x["gain"]), f"{x['days']:.0f}", "Ja" if x["taxable"] else "Nein"])
+        w.writerow([])
+        w.writerow(["Hinweis", "Näherung: Euro-Werte mit dem heutigen Kurs aus USDT umgerechnet; nur Käufe/Verkäufe, die das Programm kennt; FIFO. Keine Steuerberatung."])
+    return len(details)
 
 
 def tax_year_text(d: dict) -> list:

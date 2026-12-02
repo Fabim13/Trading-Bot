@@ -1363,3 +1363,28 @@ def test_onboarding_steps_and_visibility():
     assert not onboarding.pending(dict(s, onboarding_hidden=True), cfg)                                           # vom Nutzer ausgeblendet
     s3 = dict(s, api_key="K" * 64, api_secret="S" * 64, selfcheck_done=True, probe_done=False, guardian_on=False)
     assert onboarding.pending(s3, settings.to_config(s3))                                                         # Wächter-Schritte noch offen
+
+
+def test_tax_details_table_for_tax_return(tmp_path):
+    import datetime as _dt
+    from trading_bot import holdings
+    holdings._HIST.clear()
+    ms = lambda y, m, d: int(_dt.datetime(y, m, d).timestamp() * 1000)
+
+    class C:
+        def my_trades(self, s, limit=1000):
+            if s == "AUSDT":
+                return [{"time": ms(2024, 1, 10), "qty": "10", "price": "1", "isBuyer": True}, {"time": ms(2025, 9, 1), "qty": "10", "price": "2", "isBuyer": True},
+                        {"time": ms(2025, 11, 1), "qty": "15", "price": "3", "isBuyer": False}]
+            raise RuntimeError("kein Paar")
+        def fiat_buys(self, b, e): return []
+        def convert_trades(self, b, e): return []
+    d = holdings.tax_year(C(), {"A"}, 2.0, 2025, 365, 1000.0, now_ms=ms(2025, 12, 1))
+    assert len(d["details"]) == 2                                                          # 10 alte + 5 junge Stück = zwei Zeilen
+    old, young = d["details"]
+    assert old["taxable"] is False and young["taxable"] is True and abs(old["gain"] - 10 * (3 - 1) / 2.0) < 1e-9 and abs(young["cost"] - 5 * 2 / 2.0) < 1e-9
+    f = str(tmp_path / "t.csv")
+    assert holdings.write_tax_details_csv(f, d["details"]) == 2
+    rows = open(f, encoding="utf-8-sig").read().splitlines()
+    assert rows[0].startswith("Coin;Anschaffungsdatum;Veräußerungsdatum") and rows[1].startswith("A;10.01.2024;01.11.2025;10") and ";Nein" in rows[1] and ";Ja" in rows[2]
+    assert "Keine Steuerberatung" in rows[-1]

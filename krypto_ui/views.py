@@ -840,4 +840,18 @@ class TaxYearDialog(tk.Toplevel):
                 tv.insert("", "end", tags=("pos" if r["taxable_eur"] > 0 else "neg" if r["taxable_eur"] < 0 else "",),
                           values=(r["coin"], fmt_qty(r["sold_qty"]), f"{r['taxable_eur']:+,.2f}", f"{r['free_eur']:+,.2f}"))
             tv.pack(fill="both", expand=True, padx=18, pady=10)
-        ttk.Button(self, text="Schließen", command=self.destroy).pack(pady=(4, 14))
+        bar = tk.Frame(self, bg=C["bg"])
+        bar.pack(pady=(4, 14))
+        if d.get("details"):
+            ttk.Button(bar, text="Tabelle für die Steuererklärung speichern (CSV) …", command=lambda: self._save(d)).pack(side="left", padx=6)
+        ttk.Button(bar, text="Schließen", command=self.destroy).pack(side="left", padx=6)
+
+    def _save(self, d):
+        from tkinter import filedialog
+        path = filedialog.asksaveasfilename(title="Steuer-Tabelle speichern", defaultextension=".csv", initialfile=f"steuer-{d['year']}-verkaeufe.csv", filetypes=[("CSV (Excel)", "*.csv")])
+        if path:
+            try:
+                n = hold.write_tax_details_csv(path, d["details"])
+                messagebox.showinfo("Steuer-Tabelle", f"{n} Zeile(n) gespeichert:\n{path}\n\nNäherung, keine Steuerberatung – bitte mit deinen Unterlagen abgleichen.")
+            except OSError as e:
+                messagebox.showwarning("Steuer-Tabelle", f"Konnte nicht gespeichert werden: {e}")
