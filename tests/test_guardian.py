@@ -168,3 +168,24 @@ def test_guardian_uses_corrected_entry_price(tmp_path):
     g = Guardian(cfg, cl)
     g.run_once()
     assert cl.placed and cl.placed[0][2] > price * 1.0                           # Ziel (Take-Profit) richtet sich nach DEINEM Einstieg
+
+
+def test_failed_protection_is_reported_as_unprotected(tmp_path):
+    from trading_bot.client import BinanceError
+    price = UP[-1]
+
+    class Failing(GClient):
+        def place_oco_sell(self, s, qty, tp, stop):
+            raise BinanceError('400 {"code":-2010,"msg":"insufficient balance"}')
+    cl = Failing({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(price))
+    g = Guardian(_cfg(tmp_path), cl)
+    g.run_once()
+    assert g.unprotected == {"AAAUSDT"} and cl.sold == []                          # gemeldet, nie „aus Verzweiflung“ verkauft
+    ok = GClient({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(price))
+    g.client = ok
+    g.run_once()
+    assert g.unprotected == set() and ok.placed                                     # nach erfolgreichem Setzen wieder ungeschützt=leer
+    cl2 = Failing({"AAAUSDT": UP}, {"AAA": 1.0}, BUYTRADE(price))
+    g2 = Guardian(_cfg(tmp_path, dry_run=True), cl2)
+    g2.run_once()
+    assert g2.unprotected == set()                                                  # im Testlauf wird nichts versucht

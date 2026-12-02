@@ -50,6 +50,7 @@ class Guardian:
         self.cfg = cfg
         self.client = client or BinanceClient(cfg.api_key, cfg.api_secret, cfg.use_testnet)
         self.state: dict = {}
+        self.unprotected: set = set()          # Positionen, für die der Schutzauftrag nicht (mehr) gesetzt werden konnte
         if os.path.exists(cfg.state_file):
             with open(cfg.state_file) as f:
                 self.state = json.load(f)
@@ -73,6 +74,7 @@ class Guardian:
         held, _usdt, notes = hold.from_exchange(self.client, set(c.ignore_assets), c.min_holding_usdt, None, hold.overrides(c.holdings_file), hold.manual_buys(c.holdings_file))
         for n in notes:
             log.info("Hinweis: %s", n)
+        self.unprotected &= set(held)                             # verkaufte Coins sind nicht mehr „ungeschützt“
         for sym in [s for s in self.state if s not in held]:      # du hast manuell verkauft
             st = self.state.pop(sym)
             if st.get("oco_id") and not c.dry_run:
@@ -139,8 +141,10 @@ class Guardian:
         try:
             o = self.client.place_oco_sell(sym, qty, lv.tp, lv.stop)
         except BinanceError as e:
-            log.error("%s: OCO nicht möglich (%s) – evtl. sind die Coins schon in einer eigenen Order gebunden.", sym, str(e)[:120])
+            self.unprotected.add(sym)
+            log.error("%s: Schutzauftrag NICHT gesetzt (%s) – die Position ist derzeit UNGESCHÜTZT. Evtl. sind die Coins in einer eigenen Order gebunden oder das Recht „Spot-Handel“ fehlt.", sym, str(e)[:120])
             return
+        self.unprotected.discard(sym)
         st.update(oco_id=o["orderListId"], oco_stop=lv.stop, oco_tp=lv.tp)
         self.say(f"Schutz gesetzt: {sym} Stop {price_fmt(lv.stop)} / Take-Profit {price_fmt(lv.tp)}")
 

@@ -201,6 +201,8 @@ class Engine:
                 except Exception as e:
                     log.error("Wächter-Fehler: %s", str(e)[:200])
             snap.guardian = self.guard_msg
+            if self.guardian is not None and getattr(self.guardian, "unprotected", None):
+                snap.guardian += "  ·  ⚠ UNGESCHÜTZT: " + ", ".join(sorted(x[:-4] for x in self.guardian.unprotected))
             self.q.put(("snapshot", snap))
             self.next_run = time.time() + self.cfg.refresh_minutes * 60
             self.refresh_ev.wait(self.cfg.refresh_minutes * 60)
