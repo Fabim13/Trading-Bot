@@ -1417,3 +1417,61 @@ def test_manual_buys_feed_lots_average_and_tax(tmp_path):
             assert False
         except ValueError:
             pass
+
+
+# ---------- Schutzregeln für Kaufvorschläge ----------
+def _prot_cfg(**kw):
+    from trading_bot.config import Config
+    return Config(protections_on=True, prot_stop_count=3, prot_drawdown_pct=15.0, prot_cooldown_days=7, **kw)
+
+
+def test_protections_stop_series_cooldown_and_drawdown():
+    import datetime as _dt
+    from trading_bot import protections
+    DAY = 86_400_000
+    now = int(_dt.datetime(2026, 12, 1, 12, 0).timestamp() * 1000)
+    ts = lambda days_ago: _dt.datetime.fromtimestamp((now - days_ago * DAY) / 1000).strftime("%Y-%m-%d %H:%M:%S")
+    j = [{"ts": int(_dt.datetime.strptime(ts(d), "%Y-%m-%d %H:%M:%S").timestamp() * 1000), "symbol": s, "side": "SELL", "reason": r}
+         for d, s, r in ((2, "AUSDT", "Stop-Loss (Börse)"), (4, "BUSDT", "Stop-Loss (Börse)"), (6, "CUSDT", "Stop-Loss (Börse)"), (20, "DUSDT", "Take-Profit (Börse)"))]
+    st = protections.evaluate(_prot_cfg(), j, [], now)
+    assert st.pause_reason and "3 Notfall-Stops" in st.pause_reason and "stopp-serie" in st.rules             # drei Stops in 14 Tagen
+    assert set(st.cooldown) == {"AUSDT", "BUSDT", "CUSDT"}                                                     # D liegt > 7 Tage zurück
+    two = protections.evaluate(_prot_cfg(), j[:2], [], now)
+    assert two.pause_reason is None and set(two.cooldown) == {"AUSDT", "BUSDT"}                               # nur 2 Stops -> keine Pause
+    old = protections.evaluate(_prot_cfg(), [dict(x, ts=x["ts"] - 20 * DAY) for x in j[:3]], [], now)
+    assert old.pause_reason is None and old.cooldown == {}                                                     # alles lange her
+    series = [(now - 20 * DAY, 100.0, 100.0), (now - 10 * DAY, 120.0, 100.0), (now, 98.0, 100.0)]            # -18 % vom Hoch
+    dd = protections.evaluate(_prot_cfg(), [], series, now)
+    assert dd.pause_reason and "18 %" in dd.pause_reason and dd.rules == ["drawdown"]
+    ok = protections.evaluate(_prot_cfg(), [], [(now - 20 * DAY, 100.0, 100.0), (now, 95.0, 100.0)], now)
+    assert ok.pause_reason is None
+    from trading_bot.config import Config
+    assert protections.evaluate(Config(protections_on=False), j, series, now).pause_reason is None            # ausgeschaltet
+
+
+def test_advisor_applies_pause_and_cooldown(tmp_path):
+    import datetime as _dt
+    from tests.test_longterm import _lt_client, _lt_cfg
+    from trading_bot.advisor import Advisor
+    cfg = _lt_cfg(tmp_path, protections_on=True)
+    now = _dt.datetime.now()
+    f = tmp_path / "trades.csv"
+    cfg.journal_file = str(f)
+    f.write_text("time,symbol,side,qty,price,reason,pnl_usdt\n" + "".join(f"{(now - _dt.timedelta(days=d)).strftime('%Y-%m-%d %H:%M:%S')},{s},SELL,1,1,Stop-Loss (Börse),-1\n"
+                                                                       for d, s in ((1, "XUSDT"), (2, "YUSDT"), (3, "ZUSDT"))), encoding="utf-8")
+    sug, _, ov = Advisor(cfg, _lt_client()).scan()
+    assert sug == [] and any("Kaufpause" in o.note for o in ov)                                           # Pause greift, Grund steht in der Übersicht
+    cfg2 = _lt_cfg(tmp_path, protections_on=True)
+    cfg2.journal_file = str(tmp_path / "t2.csv")
+    (tmp_path / "t2.csv").write_text("time,symbol,side,qty,price,reason,pnl_usdt\n" + f"{now.strftime('%Y-%m-%d %H:%M:%S')},ETHUSDT,SELL,1,1,Verkaufssignal,1\n", encoding="utf-8")
+    sug2, _, ov2 = Advisor(cfg2, _lt_client()).scan()
+    assert sug2 == [] and any("Abkühlzeit" in o.note for o in ov2)                                       # ETH gerade verkauft -> keine Wiederholung
+    cfg3 = _lt_cfg(tmp_path, protections_on=False)
+    cfg3.journal_file = cfg.journal_file
+    assert Advisor(cfg3, _lt_client()).scan()[0]                                                          # ausgeschaltet: Vorschlag kommt
+
+
+def test_protection_settings_validation():
+    from trading_bot import settings
+    assert settings.validate(dict(settings.DEFAULTS)) == [] and settings.to_config(dict(settings.DEFAULTS)).protections_on
+    assert settings.validate(dict(settings.DEFAULTS, prot_drawdown_pct=120)) and settings.validate(dict(settings.DEFAULTS, prot_stop_count="x"))

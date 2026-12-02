@@ -94,6 +94,30 @@ class MainWindow(tk.Tk):
         self.apply_settings(self.settings)
         messagebox.showinfo("Wiederherstellen", f"{len(done)} Datei(en) wiederhergestellt. Schriftgröße wirkt nach einem Neustart.")
 
+    def brake_on(self) -> bool:
+        return os.path.exists(self.cfg.stop_file)
+
+    def _toggle_brake(self):
+        """Notbremse: legt die STOP-Datei an bzw. entfernt sie. Solange sie existiert, sendet der Wächter keine Aufträge (bestehende Schutzaufträge bei Binance bleiben liegen)."""
+        try:
+            if self.brake_on():
+                os.remove(self.cfg.stop_file)
+            else:
+                if not messagebox.askyesno("Wächter pausieren", "Der Wächter sendet dann keine neuen Aufträge mehr und verkauft nichts.\nBereits bei Binance liegende Schutzaufträge bleiben bestehen.\n\nJetzt pausieren?"):
+                    return
+                os.makedirs(os.path.dirname(self.cfg.stop_file) or ".", exist_ok=True)
+                with open(self.cfg.stop_file, "w", encoding="utf-8") as f:
+                    f.write("Pause durch Notbremse\n")
+        except OSError as e:
+            messagebox.showwarning("Wächter", f"Konnte nicht geschaltet werden: {e}")
+        self._brake_label()
+
+    def _brake_label(self):
+        on = self.brake_on()
+        self.brake_btn.configure(text="▶ Wächter fortsetzen" if on else "⏸ Wächter pausieren")
+        if on:
+            self.set_status("Wächter: PAUSIERT (Notbremse) – sendet keine Aufträge")
+
     def mark_done(self, key: str, value: bool = True):
         """Merkt sich einen erledigten Schritt der Erste-Schritte-Liste und aktualisiert die Übersicht."""
         if self.settings.get(key) == value:
@@ -161,6 +185,8 @@ class MainWindow(tk.Tk):
         self.badges = tk.Frame(left, bg=C["bg"])
         self.badges.pack(anchor="w", pady=(6, 0))
         ttk.Button(head, text="Jetzt aktualisieren", style="Accent.TButton", command=self._refresh).pack(side="right", anchor="n", pady=4)
+        self.brake_btn = ttk.Button(head, text="⏸ Wächter pausieren", command=self._toggle_brake)
+        self.brake_btn.pack(side="right", anchor="n", pady=4, padx=8)
         self.prog = ttk.Progressbar(self, mode="determinate", maximum=100)
         self.prog.pack(fill="x", padx=20, pady=(2, 6))
         foot = tk.Frame(self, bg=C["card"])
@@ -309,6 +335,7 @@ class MainWindow(tk.Tk):
         self._badges()
         self.sub.configure(text=f"Stand {time.strftime('%d.%m.%Y %H:%M', time.localtime(snap.ts))}  ·  {snap.scanned} Coins geprüft{(' (' + ('Top ' + str(snap.universe.get('wanted')) if snap.universe.get('mode') == 'auto' else 'eigene Liste') + ')') if snap.universe else ''}  ·  Bestände: {snap.source or 'manuell'}")
         self.set_status(snap.guardian)
+        self._brake_label()
         if self.cfg.notify_popup:
             from trading_bot import alerts
             from . import popup

@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks", "font_size"):
+                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks", "font_size", "prot_stop_count", "prot_drawdown_pct", "prot_cooldown_days"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Darstellung", "Schriftgröße der ganzen Oberfläche. Die Änderung wirkt nach einem Neustart des Programms.")
         self._row(b, "Schriftgröße", ttk.Combobox(b, textvariable=self.v["font_size"], values=["klein", "normal", "groß", "sehr groß"], state="readonly", width=14), "„groß“ hilft bei kleinen Bildschirmen mit hoher Auflösung oder wenn dir Texte zu klein sind.")
@@ -77,6 +77,12 @@ class SettingsView(tk.Frame):
         self._row(b, "Kauf in Raten", ttk.Spinbox(b, from_=1, to=6, textvariable=self.v["instalments"], width=8), "Langfrist: Betrag auf so viele Käufe verteilen (z. B. alle 1–2 Wochen), um nicht zum Höchstkurs alles zu kaufen. Mindestens 5 € pro Rate.")
 
         self._row(b, "Abstand zwischen Raten (Tage)", ttk.Spinbox(b, from_=1, to=60, textvariable=self.v["instalment_days"], width=8), "Wann das Programm die nächste Rate als fällig anzeigt (z. B. 7 = wöchentlich). Es kauft nie selbst.")
+
+        b = self._sec(root, "Schutzregeln für Kaufvorschläge", "Halten das Programm davon ab, in einer schlechten Phase zum Kaufen zu drängen. Sie betreffen nur Vorschläge – dein eigenes Handeln und der Wächter bleiben unberührt.")
+        self._check(b, "protections_on", "Schutzregeln aktiv", "Aus = alle drei Regeln ausgeschaltet.")
+        self._row(b, "Stopp-Serie (Anzahl)", ttk.Spinbox(b, from_=0, to=20, textvariable=self.v["prot_stop_count"], width=8), "So viele Notfall-Stops in 14 Tagen → 7 Tage keine Kaufvorschläge. 0 = aus.")
+        self._row(b, "Drawdown-Bremse (%)", ttk.Entry(b, textvariable=self.v["prot_drawdown_pct"], width=8), "Fällt dein Depot um so viel vom 30-Tage-Höchststand (Käufe/Verkäufe herausgerechnet), pausieren die Vorschläge. 0 = aus.")
+        self._row(b, "Abkühlzeit nach Verkauf (Tage)", ttk.Entry(b, textvariable=self.v["prot_cooldown_days"], width=8), "Ein von dir/vom Wächter verkaufter Coin wird so lange nicht wieder vorgeschlagen. 0 = aus.")
 
         b = self._sec(root, "Steuer-Hinweise (Deutschland)", "Zeigt je Position, ab wann der Gewinn steuerfrei ist (Haltefrist je Kauf, FIFO), und warnt vor dem Verkauf. Keine Steuerberatung; Gesetze können sich ändern – darum sind die Werte einstellbar.")
         self._check(b, "tax_info", "Steuer-Hinweise anzeigen", "Aus = keine Haltefrist-Anzeige und keine Verkaufswarnung.")

@@ -78,6 +78,10 @@ class Config:
     longterm_min_days: int = 730         # Robustheit: mindestens so viele Tage Kurshistorie
     notify_popup: bool = False           # Hinweisfenster bei wichtigen Ereignissen
     update_check: bool = False           # beim Start auf neue Programmversion prüfen (nur Hinweis)
+    protections_on: bool = False         # Schutzregeln für Kaufvorschläge (Stopp-Serie, Drawdown, Abkühlzeit)
+    prot_stop_count: int = 3
+    prot_drawdown_pct: float = 15.0
+    prot_cooldown_days: int = 7
     tax_info: bool = True                # Steuer-Hinweise (Haltefrist, Deutschland)
     tax_days: int = 365                  # Haltefrist in Tagen (§ 23 EStG: 1 Jahr)
     freigrenze_eur: float = 1000.0       # Freigrenze für private Veräußerungsgewinne pro Jahr
@@ -130,7 +134,7 @@ class Config:
             buy_fee_pct=float(g("BUY_FEE_PCT", "0")), buy_from_balance=_bool("BUY_FROM_BALANCE", False),
             stop_loss_pct=float(g("STOP_LOSS_PCT", "1.5")), take_profit_pct=float(g("TAKE_PROFIT_PCT", "3.0")),
             trailing_stop_pct=float(g("TRAILING_STOP_PCT", "1.0")), min_buy_score=int(g("MIN_BUY_SCORE", "3")),
-            news_on=_bool("NEWS", True), coin_info=_bool("COIN_INFO", True), token_unlocks=g("TOKEN_UNLOCKS", ""), tax_info=_bool("TAX_INFO", True), tax_days=int(g("TAX_DAYS", "365")), freigrenze_eur=float(g("FREIGRENZE_EUR", "1000")), use_extras=_bool("USE_EXTRAS", True), use_model=_bool("USE_MODEL", True),
+            news_on=_bool("NEWS", True), coin_info=_bool("COIN_INFO", True), token_unlocks=g("TOKEN_UNLOCKS", ""), tax_info=_bool("TAX_INFO", True), protections_on=_bool("PROTECTIONS", True), prot_stop_count=int(g("PROT_STOP_COUNT", "3")), prot_drawdown_pct=float(g("PROT_DRAWDOWN_PCT", "15")), prot_cooldown_days=int(g("PROT_COOLDOWN_DAYS", "7")), tax_days=int(g("TAX_DAYS", "365")), freigrenze_eur=float(g("FREIGRENZE_EUR", "1000")), use_extras=_bool("USE_EXTRAS", True), use_model=_bool("USE_MODEL", True),
             min_ev_pct=float(g("MIN_EV_PCT", "0")), use_atr_stops=_bool("USE_ATR_STOPS", True),
             atr_stop_mult=float(g("ATR_STOP_MULT", "2.5")), atr_sl_min=float(g("ATR_SL_MIN", "1.0")),
             atr_sl_max=float(g("ATR_SL_MAX", "5.0")), reward_risk=float(g("REWARD_RISK", "2.0")),

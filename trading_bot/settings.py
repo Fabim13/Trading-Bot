@@ -52,6 +52,10 @@ DEFAULTS = {
     "autostart": False,
     "font_size": "normal",
     "update_check": True,
+    "protections_on": True,
+    "prot_stop_count": 3,
+    "prot_drawdown_pct": 15.0,
+    "prot_cooldown_days": 7,
     "tax_info": True,
     "tax_days": 365,
     "freigrenze_eur": 1000.0,
@@ -184,6 +188,11 @@ def validate(s: dict) -> list:
     if str(s.get("font_size", "normal")).lower() not in ("klein", "normal", "groß", "sehr groß"):
         errs.append("Schriftgröße: klein, normal, groß oder sehr groß wählen.")
     try:
+        if not (0 <= int(float(s.get("prot_stop_count", 3))) <= 20 and 0 <= float(s.get("prot_drawdown_pct", 15)) <= 90 and 0 <= int(float(s.get("prot_cooldown_days", 7))) <= 365):
+            errs.append("Schutzregeln: Stopp-Serie 0–20, Drawdown 0–90 %, Abkühlzeit 0–365 Tage (0 = aus).")
+    except (TypeError, ValueError):
+        errs.append("Schutzregeln: bitte Zahlen eingeben.")
+    try:
         if not 1 <= int(float(s.get("tax_days", 365))) <= 3650 or float(s.get("freigrenze_eur", 1000)) < 0:
             errs.append("Steuer: Haltefrist 1–3650 Tage und Freigrenze ≥ 0 angeben.")
     except (TypeError, ValueError):
@@ -219,7 +228,7 @@ def to_config(s: dict) -> Config:
         max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
         strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), instalment_days=max(1, int(float(s.get("instalment_days", 7)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
-        news_on=bool(s.get("news_on", True)), coin_info=bool(s.get("coin_info", True)), token_unlocks=str(s.get("token_unlocks", "")).strip(), tax_info=bool(s.get("tax_info", True)), update_check=bool(s.get("update_check", True)), notify_popup=bool(s.get("notify_popup", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
+        news_on=bool(s.get("news_on", True)), coin_info=bool(s.get("coin_info", True)), token_unlocks=str(s.get("token_unlocks", "")).strip(), tax_info=bool(s.get("tax_info", True)), protections_on=bool(s.get("protections_on", True)), prot_stop_count=max(0, int(float(s.get("prot_stop_count", 3)))), prot_drawdown_pct=max(0.0, float(s.get("prot_drawdown_pct", 15))), prot_cooldown_days=max(0, int(float(s.get("prot_cooldown_days", 7)))), update_check=bool(s.get("update_check", True)), notify_popup=bool(s.get("notify_popup", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
         longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),

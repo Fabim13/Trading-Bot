@@ -497,3 +497,43 @@ def test_perf_card_renders(tmp_path, monkeypatch):
         assert "Entwicklung deines Depots" not in " ".join(texts(w.overview))                  # ohne Daten keine Karte
     finally:
         w.destroy()
+
+
+def test_brake_button_toggles_stop_file(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    import os
+    from tkinter import messagebox
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: True)
+    w = _window()
+    try:
+        assert not w.brake_on() and "pausieren" in w.brake_btn.cget("text")
+        w._toggle_brake()
+        assert w.brake_on() and os.path.exists(w.cfg.stop_file) and "fortsetzen" in w.brake_btn.cget("text")
+        w._toggle_brake()
+        assert not w.brake_on() and "pausieren" in w.brake_btn.cget("text")
+    finally:
+        w.destroy()
+
+
+def test_pause_banner_shows(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    w = _window()
+    try:
+        snap = demo_snapshot()
+        snap.pause = ("3 Notfall-Stops in den letzten 14 Tagen – Kaufpause bis 09.12.2026", None)
+
+        def texts(widget):
+            for c in widget.winfo_children():
+                yield from texts(c)
+                try:
+                    yield c.cget("text")
+                except Exception:
+                    pass
+        w.apply_snapshot(snap)
+        w.update()
+        assert any("Kaufvorschläge pausieren" in t and "Notfall-Stops" in t for t in texts(w.overview))
+    finally:
+        w.destroy()

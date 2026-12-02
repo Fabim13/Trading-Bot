@@ -65,6 +65,9 @@ class OverviewView(tk.Frame):
         for n in snap.notes:
             tk.Label(root, text="⚠  " + n, font=font(9), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=12, pady=6,
                      wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        if getattr(snap, "pause", None):
+            tk.Label(root, text="⏸  Kaufvorschläge pausieren: " + snap.pause[0], font=font(10, "bold"), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=12, pady=8,
+                     wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
         if onboarding.pending(self.app.settings, cfg):
             box = tk.Frame(root, bg=C["card"], highlightthickness=1, highlightbackground=C["acc"])
             box.pack(fill="x", padx=14, pady=(10, 0))

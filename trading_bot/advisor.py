@@ -19,6 +19,7 @@ from .risk import Position, dynamic_cfg, exit_reason, fee_gate_active, intrabar_
 from .longterm import LongTermView, assess
 from .coininfo import CoinInfoProvider, refresh_notes as coininfo_refresh
 from . import perf as perf_mod
+from . import protections as prot_mod
 from . import unlocks as unlocks_mod
 from .logutil import warn_once
 from .news import NewsProvider
@@ -134,6 +135,7 @@ class Advisor:
         self.coininfo = CoinInfoProvider() if getattr(cfg, "coin_info", False) else None
         self.unlock_items = unlocks_mod.parse(getattr(cfg, "token_unlocks", ""))[0]
         self.supply = unlocks_mod.SupplyHistory(os.path.join(os.path.dirname(cfg.holdings_file) or ".", "supply_history.json"))
+        self.pause_info = None                 # (Grund, bis wann) wenn die Kaufvorschläge pausieren
         self.coininfo_map: dict = {}           # Kürzel -> CoinInfo für Vorschläge, Positionen und Marktübersicht
         self.lt_views: dict = {}
         self.universe_info: dict = {}
@@ -473,6 +475,18 @@ class Advisor:
         except Exception as e:
             warn_once(log, "plan", "Ratenplan nicht aktualisierbar: %s", str(e)[:80])
 
+    def _protections(self):
+        c = self.cfg
+        try:
+            now = int(time.time() * 1000)
+            series = []
+            if c.protections_on and c.prot_drawdown_pct:
+                series = perf_mod.index_series(perf_mod._load(self.history_path()))
+            return prot_mod.evaluate(c, prot_mod.read_journal(c.journal_file) if c.protections_on else [], series, now)
+        except Exception as e:
+            warn_once(log, "protections", "Schutzregeln nicht auswertbar: %s", str(e)[:80])
+            return prot_mod.State()
+
     def history_path(self) -> str:
         return os.path.join(os.path.dirname(self.cfg.holdings_file) or ".", "portfolio_history.json")
 
@@ -522,6 +536,12 @@ class Advisor:
         symbols, tick = self.symbols_and_tickers()
         symbols = [x for x in symbols if x not in held and x not in c.blacklist]
         suggestions, overview, quick = [], [], []
+        prot = self._protections()
+        self.pause_info = (prot.pause_reason, prot.pause_until) if prot.pause_reason else None
+        cooled = [x for x in symbols if x in prot.cooldown]
+        for sym in cooled:                                                          # Abkühlzeit nach einem Verkauf: nicht gleich wieder vorschlagen
+            overview.append(Overview(sym, 0.0, "HOLD", 0, "Abkühlzeit nach deinem Verkauf: erst ab " + time.strftime("%d.%m.%Y", time.localtime(prot.cooldown[sym] / 1000)) + " wieder ein Vorschlag"))
+        symbols = [x for x in symbols if x not in prot.cooldown]
         round_left = float(c.purchase_max_eur)       # noch freier Betrag der Einkaufsrunde (EUR)
         committed = 0.0                              # Summe der bereits vorgeschlagenen Käufe (Guthaben wird nur einmal verplant)
         quick = self._quick_all(symbols, tick, overview)
@@ -668,6 +688,10 @@ class Advisor:
                                              f"Gesamtbetrag nur {total:.0f} € – unter dem Mindestbetrag pro Kauf ({c.purchase_min_eur:.0f} €), Risiko-Limit erlaubt nicht mehr",
                                              x.spark, x.prob, x.factors))
                 suggestions = []
+        if prot.pause_reason and suggestions:                                       # Kaufpause: Vorschläge zurückhalten, aber den Grund zeigen
+            for x in suggestions:
+                overview.append(Overview(x.symbol, x.price, "BUY-Signal", x.score, "Kaufpause: " + prot.pause_reason, x.spark, x.prob, x.factors))
+            suggestions = []
         self._enrich(advices, suggestions, overview, capital, invested, tick)
         overview.sort(key=lambda o: -o.score)
         self.scanned = len(symbols)
