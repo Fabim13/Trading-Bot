@@ -37,7 +37,7 @@ Name: "{autodesktop}\Krypto-Assistent"; Filename: "{app}\KryptoAssistent.exe"; T
 Name: "{userstartup}\Krypto-Assistent"; Filename: "{app}\KryptoAssistent.exe"; Tasks: autostart
 
 [Run]
-Filename: "{app}\KryptoAssistent.exe"; Description: "Krypto-Assistent jetzt starten"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\KryptoAssistent.exe"; Description: "Krypto-Assistent jetzt starten (Tipp: erst nach ein paar Sekunden, Windows prüft neue Dateien noch)"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallDelete]
 ; Einstellungen und Protokolle in %APPDATA%\KryptoAssistent bleiben bewusst erhalten.
