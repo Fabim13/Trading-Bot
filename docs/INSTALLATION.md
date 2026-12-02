@@ -183,6 +183,16 @@ python backtest.py BTCUSDT 3000 --compare
 Bauen: `scripts\windows\build_exe.bat` oder GitHub Actions (Workflow „Windows-Programm bauen“; bei einem Tag `v*` entsteht automatisch ein Release mit Setup und .exe).
 
 
+## Weitere Funktionen (seit v1.2.8)
+
+Ideen aus ähnlichen Open-Source-Tools (siehe `docs/VERGLEICH.md`):
+- **Steuer-Tabelle für die Steuererklärung** (Anlage SO) aus der Steuerjahr-Übersicht, als CSV.
+- **Kauf nachtragen** und **CSV importieren**: fehlende Käufe (Geschenk, Übertrag, alter Kauf) ergänzen; sie zählen für Einstiegspreis, Haltefrist und Steuerjahr.
+- **Depotverlauf** mit Kurve und Vergleich „nur Bitcoin“ (Käufe/Verkäufe herausgerechnet).
+- **Depot-Check** (Ampel) und **Zielverteilung** mit Hinweis, welcher Coin als Nächstes aufgestockt werden sollte.
+- **Schutzregeln für Kaufvorschläge:** Stopp-Serie, Drawdown-Bremse, Abkühlzeit nach Verkauf; dazu die **Notbremse** („Wächter pausieren“) oben rechts.
+- **Sparplan-Erinnerung** (Betrag, Rhythmus, passender Coin).
+
 ## Weitere Funktionen (seit v1.2.7)
 
 - **Schutzaufträge prüfen** (Einstellungen → Wächter): Binance prüft über seine Test-Schnittstelle, ob die geplanten Stop-/Gewinn-Aufträge für jede Position angenommen würden – es wird **nichts aufgegeben**. Vor dem Scharfschalten des Wächters empfohlen (braucht „Spot-Handel“).

@@ -29,3 +29,18 @@ Quellen: GitHub-Seite von Freqtrade sowie Vergleichsartikel (deploy.finance, pyt
 ## Bewusst (noch) nicht übernommen
 - Hyperopt/FreqAI (Überanpassungsgefahr, hoher Aufwand), Futures/Leverage, Market Making, DEX, Web-UI.
 - Mögliche nächste Schritte: Walk-Forward-Test, Positionsgröße nach Volatilität (ATR), serverseitige Stop-Orders bei Binance (OCO).
+
+
+## Nachtrag Dez 2026: weitere Ideen aus ähnlichen Tools
+Quellen: Freqtrade-Dokumentation (Protections), Rebalancing-Bots für Binance (GitHub), CEXTrader (DCA/Grid, Paper-Trading), rotki und tax-lot-tracker (Steuer-Abrechnung), Ghostfolio (Depot-Analyse).
+
+| Idee | Quelle | Umsetzung bei uns |
+|---|---|---|
+| Schutzregeln: StoplossGuard, MaxDrawdown, CooldownPeriod | Freqtrade | `protections.py` – wirken auf Kaufvorschläge; Notbremse-Knopf für den Wächter |
+| Kostenbasis je Verkauf, Export, fehlende Anschaffungen nachtragen | rotki, tax-lot-tracker | Steuer-Detailtabelle (Anlage SO), „Kauf nachtragen“, CSV-Import |
+| Entwicklung über Zeiträume, Benchmark | Ghostfolio | `perf.py` – Index ohne Käufe/Verkäufe, Vergleich mit Bitcoin |
+| Statische Risikoanalyse des Depots | Ghostfolio | `depotcheck.py` – Ampel in einfachen Sätzen |
+| Zielverteilung / Threshold-Rebalancing | Rebalancing-Bots | `rebalance.py` – nur Hinweis, kein automatischer Handel |
+| Regelmäßiges Investieren (DCA) | DCA-Bots | `savings.py` – Erinnerung, du kaufst selbst |
+
+Bewusst nicht übernommen: Grid-Bots, Hebel/Futures, automatisches Kaufen, KI-Optimierung, Copy-Trading, Web-/Handy-Oberfläche.
