@@ -194,12 +194,7 @@ class SettingsView(tk.Frame):
         s = dict(self.app.settings)
         for k, var in self.v.items():
             s[k] = var.get() if isinstance(var, tk.BooleanVar) else var.get().strip()
-        try:
-            for k in ("budget_eur", "purchase_min_eur", "purchase_max_eur", "buy_fee_pct", "longterm_stop_pct", "longterm_risk_pct", "coins_per_purchase", "min_volume_musd", "max_coin_price_eur", "prefer_coin_price_eur"):
-                s[k] = float(str(s[k]).replace(",", "."))
-            s["top_coins"], s["refresh_minutes"] = int(float(s["top_coins"])), int(float(s["refresh_minutes"]))
-        except ValueError:
-            pass
+        s = st.normalize(s)
         return s
 
     def _save(self):

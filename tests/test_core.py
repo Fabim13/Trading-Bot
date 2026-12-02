@@ -1475,3 +1475,22 @@ def test_protection_settings_validation():
     from trading_bot import settings
     assert settings.validate(dict(settings.DEFAULTS)) == [] and settings.to_config(dict(settings.DEFAULTS)).protections_on
     assert settings.validate(dict(settings.DEFAULTS, prot_drawdown_pct=120)) and settings.validate(dict(settings.DEFAULTS, prot_stop_count="x"))
+
+
+# ---------- Eingaben: nie ein Absturz, immer eine verständliche Meldung ----------
+def test_settings_fuzz_never_raises_and_normalizes_commas():
+    import copy
+    from trading_bot import settings
+    base = dict(settings.DEFAULTS)
+    junk = ["", " ", "abc", "-1", "0", "1e999", "nan", "∞", None, "9" * 30, "1,5", "BTC 40; ETH", "x" * 300, "1.2.3"]
+    for k in base:
+        for j in junk:
+            s = copy.deepcopy(base)
+            s[k] = j
+            s = settings.normalize(s)
+            if not settings.validate(s):
+                settings.to_config(s)                                                  # darf bei gültiger Eingabe nicht scheitern
+    n = settings.normalize({"budget_eur": "1,5", "instalments": " 3 ", "top_coins": "30.0", "tax_days": "abc"})
+    assert n["budget_eur"] == 1.5 and n["instalments"] == 3 and n["top_coins"] == 30 and n["tax_days"] == "abc"
+    errs = settings.validate(dict(base, instalments="abc", tax_days="1e999"))
+    assert any("Raten" in e for e in errs) and any("Haltefrist" in e for e in errs)   # verständlich benannt

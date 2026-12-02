@@ -638,3 +638,46 @@ def test_manual_buy_dialog_csv_import(tmp_path, monkeypatch):
         d.destroy()
     finally:
         w.destroy()
+
+
+def test_real_advisor_output_renders_everywhere(tmp_path, monkeypatch):
+    """Integration: echter Advisor + Engine-Thread + echte Snapshot-Daten (nicht die Demo) in allen Ansichten und Dialogen."""
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    import queue as _q
+    from tests.test_longterm import _lt_client, _lt_cfg
+    from trading_bot import holdings as hold
+    from trading_bot.advisor import Advisor
+    from krypto_ui.engine import Engine
+    from krypto_ui.views import AccountDialog, DetailDialog, SelfCheckDialog, TaxYearDialog
+    cfg = _lt_cfg(tmp_path, budget_eur=300, news_on=False, coin_info=False, savings_on=True)
+    hold.add(cfg.holdings_file, "ETHUSDT", 1.2, 20.0)
+    q = _q.Queue()
+    eng = Engine(cfg, q)
+    adv = Advisor(cfg, _lt_client(price=1.0))
+    eng.adv, eng.guardian, eng.guard_msg, eng.reload_flag = adv, None, "Wächter: Testlauf (keine Orders)", False
+    eng._build = lambda: None
+    eng.start()
+    snap = q.get(timeout=20)[1]
+    eng.stop()
+    assert snap.error == "" and snap.advices and snap.advices[0].symbol == "ETHUSDT"
+    w = _window()
+    try:
+        w.cfg = cfg
+        w.apply_snapshot(snap)
+        for i in range(6):
+            w.nb.select(i)
+            w.update()
+        for sym in list(w.details)[:3]:
+            d = DetailDialog(w, w.details[sym])
+            w.update()
+            d.destroy()
+        w.positions.tv.selection_set(w.positions.tv.get_children()[0])
+        w.positions._show_detail()
+        AccountDialog(w, snap).destroy()
+        td = TaxYearDialog(w, {"year": 2025, "rows": [], "details": [], "taxable_eur": 0.0, "free_eur": 0.0, "unknown": False, "freigrenze": 1000.0, "days": 365, "over": False, "used_pct": 0.0})
+        td.destroy()
+        SelfCheckDialog(w, [("X", "ok", "gut")]).destroy()
+        w.update()
+    finally:
+        w.destroy()

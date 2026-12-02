@@ -148,12 +148,50 @@ def _list(text: str) -> list:
     return [x.strip().upper() for x in (text or "").replace(";", ",").split(",") if x.strip()]
 
 
+NUM_LABELS = {"budget_eur": "Budget", "purchase_min_eur": "Mindestbetrag pro Kauf", "purchase_max_eur": "Höchstbetrag pro Kauf", "buy_fee_pct": "Kaufgebühr",
+              "top_coins": "Anzahl Coins", "refresh_minutes": "Aktualisierung (Minuten)", "instalments": "Raten", "instalment_days": "Abstand zwischen Raten",
+              "greed_limit": "Gier-Grenze", "tax_days": "Haltefrist", "freigrenze_eur": "Freigrenze", "savings_eur": "Sparplan-Betrag", "prot_stop_count": "Stopp-Serie",
+              "prot_drawdown_pct": "Drawdown-Bremse", "prot_cooldown_days": "Abkühlzeit", "coins_per_purchase": "Coins pro Kauf", "min_position_eur": "Mindestgröße",
+              "max_position_eur": "Maximalgröße", "longterm_stop_pct": "Langfrist-Stop", "longterm_risk_pct": "Langfrist-Risiko", "min_volume_musd": "Mindest-Handelsvolumen",
+              "max_coin_price_eur": "Maximaler Stückpreis", "prefer_coin_price_eur": "Bevorzugter Stückpreis"}
+
+
+def numeric_keys() -> list:
+    return [k for k, v in DEFAULTS.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and k != "settings_version"]
+
+
+def normalize(s: dict) -> dict:
+    """Dezimalkomma → Punkt in allen Zahlenfeldern (z. B. „1,5“ → „1.5“), Leerzeichen entfernen."""
+    out = dict(s)
+    for k in numeric_keys():
+        v = out.get(k)
+        if isinstance(v, str):
+            v = v.strip()
+            v = v.replace(",", ".") if ("," in v and "." not in v) else v
+            try:
+                x = float(v)
+                out[k] = (int(x) if (isinstance(DEFAULTS[k], int) and x == int(x)) else x) if x == x and abs(x) != float("inf") else v
+            except (ValueError, OverflowError):
+                out[k] = v                                   # bleibt Text -> validate meldet den Fehler
+    return out
+
+
 def validate(s: dict) -> list:
+    import math
+    bad = []
+    for k in numeric_keys():                                    # zuerst: jedes Zahlenfeld muss eine endliche Zahl sein (sonst brächen die weiteren Prüfungen ab)
+        try:
+            if not math.isfinite(float(str(s.get(k, DEFAULTS[k])).replace(",", "."))):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            bad.append(f"{NUM_LABELS.get(k, k)}: bitte eine Zahl eingeben.")
+    if bad:
+        return bad
     errs = []
     try:
         if float(s["budget_eur"]) < 10:
             errs.append("Budget: mindestens 10 EUR (Binance verlangt ca. 5 USDT pro Order).")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Budget muss eine Zahl sein.")
     if bool(s["api_key"]) != bool(s["api_secret"]):
         errs.append("API-Key und API-Secret müssen beide ausgefüllt sein (oder beide leer).")
@@ -165,49 +203,49 @@ def validate(s: dict) -> list:
             errs.append("Gesamtbetrag pro Kauf: Minimum mindestens 5 EUR (Binance-Mindestorder) und Maximum nicht kleiner als das Minimum.")
         if not 0 <= fee <= 10:
             errs.append("Kaufgebühr: bitte einen Wert zwischen 0 und 10 % angeben.")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Kaufbetrag und Kaufgebühr müssen Zahlen sein.")
     try:
         if not 5 <= float(s["longterm_stop_pct"]) <= 50:
             errs.append("Langfrist-Stop: bitte einen Wert zwischen 5 und 50 % angeben.")
         if not 0.5 <= float(s["longterm_risk_pct"]) <= 10:
             errs.append("Langfrist-Risiko: bitte einen Wert zwischen 0,5 und 10 % des Budgets angeben.")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Langfrist-Stop muss eine Zahl sein.")
     try:
         if not 0 <= int(float(s["greed_limit"])) <= 100:
             errs.append("Gier-Grenze: bitte 0 bis 100 angeben (0 = aus).")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Gier-Grenze muss eine Zahl sein.")
     try:
         mp, pp = float(s["max_coin_price_eur"]), float(s["prefer_coin_price_eur"])
         if mp < 0 or pp < 0 or (mp and pp > mp):
             errs.append("Preisgrenze: Maximalpreis ≥ 0 und der „bevorzugte“ Preis darf nicht über dem Maximalpreis liegen (0 = keine Grenze).")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Preisgrenze muss eine Zahl sein.")
     try:
         if not 0 <= float(s["min_volume_musd"]) <= 5000:
             errs.append("Mindest-Handelsvolumen: bitte 0 bis 5000 Mio USDT angeben.")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Mindest-Handelsvolumen muss eine Zahl sein.")
     if str(s.get("font_size", "normal")).lower() not in ("klein", "normal", "groß", "sehr groß"):
         errs.append("Schriftgröße: klein, normal, groß oder sehr groß wählen.")
     try:
         if not (0 <= int(float(s.get("prot_stop_count", 3))) <= 20 and 0 <= float(s.get("prot_drawdown_pct", 15)) <= 90 and 0 <= int(float(s.get("prot_cooldown_days", 7))) <= 365):
             errs.append("Schutzregeln: Stopp-Serie 0–20, Drawdown 0–90 %, Abkühlzeit 0–365 Tage (0 = aus).")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Schutzregeln: bitte Zahlen eingeben.")
     try:
         if not 1 <= int(float(s.get("tax_days", 365))) <= 3650 or float(s.get("freigrenze_eur", 1000)) < 0:
             errs.append("Steuer: Haltefrist 1–3650 Tage und Freigrenze ≥ 0 angeben.")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Steuer: Haltefrist und Freigrenze müssen Zahlen sein.")
     try:
         if s.get("savings_on") and not 5 <= float(s.get("savings_eur", 50)) <= 100000:
             errs.append("Sparplan: Betrag mindestens 5 €.")
         if str(s.get("savings_interval", "monatlich")).lower() not in SAVINGS_INTERVALS:
             errs.append("Sparplan: Rhythmus wöchentlich, alle 2 Wochen oder monatlich wählen.")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         errs.append("Sparplan: Betrag muss eine Zahl sein.")
     from .rebalance import parse as _parse_targets
     tbad = _parse_targets(str(s.get("target_weights", "")))[1]
@@ -233,7 +271,7 @@ def to_config(s: dict) -> Config:
     if lt:                                                           # Langfrist: Budget darf breit auf mehrere Coins verteilt werden (Streuung)
         pos, expo, n_open = max(pos, 50.0), 100.0, max(n_open, 5)
     return Config(
-        api_key=s["api_key"].strip(), api_secret=s["api_secret"].strip(),
+        api_key=str(s["api_key"] or "").strip(), api_secret=str(s["api_secret"] or "").strip(),
         dry_run=bool(s["dry_run"]), use_testnet=False,
         symbols=_list(s["symbols"]), auto_symbols=s["coin_mode"] == "auto", top_coins=int(s["top_coins"]), max_coin_price_eur=float(s["max_coin_price_eur"]), prefer_coin_price_eur=float(s["prefer_coin_price_eur"]), min_24h_quote_volume=float(s["min_volume_musd"]) * 1e6,
         refresh_minutes=max(1, int(s["refresh_minutes"])), run_guardian=bool(s["guardian_on"]),

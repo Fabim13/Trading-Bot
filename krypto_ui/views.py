@@ -1007,13 +1007,15 @@ class ManualBuyDialog(tk.Toplevel):
     def _add(self):
         try:
             ts = int(time.mktime(time.strptime(self.v["date"].get().strip(), "%d.%m.%Y")) * 1000)
+            if not (1230768000000 <= ts <= time.time() * 1000 + 86_400_000):                 # 2009 … heute
+                raise ValueError("Das Datum muss zwischen 2009 und heute liegen.")
             qty = float(self.v["qty"].get().replace(",", "."))
             eur = float(self.v["eur"].get().replace(",", ".") or 0)
             coin = self.v["coin"].get().strip().upper()
             if not coin:
                 raise ValueError("Bitte einen Coin eintragen.")
             hold.add_manual_buy(self.f, coin, ts, qty, eur, self.v["note"].get())
-        except ValueError as e:
+        except (ValueError, OverflowError, OSError) as e:
             messagebox.showwarning("Kauf nachtragen", f"Bitte Datum (TT.MM.JJJJ), Menge und Betrag als Zahlen eingeben.\n({e})", parent=self)
             return
         for k in ("qty", "eur", "note"):
