@@ -111,7 +111,7 @@ class Engine:
                 if self.adv is None:
                     self._build()
                 with self.lock:
-                    held, _c, _n = hold_.from_exchange(self.adv.client, set(self.cfg.ignore_assets), self.cfg.min_holding_usdt, None, hold_.overrides(self.cfg.holdings_file))
+                    held, _c, _n = hold_.from_exchange(self.adv.client, set(self.cfg.ignore_assets), self.cfg.min_holding_usdt, None, hold_.overrides(self.cfg.holdings_file), hold_.manual_buys(self.cfg.holdings_file))
                     advices = [self.adv.advise_holding(sym, h) for sym, h in held.items()]
                     res = probe.run(self.cfg, self.adv.client, advices, held)
                 self.q.put(("probe", res))
@@ -128,7 +128,7 @@ class Engine:
                     self._build()
                 rate = self.adv.eur_rate or float(self.adv.client.price("EURUSDT"))
                 with self.lock:
-                    d = holdings.tax_year(self.adv.client, bases, rate, year, self.cfg.tax_days, self.cfg.freigrenze_eur)
+                    d = holdings.tax_year(self.adv.client, bases, rate, year, self.cfg.tax_days, self.cfg.freigrenze_eur, None, holdings.manual_buys(self.cfg.holdings_file))
                 self.q.put(("taxyear", d))
             except Exception as ex:
                 self.q.put(("msg", "Steuerjahr-Übersicht nicht möglich", str(ex)[:200]))

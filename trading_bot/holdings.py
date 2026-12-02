@@ -148,11 +148,11 @@ def realized(trades: list, base: str, year: int, days: int = 365, details: list 
     return out
 
 
-def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigrenze: float = 1000.0, now_ms: int | None = None) -> dict:
+def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigrenze: float = 1000.0, now_ms: int | None = None, manual: dict | None = None) -> dict:
     """Steuerjahr-Übersicht über alle Coins: realisierte Gewinne innerhalb/außerhalb der Haltefrist in EUR (Näherung) und Freigrenzen-Verbrauch.
     Bekannt sind nur Käufe/Verkäufe, die das Programm findet (Spot-Trades der angegebenen Coins, Karte/Apple Pay, Convert)."""
     hist = purchase_history(client, now_ms)
-    coins = set(bases)
+    coins = set(bases) | set((manual or {}).keys())
     coins |= {p.get("cryptoCurrency") for p in hist.get("fiat", []) if p.get("cryptoCurrency")}
     for t in hist.get("convert", []):
         for a in (t.get("fromAsset"), t.get("toAsset")):
@@ -165,6 +165,7 @@ def tax_year(client, bases, eur_rate: float, year: int, days: int = 365, freigre
             trades += list(client.my_trades(base + "USDT"))
         except Exception as e:
             warn_once(log, "ty-trades-" + base, "%s: Trades nicht abrufbar (Steuerjahr): %s", base, str(e)[:80])
+        trades += manual_trades(manual, base, eur_rate)
         try:
             trades += extra_trades(client, base, eur_rate, hist) + other_pair_trades(client, base, eur_rate)
         except Exception as e:
@@ -403,7 +404,54 @@ def set_override(holdings_file: str, symbol: str, price: float | None):
     _save(_override_path(holdings_file), d)
 
 
-def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: list | None = None, entry_overrides: dict | None = None):
+def _manual_path(holdings_file: str) -> str:
+    return os.path.join(os.path.dirname(holdings_file) or ".", "manual_buys.json")
+
+
+def manual_buys(holdings_file: str) -> dict:
+    """Von dir nachgetragene Käufe (z. B. Geschenk, Übertrag, alter Kauf, der nicht gefunden wird): {Coin: [{ts, qty, eur, note}]}."""
+    try:
+        with open(_manual_path(holdings_file), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def add_manual_buy(holdings_file: str, coin: str, ts_ms: int, qty: float, eur_paid: float, note: str = "") -> None:
+    if qty <= 0 or eur_paid < 0:
+        raise ValueError("Menge muss größer als 0 sein, der Betrag darf nicht negativ sein.")
+    d = manual_buys(holdings_file)
+    d.setdefault(coin.upper(), []).append({"ts": int(ts_ms), "qty": float(qty), "eur": float(eur_paid), "note": str(note)[:80]})
+    d[coin.upper()].sort(key=lambda x: x["ts"])
+    _save(_manual_path(holdings_file), d)
+
+
+def remove_manual_buy(holdings_file: str, coin: str, index: int) -> bool:
+    d = manual_buys(holdings_file)
+    rows = d.get(coin.upper(), [])
+    if not 0 <= index < len(rows):
+        return False
+    rows.pop(index)
+    if not rows:
+        d.pop(coin.upper(), None)
+    _save(_manual_path(holdings_file), d)
+    return True
+
+
+def manual_trades(manual: dict | None, asset: str, eur_rate: float) -> list:
+    """Nachgetragene Käufe als Trades (Preis in USDT, Format wie myTrades)."""
+    out = []
+    for m in (manual or {}).get(asset.upper(), []):
+        try:
+            if m["qty"] > 0:
+                out.append({"time": int(m["ts"]), "qty": float(m["qty"]), "price": float(m["eur"]) * (eur_rate or 0.0) / float(m["qty"]), "isBuyer": True})
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue
+    return out
+
+
+def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: list | None = None, entry_overrides: dict | None = None, manual: dict | None = None):
     """Liest die Bestände direkt von Binance (read-only Key). Gibt (holdings, guthaben_in_usdt (USDT + EUR), hinweise)."""
     rows, prices, usdt = account_rows(client, ignore, min_value_usdt)
     if rows_out is not None:
@@ -422,6 +470,7 @@ def from_exchange(client, ignore: set, min_value_usdt: float = 5.0, rows_out: li
         except Exception as e:
             warn_once(log, "trades-" + sym, "%s: Trade-Verlauf nicht abrufbar (%s) – Einstiegspreis evtl. nur geschätzt.", sym, str(e)[:80])
         eur = prices.get("EURUSDT", 0.0)
+        trades += manual_trades(manual, asset, prices.get("EURUSDT", 0.0))          # von dir nachgetragene Käufe
         try:                                                           # auch bei von dir eingetragenem Preis: Kaufdaten für die Haltefrist
             trades += extra_trades(client, asset, eur, purchase_history(client))
             trades += other_pair_trades(client, asset, eur)

@@ -450,3 +450,23 @@ def test_tooltips_show_and_hide(tmp_path, monkeypatch):
         assert "Gebühren" in TIPS and r.winfo_children()[0].bind("<Enter>")
     finally:
         w.destroy()
+
+
+def test_manual_buy_dialog_adds_and_removes(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from trading_bot import holdings
+    from krypto_ui.views import ManualBuyDialog
+    w = _window()
+    try:
+        f = str(tmp_path / "h.json")
+        d = ManualBuyDialog(w, f, ["XRP"])
+        d.v["date"].set("05.01.2024"); d.v["qty"].set("10,5"); d.v["eur"].set("8,40"); d.v["note"].set("Geschenk")
+        d._add()
+        assert holdings.manual_buys(f)["XRP"][0]["qty"] == 10.5 and len(d.tv.get_children()) == 1
+        d.tv.selection_set(d.tv.get_children()[0])
+        d._remove()
+        assert holdings.manual_buys(f) == {} and len(d.tv.get_children()) == 0
+        d.destroy()
+    finally:
+        w.destroy()

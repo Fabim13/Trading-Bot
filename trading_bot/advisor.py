@@ -150,7 +150,7 @@ class Advisor:
             try:
                 held, self.cash_usdt, self.notes = hold.from_exchange(
                     self.client, set(c.ignore_assets), c.min_holding_usdt, self.account_rows,
-                    hold.overrides(c.holdings_file))
+                    hold.overrides(c.holdings_file), hold.manual_buys(c.holdings_file))
                 self.source = "automatisch von Binance gelesen"
                 return held
             except BinanceError as e:

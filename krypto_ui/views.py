@@ -407,6 +407,7 @@ class PositionsView(tk.Frame):
         ttk.Button(top, text="Konto-Diagnose", command=self._diagnose).pack(side="right")
         ttk.Button(top, text="Export (CSV) …", command=self._export).pack(side="right", padx=8)
         ttk.Button(top, text="Steuerjahr …", command=self._taxyear).pack(side="right")
+        ttk.Button(top, text="Kauf nachtragen …", command=self._manual_buy).pack(side="right", padx=8)
         self.sell_btn = ttk.Button(top, text="Ausgewählte jetzt verkaufen …", style="Danger.TButton", command=self._sell)
         self.sell_btn.pack(side="right", padx=8)
         self.info = tk.Label(top, text="", font=font(9), fg=C["mute"], bg=C["bg"], anchor="w", justify="left", wraplength=900)
@@ -537,6 +538,9 @@ class PositionsView(tk.Frame):
         hold.set_override(self.app.cfg.holdings_file, sel[0], price)
         self.fixv.set("")
         self.app.engine.refresh()
+
+    def _manual_buy(self):
+        ManualBuyDialog(self.app, self.app.cfg.holdings_file, [a.symbol[:-4] for a in (self.snap.advices if self.snap else [])])
 
     def _taxyear(self):
         from tkinter import simpledialog
@@ -855,3 +859,67 @@ class TaxYearDialog(tk.Toplevel):
                 messagebox.showinfo("Steuer-Tabelle", f"{n} Zeile(n) gespeichert:\n{path}\n\nNäherung, keine Steuerberatung – bitte mit deinen Unterlagen abgleichen.")
             except OSError as e:
                 messagebox.showwarning("Steuer-Tabelle", f"Konnte nicht gespeichert werden: {e}")
+
+
+class ManualBuyDialog(tk.Toplevel):
+    """Fehlende Käufe nachtragen (Geschenk, Übertrag, alter Kauf): Datum, Menge, bezahlter Betrag. Fließt in Einstiegspreis, Haltefrist und Steuerjahr ein."""
+    def __init__(self, app, holdings_file: str, coins):
+        super().__init__(app)
+        self.app, self.f = app, holdings_file
+        self.title("Kauf nachtragen")
+        self.configure(bg=C["bg"])
+        self.geometry("720x560")
+        self.transient(app)
+        tk.Label(self, text="Kauf nachtragen", font=font(14, "bold"), fg=C["text"], bg=C["bg"]).pack(anchor="w", padx=18, pady=(16, 2))
+        tk.Label(self, text="Für Käufe, die das Programm nicht findet (Geschenk, Übertrag von woanders, sehr alter Kauf). Sie zählen für Einstiegspreis, Haltefrist und Steuerjahr. Bei einem Geschenk/Übertrag: Betrag = Wert zum Zeitpunkt des Erhalts (oder 0 €).",
+                 font=font(9), fg=C["mute"], bg=C["bg"], wraplength=660, justify="left").pack(anchor="w", padx=18)
+        form = tk.Frame(self, bg=C["card"])
+        form.pack(fill="x", padx=18, pady=10)
+        self.v = {k: tk.StringVar() for k in ("coin", "date", "qty", "eur", "note")}
+        self.v["coin"].set(coins[0] if coins else "")
+        self.v["date"].set(time.strftime("%d.%m.%Y"))
+        for i, (k, lab, w) in enumerate((("coin", "Coin (z. B. XRP)", 10), ("date", "Datum (TT.MM.JJJJ)", 14), ("qty", "Menge (Stück)", 14), ("eur", "Bezahlt (€, gesamt)", 14), ("note", "Notiz", 22))):
+            tk.Label(form, text=lab, font=font(9), fg=C["mute"], bg=C["card"]).grid(row=0, column=i, sticky="w", padx=10, pady=(10, 0))
+            ttk.Entry(form, textvariable=self.v[k], width=w).grid(row=1, column=i, padx=10, pady=(2, 10))
+        ttk.Button(form, text="Hinzufügen", style="Accent.TButton", command=self._add).grid(row=1, column=5, padx=10)
+        self.tv = ttk.Treeview(self, columns=("c", "d", "q", "e", "n"), show="headings", height=10, selectmode="browse")
+        for k, t, w, a in (("c", "Coin", 70, "w"), ("d", "Datum", 100, "w"), ("q", "Menge", 120, "e"), ("e", "Bezahlt (€)", 110, "e"), ("n", "Notiz", 260, "w")):
+            self.tv.heading(k, text=t)
+            self.tv.column(k, width=w, anchor=a)
+        self.tv.pack(fill="both", expand=True, padx=18, pady=(0, 6))
+        bar = tk.Frame(self, bg=C["bg"])
+        bar.pack(pady=(0, 14))
+        ttk.Button(bar, text="Ausgewählten entfernen", command=self._remove).pack(side="left", padx=6)
+        ttk.Button(bar, text="Schließen", command=self.destroy).pack(side="left", padx=6)
+        self._fill()
+
+    def _fill(self):
+        self.tv.delete(*self.tv.get_children())
+        for coin, rows in sorted(hold.manual_buys(self.f).items()):
+            for i, m in enumerate(rows):
+                self.tv.insert("", "end", iid=f"{coin}|{i}", values=(coin, time.strftime("%d.%m.%Y", time.localtime(m["ts"] / 1000)), fmt_qty(m["qty"]), f"{m['eur']:,.2f}", m.get("note", "")))
+
+    def _add(self):
+        try:
+            ts = int(time.mktime(time.strptime(self.v["date"].get().strip(), "%d.%m.%Y")) * 1000)
+            qty = float(self.v["qty"].get().replace(",", "."))
+            eur = float(self.v["eur"].get().replace(",", ".") or 0)
+            coin = self.v["coin"].get().strip().upper()
+            if not coin:
+                raise ValueError("Bitte einen Coin eintragen.")
+            hold.add_manual_buy(self.f, coin, ts, qty, eur, self.v["note"].get())
+        except ValueError as e:
+            messagebox.showwarning("Kauf nachtragen", f"Bitte Datum (TT.MM.JJJJ), Menge und Betrag als Zahlen eingeben.\n({e})", parent=self)
+            return
+        for k in ("qty", "eur", "note"):
+            self.v[k].set("")
+        self._fill()
+        self.app.engine.refresh()
+
+    def _remove(self):
+        sel = self.tv.selection()
+        if sel:
+            coin, idx = sel[0].split("|")
+            hold.remove_manual_buy(self.f, coin, int(idx))
+            self._fill()
+            self.app.engine.refresh()

@@ -49,7 +49,7 @@ def sell_all(client, cfg, symbol: str, state: dict) -> SellResult:
         if w is None or w:
             return SellResult(False, "API-Key unsicher: Er erlaubt Auszahlungen oder die Rechte sind nicht prüfbar. Erstelle einen Key nur mit „Lesen“ + „Spot-Handel“.")
     try:
-        held, _, _ = hold.from_exchange(client, set(), 0.0, None, hold.overrides(cfg.holdings_file))   # "Nie anfassen" gilt nicht: du verkaufst bewusst
+        held, _, _ = hold.from_exchange(client, set(), 0.0, None, hold.overrides(cfg.holdings_file), hold.manual_buys(cfg.holdings_file))   # "Nie anfassen" gilt nicht: du verkaufst bewusst
     except BinanceError as e:
         return SellResult(False, f"Konto konnte nicht gelesen werden: {str(e)[:160]}")
     h = held.get(symbol)

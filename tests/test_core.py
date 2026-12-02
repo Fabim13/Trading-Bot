@@ -1388,3 +1388,32 @@ def test_tax_details_table_for_tax_return(tmp_path):
     rows = open(f, encoding="utf-8-sig").read().splitlines()
     assert rows[0].startswith("Coin;Anschaffungsdatum;Veräußerungsdatum") and rows[1].startswith("A;10.01.2024;01.11.2025;10") and ";Nein" in rows[1] and ";Ja" in rows[2]
     assert "Keine Steuerberatung" in rows[-1]
+
+
+# ---------- Manuell nachgetragene Käufe ----------
+def test_manual_buys_feed_lots_average_and_tax(tmp_path):
+    import datetime as _dt
+    import time as _t
+    from trading_bot import holdings
+    holdings._HIST.clear()
+    f = str(tmp_path / "h.json")
+    ts_old = int(_dt.datetime(2024, 1, 5).timestamp() * 1000)
+    holdings.add_manual_buy(f, "xrp", ts_old, 10.0, 8.0, "Geschenk")                       # 10 Stück, Wert 8 € -> 0,80 €/Stück
+    assert holdings.manual_buys(f)["XRP"][0]["note"] == "Geschenk"
+
+    class C:
+        def balances(self): return {"XRP": 10.0}
+        def all_prices(self): return {"XRPUSDT": 2.0, "EURUSDT": 1.25}
+        def my_trades(self, s, limit=1000): return []
+    held, _, notes = holdings.from_exchange(C(), set(), 5.0, None, None, holdings.manual_buys(f))
+    h = held["XRPUSDT"]
+    assert abs(h["entry"] - 1.0) < 1e-9 and h["lots"][0]["ts"] == ts_old and not any("Einkaufspreis unbekannt" in n for n in notes)     # 0,80 € × 1,25
+    t = holdings.tax_info(h["lots"], 10.0, 2.0, 1.25, int(_t.time() * 1000))
+    assert t.free_qty == 10.0 and t.young_qty == 0                                          # Kauf 2024 -> Haltefrist abgelaufen
+    assert holdings.remove_manual_buy(f, "XRP", 0) and holdings.manual_buys(f) == {} and not holdings.remove_manual_buy(f, "XRP", 0)
+    for bad in ((0, 1.0), (-1, 1.0), (1, -5.0)):
+        try:
+            holdings.add_manual_buy(f, "XRP", ts_old, *bad)
+            assert False
+        except ValueError:
+            pass
