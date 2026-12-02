@@ -29,7 +29,7 @@ Name: "desktopicon"; Description: "Symbol auf dem Desktop anlegen"; GroupDescrip
 Name: "autostart"; Description: "Mit Windows starten (empfohlen, damit der Wächter regelmäßig läuft)"; GroupDescription: "Zusätzliche Symbole:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\KryptoAssistent.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\KryptoAssistent\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Krypto-Assistent"; Filename: "{app}\KryptoAssistent.exe"
