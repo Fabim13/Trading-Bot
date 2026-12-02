@@ -45,6 +45,9 @@ DEFAULTS = {
     "news_on": True,
     "coin_info": True,
     "token_unlocks": "",
+    "savings_on": False,
+    "savings_eur": 50.0,
+    "savings_interval": "monatlich",
     "target_weights": "",
     "selfcheck_done": False,
     "probe_done": False,
@@ -73,6 +76,7 @@ RISK_PROFILES = {
 }
 
 
+SAVINGS_INTERVALS = {"wöchentlich": 7, "alle 2 wochen": 14, "monatlich": 30}
 STRATEGY_MODES = {"beides (automatisch)": "beides", "langfristig": "langfrist", "kurzfristig": "kurzfrist"}
 LONGTERM_MODES = {"automatisch": "auto", "immer": "always", "nie": "never"}
 BUY_ROUTES = {"apple pay / karte": 2.0, "karten-einzahlung (3,6–4,1 %)": 3.9, "spot (guthaben im konto)": 0.1, "eigene angabe": None}
@@ -198,6 +202,13 @@ def validate(s: dict) -> list:
             errs.append("Steuer: Haltefrist 1–3650 Tage und Freigrenze ≥ 0 angeben.")
     except (TypeError, ValueError):
         errs.append("Steuer: Haltefrist und Freigrenze müssen Zahlen sein.")
+    try:
+        if s.get("savings_on") and not 5 <= float(s.get("savings_eur", 50)) <= 100000:
+            errs.append("Sparplan: Betrag mindestens 5 €.")
+        if str(s.get("savings_interval", "monatlich")).lower() not in SAVINGS_INTERVALS:
+            errs.append("Sparplan: Rhythmus wöchentlich, alle 2 Wochen oder monatlich wählen.")
+    except (TypeError, ValueError):
+        errs.append("Sparplan: Betrag muss eine Zahl sein.")
     from .rebalance import parse as _parse_targets
     tbad = _parse_targets(str(s.get("target_weights", "")))[1]
     if tbad:
@@ -233,7 +244,7 @@ def to_config(s: dict) -> Config:
         max_coins_per_purchase=max(1, min(5, int(float(s["coins_per_purchase"])))),
         strategy_mode=STRATEGY_MODES.get(str(s["strategy_mode"]).lower(), "beides"), greed_limit=int(float(s["greed_limit"])), instalments=max(1, int(float(s.get("instalments", 3)))), instalment_days=max(1, int(float(s.get("instalment_days", 7)))), buy_fee_pct=float(s["buy_fee_pct"]), buy_from_balance=str(s["buy_route"]).startswith("spot"),
         min_buy_score=score, trade_usdt=max(25.0, float(s["budget_eur"]) * 1.2 * pos / 100),
-        news_on=bool(s.get("news_on", True)), coin_info=bool(s.get("coin_info", True)), token_unlocks=str(s.get("token_unlocks", "")).strip(), target_weights=str(s.get("target_weights", "")).strip(), tax_info=bool(s.get("tax_info", True)), protections_on=bool(s.get("protections_on", True)), prot_stop_count=max(0, int(float(s.get("prot_stop_count", 3)))), prot_drawdown_pct=max(0.0, float(s.get("prot_drawdown_pct", 15))), prot_cooldown_days=max(0, int(float(s.get("prot_cooldown_days", 7)))), update_check=bool(s.get("update_check", True)), notify_popup=bool(s.get("notify_popup", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
+        news_on=bool(s.get("news_on", True)), coin_info=bool(s.get("coin_info", True)), token_unlocks=str(s.get("token_unlocks", "")).strip(), savings_on=bool(s.get("savings_on", False)), savings_eur=float(s.get("savings_eur", 50)), savings_days=SAVINGS_INTERVALS.get(str(s.get("savings_interval", "monatlich")).lower(), 30), target_weights=str(s.get("target_weights", "")).strip(), tax_info=bool(s.get("tax_info", True)), protections_on=bool(s.get("protections_on", True)), prot_stop_count=max(0, int(float(s.get("prot_stop_count", 3)))), prot_drawdown_pct=max(0.0, float(s.get("prot_drawdown_pct", 15))), prot_cooldown_days=max(0, int(float(s.get("prot_cooldown_days", 7)))), update_check=bool(s.get("update_check", True)), notify_popup=bool(s.get("notify_popup", True)), tax_days=max(1, int(float(s.get("tax_days", 365)))), freigrenze_eur=float(s.get("freigrenze_eur", 1000)), use_extras=bool(s["use_extras"]), use_model=bool(s["use_model"]), use_atr_stops=bool(s["use_atr_stops"]),
         blacklist=_list(s["blacklist"]), ignore_assets=_list(s["ignore_assets"]),
         auto_sell_on_signal=bool(s["auto_sell_on_signal"]),
         longterm_mode=LONGTERM_MODES.get(str(s["longterm_mode"]).lower(), "auto"), longterm_assets=_list(s["longterm_assets"]),

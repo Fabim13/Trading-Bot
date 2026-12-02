@@ -69,6 +69,27 @@ class OverviewView(tk.Frame):
         if getattr(snap, "pause", None):
             tk.Label(root, text="⏸  Kaufvorschläge pausieren: " + snap.pause[0], font=font(10, "bold"), fg=C["warn"], bg=C["warnbg"], anchor="w", padx=12, pady=8,
                      wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(10, 0))
+        sp = self.app.savings_status() if cfg.savings_on else None
+        if sp:
+            box = tk.Frame(root, bg=C["card"], highlightthickness=1, highlightbackground=C["pos"] if sp["due"] else C["line"])
+            box.pack(fill="x", padx=14, pady=(10, 0))
+            hd = tk.Frame(box, bg=C["card"])
+            hd.pack(fill="x")
+            if sp["due"]:
+                best = snap.suggestions[0] if snap.suggestions else None
+                rows_, nxt_ = rebalance.plan(snap.advices, rebalance.parse(cfg.target_weights)[0], snap.eur_rate)
+                tk.Label(hd, text=f"💰 Sparplan fällig: {sp['eur']:.0f} €", font=font(11, "bold"), fg=C["pos"], bg=C["card"], padx=12, pady=8).pack(side="left")
+                ttk.Button(hd, text="Später erinnern", command=lambda: self.app.savings_done(snooze=True)).pack(side="right", padx=6, pady=4)
+                ttk.Button(hd, text="Erledigt – ich habe gekauft", style="Accent.TButton", command=self.app.savings_done).pack(side="right", padx=6, pady=4)
+                if best:
+                    msg = f"Passender Coin laut Programm: {best.symbol[:-4]} ({best.horizon and ('zum Halten' if best.horizon == 'lang' else 'kurzer Trade') or 'Vorschlag'}) – siehe Kaufvorschläge unten. Betrag: {sp['eur']:.0f} € (der Vorschlag nennt seinen eigenen Rahmen)."
+                elif nxt_:
+                    msg = f"Kein Kaufvorschlag im Moment. Laut Zielverteilung wäre {nxt_['coin']} dran (ca. {nxt_['buy_eur']:.0f} € bis zum Ziel)."
+                else:
+                    msg = "Im Moment gibt es keinen Kaufvorschlag, der alle Prüfungen besteht (oder Kaufpause). Das ist in Ordnung: Warte auf den nächsten Lauf oder kaufe ohne Vorschlag nur, wenn du es dir bewusst überlegt hast."
+                tk.Label(box, text=msg, font=font(9), fg=C["text"], bg=C["card"], anchor="w", wraplength=960, justify="left", padx=14).pack(fill="x", pady=(0, 10))
+            else:
+                tk.Label(hd, text=f"💰 Sparplan: nächster Termin am {time.strftime('%d.%m.%Y', time.localtime(sp['next_ts'] / 1000))} ({sp['eur']:.0f} €)", font=font(10), fg=C["mute"], bg=C["card"], padx=12, pady=8).pack(side="left")
         if onboarding.pending(self.app.settings, cfg):
             box = tk.Frame(root, bg=C["card"], highlightthickness=1, highlightbackground=C["acc"])
             box.pack(fill="x", padx=14, pady=(10, 0))

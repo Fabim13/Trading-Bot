@@ -56,7 +56,7 @@ class SettingsView(tk.Frame):
 
     def _build(self, root):
         for k in ("budget_eur", "api_key", "api_secret", "top_coins", "symbols", "blacklist", "ignore_assets", "refresh_minutes",
-                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks", "font_size", "prot_stop_count", "prot_drawdown_pct", "prot_cooldown_days", "target_weights"):
+                  "risk_profile", "coin_mode", "max_coin_price_eur", "prefer_coin_price_eur", "min_volume_musd", "purchase_min_eur", "purchase_max_eur", "coins_per_purchase", "buy_route", "buy_fee_pct", "longterm_mode", "longterm_assets", "longterm_stop_pct", "longterm_risk_pct", "strategy_mode", "greed_limit", "instalments", "tax_days", "freigrenze_eur", "instalment_days", "token_unlocks", "font_size", "prot_stop_count", "prot_drawdown_pct", "prot_cooldown_days", "target_weights", "savings_eur", "savings_interval"):
             self.v[k] = tk.StringVar()
         b = self._sec(root, "Darstellung", "Schriftgröße der ganzen Oberfläche. Die Änderung wirkt nach einem Neustart des Programms.")
         self._row(b, "Schriftgröße", ttk.Combobox(b, textvariable=self.v["font_size"], values=["klein", "normal", "groß", "sehr groß"], state="readonly", width=14), "„groß“ hilft bei kleinen Bildschirmen mit hoher Auflösung oder wenn dir Texte zu klein sind.")
@@ -77,6 +77,11 @@ class SettingsView(tk.Frame):
         self._row(b, "Kauf in Raten", ttk.Spinbox(b, from_=1, to=6, textvariable=self.v["instalments"], width=8), "Langfrist: Betrag auf so viele Käufe verteilen (z. B. alle 1–2 Wochen), um nicht zum Höchstkurs alles zu kaufen. Mindestens 5 € pro Rate.")
 
         self._row(b, "Abstand zwischen Raten (Tage)", ttk.Spinbox(b, from_=1, to=60, textvariable=self.v["instalment_days"], width=8), "Wann das Programm die nächste Rate als fällig anzeigt (z. B. 7 = wöchentlich). Es kauft nie selbst.")
+
+        b = self._sec(root, "Sparplan-Erinnerung (optional)", "Regelmäßig investieren statt auf den „richtigen Zeitpunkt“ zu warten. Das Programm erinnert dich, wenn ein Termin fällig ist, und nennt den passenden Coin. Gekauft wird von dir.")
+        self._check(b, "savings_on", "Sparplan-Erinnerung einschalten", "Auf der Übersicht erscheint eine Karte, sobald der Termin da ist (und ein Hinweisfenster, wenn das Programm läuft).")
+        self._row(b, "Betrag je Termin (€)", ttk.Entry(b, textvariable=self.v["savings_eur"], width=10), "Mindestens 5 €.")
+        self._row(b, "Rhythmus", ttk.Combobox(b, textvariable=self.v["savings_interval"], values=["wöchentlich", "alle 2 Wochen", "monatlich"], state="readonly", width=16), "Nach „Erledigt“ beginnt der nächste Zeitraum.")
 
         b = self._sec(root, "Zielverteilung (optional)", "Lege fest, wie viel Prozent deines Depots in welchem Coin liegen sollen. Das Programm zeigt die Abweichung und welcher Coin als Nächstes aufgestockt werden sollte. Es kauft und verkauft nie selbst.")
         self._row(b, "Zielanteile", ttk.Entry(b, textvariable=self.v["target_weights"], width=58), "Z. B. „BTC 40; ETH 30; XRP 30“ (Coin, Prozent; Summe höchstens 100). Leer = keine Zielverteilung.")

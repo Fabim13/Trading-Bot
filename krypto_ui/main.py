@@ -94,6 +94,20 @@ class MainWindow(tk.Tk):
         self.apply_settings(self.settings)
         messagebox.showinfo("Wiederherstellen", f"{len(done)} Datei(en) wiederhergestellt. Schriftgröße wirkt nach einem Neustart.")
 
+    def savings_path(self) -> str:
+        return os.path.join(os.path.dirname(self.cfg.holdings_file) or ".", "savings.json")
+
+    def savings_status(self):
+        from trading_bot import savings
+        c = self.cfg
+        return savings.status(c.savings_on, c.savings_eur, c.savings_days, self.savings_path(), int(time.time() * 1000))
+
+    def savings_done(self, snooze: bool = False):
+        from trading_bot import savings
+        (savings.snooze if snooze else savings.mark_done)(self.savings_path(), int(time.time() * 1000))
+        if self.snap is not None:
+            self.overview.render(self.snap, self.cfg)
+
     def brake_on(self) -> bool:
         return os.path.exists(self.cfg.stop_file)
 
@@ -340,7 +354,7 @@ class MainWindow(tk.Tk):
             from trading_bot import alerts
             from . import popup
             try:
-                ev, self._alert_keys = alerts.events(self._alert_keys, snap.advices, snap.suggestions)
+                ev, self._alert_keys = alerts.events(self._alert_keys, snap.advices, snap.suggestions, self.savings_status())
                 if ev:
                     popup.show(self, ev)
             except Exception as e:

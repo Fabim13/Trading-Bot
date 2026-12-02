@@ -2,7 +2,7 @@
 Jedes Ereignis erscheint nur einmal (bis es verschwindet und neu auftritt)."""
 
 
-def events(prev_keys: set | None, advices, suggestions):
+def events(prev_keys: set | None, advices, suggestions, savings_due: dict | None = None):
     """(Liste [(Stufe, Titel, Text)], neue Schlüsselmenge). prev_keys=None = erster Lauf: nur merken, nichts melden."""
     cur, items = set(), []
     for s in suggestions:
@@ -23,4 +23,8 @@ def events(prev_keys: set | None, advices, suggestions):
                 cur.add(k)
                 if prev_keys is not None and k not in prev_keys:
                     items.append(("neg", f"{a.symbol[:-4]}: Warnung", f"{n.text or n.title} ({n.source})"))
+    if savings_due and savings_due.get("due"):
+        cur.add("savings")
+        if prev_keys is not None and "savings" not in prev_keys:
+            items.append(("pos", "Sparplan fällig", f"Heute wäre dein Sparplan-Termin ({savings_due['eur']:.0f} €)."))
     return items, cur

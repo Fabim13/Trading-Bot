@@ -582,3 +582,30 @@ def test_target_allocation_card_renders(tmp_path, monkeypatch):
         assert "Zielverteilung" in t and "Als Nächstes aufstocken" in t and "SOL" in t
     finally:
         w.destroy()
+
+
+def test_savings_card_due_and_done(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from krypto_ui.demo import demo_snapshot
+    w = _window()
+    try:
+        w.cfg.savings_on, w.cfg.savings_eur, w.cfg.savings_days = True, 40.0, 30
+        w.apply_snapshot(demo_snapshot())
+        w.update()
+
+        def texts(widget):
+            for c in widget.winfo_children():
+                yield from texts(c)
+                try:
+                    yield c.cget("text")
+                except Exception:
+                    pass
+        t = " ".join(texts(w.overview))
+        assert "Sparplan fällig: 40 €" in t and "Passender Coin laut Programm: SOL" in t
+        w.savings_done()
+        w.update()
+        t2 = " ".join(texts(w.overview))
+        assert "Sparplan fällig" not in t2 and "nächster Termin" in t2
+    finally:
+        w.destroy()
