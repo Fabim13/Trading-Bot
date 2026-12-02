@@ -176,3 +176,17 @@ def test_advisor_attaches_coin_info_and_earn_apr(tmp_path):
     hold.add(cfg.holdings_file, "ETHUSDT", 1.0, 10.0)
     _, advices, _ = adv.scan()
     assert adv.coininfo_map["ETH"].name == "Ether" and advices[0].earn_apr == 2.5
+
+
+def test_addon_aufstocken_only_with_target_allocation_underweight(tmp_path):
+    from trading_bot import holdings as hold
+    from trading_bot.advisor import Advisor
+    # Kein Minus (Kurs = Einstieg), Position klein: ohne Zielverteilung KEIN Hinweis (kein Dauer-Rauschen)
+    cfg = _held_cfg(tmp_path, entry=1.0, qty=10.0, budget_eur=200, news_on=False)
+    assert not Advisor(cfg, _lt_client(price=1.0)).scan()[1][0].addon
+    # Zwei Positionen (ETH 10 €, XRP 5 €); Ziel: ETH 40 %, XRP 60 % -> XRP ist zu klein, ETH zu groß
+    cfg2 = _held_cfg(tmp_path, entry=1.0, qty=10.0, budget_eur=200, news_on=False, target_weights="ETH 40; XRP 60")
+    hold.add(cfg2.holdings_file, "XRPUSDT", 1.0, 5.0, ts_ms=1_000 + 299 * 3_600_000)
+    advs = {a.symbol: a for a in Advisor(cfg2, _lt_client(price=1.0)).scan()[1]}
+    assert advs["XRPUSDT"].addon and advs["XRPUSDT"].addon.kind == "aufstocken" and "Zielverteilung" in " ".join(advs["XRPUSDT"].addon.reasons)
+    assert not advs["ETHUSDT"].addon                                                  # ETH liegt über Ziel -> kein Nachkauf-Hinweis

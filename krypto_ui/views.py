@@ -181,7 +181,7 @@ class OverviewView(tk.Frame):
             c = Card(k)
             c.grid(row=i // per_row, column=i % per_row, sticky="nsew", padx=6, pady=6)
             tip(tk.Label(c, text=t, font=font(9), fg=C["mute"], bg=C["card"]), TIPS.get(t)).pack(anchor="w", padx=14, pady=(12, 0))
-            tk.Label(c, text=v, font=font(17, "bold"), fg=col, bg=C["card"]).pack(anchor="w", padx=14)
+            tk.Label(c, text=v, font=font(17 if len(v) <= 15 else 12, "bold"), fg=col, bg=C["card"]).pack(anchor="w", padx=14)
             tk.Label(c, text=h, font=font(9), fg=C["mute"], bg=C["card"], wraplength=230, justify="left").pack(anchor="w", padx=14, pady=(0, 12))
             if t == "Budget genutzt":
                 bar = tk.Canvas(c, height=5, bg=C["card"], highlightthickness=0)

@@ -23,6 +23,8 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; KryptoAssistent)"}
 BN_LIST = "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query"
 BN_DETAIL = "https://www.binance.com/bapi/composite/v1/public/cms/article/detail/query"
 BN_ARTICLE = "https://www.binance.com/en/support/announcement/"
+# Bei den größten Coins betrifft ein „Hack“ in Überschriften fast immer eine Börse/App, die den Namen nur enthält (z. B. „Mercado Bitcoin“) – dort kein Alarm
+QUIET_KINDS = {"BTC": ("hack", "insolvency", "outage"), "ETH": ("hack", "insolvency", "outage")}
 FEEDS = (("Cointelegraph", "https://cointelegraph.com/rss"), ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss"))
 
 NAMES = {                          # Klartext-Namen großer Coins (Ticker allein ist oft ein normales Wort)
@@ -203,6 +205,8 @@ class NewsProvider:
                 if base not in n.coins:
                     continue
             elif not _mentions(n.title, base):
+                continue
+            if n.kind in QUIET_KINDS.get(base, ()) and n.source != "Binance":
                 continue
             out.append(n)
         out.sort(key=lambda n: ({"danger": 0, "warn": 1, "info": 2}[n.level], -n.ts))

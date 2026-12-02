@@ -127,3 +127,14 @@ def test_advisor_blocks_buy_on_binance_delisting_and_shows_warning(tmp_path):
     bad.newsp = Fixed([NewsItem("danger", "delist", "Binance Will Delist ETH", "Binance", text="Delisting", coins=["ETH"])])
     sug, _, ov = bad.scan()
     assert not sug and any("Nachrichten-Sperre" in o.note for o in ov)
+
+
+def test_hack_headlines_do_not_alarm_for_btc_and_eth_but_do_for_others():
+    from trading_bot.news import NewsItem
+    p = NewsProvider(session=FakeSession())
+    p.refresh()
+    p.items += [NewsItem("warn", "hack", "Mercado Bitcoin restores trading after $49M hack", "Cointelegraph", text="Hack / Sicherheitsvorfall"),
+                NewsItem("warn", "legal", "SEC sues Ethereum app", "CoinDesk", text="Klage / Ermittlung")]
+    assert [n for n in p.for_coin("BTC") if n.kind == "hack"] == []                       # Börsen-Hack mit „Bitcoin“ im Namen: kein Alarm
+    assert any(n.kind == "legal" for n in p.for_coin("ETH"))                              # Klage bleibt sichtbar
+    assert any(n.kind == "hack" for n in p.for_coin("SOL"))                               # bei anderen Coins weiter gewarnt (Test-Feed: Solana-Exploit)

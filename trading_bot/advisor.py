@@ -20,6 +20,7 @@ from .longterm import LongTermView, assess
 from .coininfo import CoinInfoProvider, refresh_notes as coininfo_refresh
 from . import perf as perf_mod
 from . import protections as prot_mod
+from . import rebalance as rebalance_mod
 from . import unlocks as unlocks_mod
 from .logutil import warn_once
 from .news import NewsProvider
@@ -254,7 +255,7 @@ class Advisor:
         btc = None if sym == "BTCUSDT" else self._daily("BTCUSDT")
         return hold_check(self._daily(sym), btc, short, price, prob, ev, useful, is_btc=sym == "BTCUSDT")
 
-    def _addon(self, a: HoldingAdvice, capital: float, invested: float, tick: dict, fg) -> AddOn | None:
+    def _addon(self, a: HoldingAdvice, capital: float, invested: float, tick: dict, fg, underweight: set | None = None) -> AddOn | None:
         """Lohnt sich ein Nachkauf? Nur im Langfrist-/Beides-Modus; verlangt bestandenen Robustheits-Check (wie ein neuer Kauf),
         keine Nachrichten-Sperre, keine extreme Gier, Platz im Budget und je Coin (max. Positionsanteil). Keine Renditeprognose."""
         c = self.cfg
@@ -274,10 +275,9 @@ class Advisor:
         if amount < max(c.purchase_min_eur, 5.0):
             return None
         dip = (a.price / a.entry - 1) * 100
-        small = value_eur < 0.5 * cap_eur
         if dip <= -10.0:
             kind = "guenstiger"
-        elif small:
+        elif underweight and a.symbol[:-4] in underweight:                  # „Aufstocken“ nur, wenn deine Zielverteilung den Coin als zu klein ausweist (sonst wäre es Dauer-Rauschen)
             kind = "aufstocken"
         else:
             return None
@@ -287,7 +287,7 @@ class Advisor:
         n_r = max(1, min(int(c.instalments), amount // 5))
         why = [f"Zuverlässigkeit des Coins {lv.quality} von 100 (lange am Markt, gut handelbar, kein Absturz)"]
         why.append(f"Kurs {abs(dip):.0f} % unter deinem Einstieg – ein Nachkauf senkt deinen Durchschnitts-Einstieg" if kind == "guenstiger"
-                   else f"Position erst {value_eur / cap_eur * 100:.0f} % des erlaubten Anteils ({cap_eur:.0f} € je Coin)")
+                   else f"Laut deiner Zielverteilung ist {a.symbol[:-4]} zu klein (Position {value_eur:.0f} €, erlaubter Anteil {cap_eur:.0f} € je Coin)")
         return AddOn(kind, float(amount), add_qty, new_entry, dip, n_r, amount / n_r, why)
 
     def _refresh_news(self):
@@ -336,7 +336,8 @@ class Advisor:
             action = "BUY" if (lv.eligible and lv.quality >= 70) else "HOLD"
             why = ""
             if action == "BUY" and fg is not None and c.greed_limit and fg > c.greed_limit:
-                action, why = "HOLD", f"Die Anleger sind überschwänglich (Stimmungswert {fg} von 100) – das war historisch die schlechteste Zeit zum Einstieg"
+                action, why = "HOLD", (f"Die Anleger sind überschwänglich (Stimmungswert {fg} von 100) – das war historisch die schlechteste Zeit zum Einstieg" if fg >= 60
+                                     else f"Der Stimmungswert {fg} liegt über deiner eingestellten Grenze von {c.greed_limit} – deshalb keine Käufe")
             if action == "HOLD" and not why:
                 neg = [r for r in lv.reasons if r[1] < 0]
                 why = neg[0][2] if neg else f"Der Coin ist nur mittelmäßig zuverlässig (Wertung {lv.quality} von 100, empfohlen ab 70)"
@@ -441,9 +442,14 @@ class Advisor:
     def _enrich(self, advices, suggestions, overview, capital, invested, tick):
         """Ergänzt Positionen und Vorschläge um Nachkauf-Hinweis, Steckbrief, Earn-Zins und Ratenplan (alles optional, Fehler werden protokolliert)."""
         c = self.cfg
+        try:
+            rows_, _n = rebalance_mod.plan(advices, rebalance_mod.parse(getattr(c, "target_weights", ""))[0], self.eur_rate)
+            under = {r["coin"] for r in rows_ if r["state"] == "under"}
+        except Exception:
+            under = set()
         for ad in advices:                                                       # Nachkauf-Hinweise für bereits gehaltene Coins
             try:
-                ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"))
+                ad.addon = self._addon(ad, capital, invested, tick, self.market.get("fear_greed"), under)
             except Exception:
                 ad.addon = None
         if self.coininfo:                                                          # Steckbriefe (CoinGecko) für alles, was angezeigt wird
