@@ -609,3 +609,32 @@ def test_savings_card_due_and_done(tmp_path, monkeypatch):
         assert "Sparplan fällig" not in t2 and "nächster Termin" in t2
     finally:
         w.destroy()
+
+
+def test_manual_buy_dialog_csv_import(tmp_path, monkeypatch):
+    _tk_or_skip()
+    monkeypatch.setenv("KRYPTO_HOME", str(tmp_path))
+    from tkinter import filedialog, messagebox
+    from trading_bot import holdings
+    from krypto_ui.demo import demo_snapshot
+    from krypto_ui.views import ManualBuyDialog
+    csvf = tmp_path / "trades.csv"
+    csvf.write_text("Date(UTC),Pair,Side,Price,Executed,Amount,Fee\n2025-03-01 10:00:00,XRPEUR,BUY,0.5,20XRP,10EUR,0.01XRP\n", encoding="utf-8")
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **k: str(csvf))
+    asked = []
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: asked.append(a) or True)
+    infos = []
+    monkeypatch.setattr(messagebox, "showinfo", lambda *a, **k: infos.append(a))
+    w = _window()
+    try:
+        w.apply_snapshot(demo_snapshot())
+        f = str(tmp_path / "h.json")
+        d = ManualBuyDialog(w, f, ["XRP"])
+        d._import()
+        assert asked and "1 Kauf/Käufe gefunden" in asked[0][1] and "doppelt gezählt" in asked[0][1]
+        assert holdings.manual_buys(f)["XRP"][0]["eur"] == 10.0 and len(d.tv.get_children()) == 1
+        d._import()                                                                      # zweiter Import derselben Datei: nichts Neues
+        assert len(holdings.manual_buys(f)["XRP"]) == 1 and infos and "Keine neuen Käufe" in infos[0][1]
+        d.destroy()
+    finally:
+        w.destroy()

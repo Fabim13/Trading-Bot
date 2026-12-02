@@ -994,6 +994,7 @@ class ManualBuyDialog(tk.Toplevel):
         bar = tk.Frame(self, bg=C["bg"])
         bar.pack(pady=(0, 14))
         ttk.Button(bar, text="Ausgewählten entfernen", command=self._remove).pack(side="left", padx=6)
+        ttk.Button(bar, text="Aus CSV importieren …", command=self._import).pack(side="left", padx=6)
         ttk.Button(bar, text="Schließen", command=self.destroy).pack(side="left", padx=6)
         self._fill()
 
@@ -1017,6 +1018,39 @@ class ManualBuyDialog(tk.Toplevel):
             return
         for k in ("qty", "eur", "note"):
             self.v[k].set("")
+        self._fill()
+        self.app.engine.refresh()
+
+    def _import(self):
+        """Käufe aus einer CSV-Datei (z. B. Binance „Handelsverlauf“) übernehmen – mit Vorschau."""
+        from tkinter import filedialog
+        from trading_bot import csvimport
+        path = filedialog.askopenfilename(title="CSV mit Käufen auswählen", filetypes=[("CSV", "*.csv"), ("Alle Dateien", "*.*")], parent=self)
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                text = f.read()
+        except OSError as e:
+            messagebox.showwarning("CSV-Import", f"Datei nicht lesbar: {e}", parent=self)
+            return
+        snap = self.app.snap
+        rate = snap.eur_rate if snap else None
+        rows, notes = csvimport.parse(text, rate)
+        rows = csvimport.new_only(rows, hold.manual_buys(self.f))
+        if not rows:
+            messagebox.showinfo("CSV-Import", "Keine neuen Käufe gefunden.\n\n" + "\n".join(notes), parent=self)
+            return
+        prev = "\n".join(f"{time.strftime('%d.%m.%Y', time.localtime(r['ts'] / 1000))}  {r['coin']}  {fmt_qty(r['qty'])} Stück  {r['eur']:,.2f} €" for r in rows[:8])
+        more = f"\n… und {len(rows) - 8} weitere" if len(rows) > 8 else ""
+        if not messagebox.askyesno("CSV-Import", f"{len(rows)} Kauf/Käufe gefunden:\n\n{prev}{more}\n\n" + ("\n".join(notes) + "\n\n" if notes else "") +
+                                   "Wichtig: Übernimm nur Käufe, die das Programm nicht schon selbst findet – sonst werden sie doppelt gezählt.\n\nJetzt übernehmen?", parent=self):
+            return
+        for r in rows:
+            try:
+                hold.add_manual_buy(self.f, r["coin"], r["ts"], r["qty"], r["eur"], r["note"])
+            except ValueError:
+                continue
         self._fill()
         self.app.engine.refresh()
 
